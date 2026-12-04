@@ -33,6 +33,7 @@ export type EntryState = {
   errors: RowError[];
   priorDraft: Record<string, string>;
   editorOpen?: boolean;
+  hasChanges?: boolean;
   saveAttempt?: { signature: string; id: string };
   optionalOpen?: boolean;
   pausedTransactionEdit?: PausedTransactionEdit | null;
@@ -65,6 +66,9 @@ export function Entry({
   onSaved,
   onPaste,
   initialState,
+  prefill,
+  onFinish,
+  onCreateInstrument,
   onStateChange,
   onPendingChange,
   onOpenTaxResidence,
@@ -83,12 +87,15 @@ export function Entry({
   onOpenSetup: (destination: "accounts" | "instruments") => void;
   locked?: boolean;
   initialState?: EntryState;
+  prefill?: Record<string, string>;
+  onFinish?: () => void;
+  onCreateInstrument?: () => void;
   onStateChange?: (state: EntryState) => void;
   onPaste?: (context: Record<string, string>) => void;
 }) {
  const readOnly=useFinancialReadOnly();
   const [draft, setDraft] = useState<Record<string, string>>(
-      () => initialState?.draft ?? blank(),
+      () => initialState?.draft ?? blank(prefill),
     ),
     [records, setRecords] = useState<Saved[]>([]),
     [editing, setEditing] = useState<Saved | null>(
@@ -115,11 +122,18 @@ export function Entry({
   const definition = entryTable(kind, accounts, instruments);
   const tableView = useTableView(definition, records);
   const [loaded, setLoaded] = useState(false);
-  const editor = useRecordEditor({ ready: loaded, empty: !records.length, initialOpen: initialState?.editorOpen });
+  const editor = useRecordEditor({ ready: loaded, empty: !records.length, initialOpen: prefill ? true : initialState?.editorOpen });
   const saving = useRef(false),
     priorDraft = useRef(initialState?.priorDraft ?? draft);
+  function entryState(): EntryState {
+    return {
+      draft, editing, errors, priorDraft: priorDraft.current, editorOpen: editor.isOpen,
+      optionalOpen, pausedTransactionEdit, saveAttempt: saveAttempt.current,
+      hasChanges: !!prefill && (!!editing || !!pausedTransactionEdit || JSON.stringify(draft) !== JSON.stringify(blank(prefill))),
+    };
+  }
   useEffect(() => {
-    onStateChange?.({ draft, editing, errors, priorDraft: priorDraft.current, editorOpen: editor.isOpen, optionalOpen, pausedTransactionEdit, saveAttempt: saveAttempt.current });
+    onStateChange?.(entryState());
   }, [draft, editing, errors, editor.isOpen, optionalOpen, pausedTransactionEdit]);
   const singular =
     kind === "transactions"
@@ -280,7 +294,7 @@ export function Entry({
     if (kind === "transactions" && !editing) {
       const signature = JSON.stringify(body);
       if (saveAttempt.current?.signature !== signature) saveAttempt.current = { signature, id: crypto.randomUUID() };
-      onStateChange?.({ draft, editing, errors, priorDraft: priorDraft.current, editorOpen: editor.isOpen, optionalOpen, pausedTransactionEdit, saveAttempt: saveAttempt.current });
+      onStateChange?.(entryState());
     }
     saving.current = true;
     setBusy(true);
@@ -298,6 +312,7 @@ export function Entry({
       else newRow(true, addAnother);
       if (!addAnother) editor.close(hidden || (!!editing && keyFor({ ...editing, ...parsed.row }) !== keyFor(editing)));
       onSaved();
+      if (!editing && !addAnother) onFinish?.();
     } catch (e) {
       showError(
         e instanceof RequestError
@@ -411,7 +426,7 @@ export function Entry({
         }
         invalid={errors.some((e) => e.field === field)}
         onChange={(id) => {
-          const brokerId = kind === "transactions" && field === "instrumentId" && !editing
+          const brokerId = kind === "transactions" && field === "instrumentId" && !editing && !prefill
             ? instruments.find((i) => i.id === id)?.defaultBrokerId
             : null;
           setDraft((d) => ({ ...d, [field]: id, ...(brokerId ? { accountId: brokerId } : {}) }));
@@ -505,7 +520,7 @@ export function Entry({
             : needsAccount ? "Add an account to begin." : "Add an instrument to begin."}</p>
           <div className="form-actions flush-actions">
             {needsAccount && <button type="button" onClick={() => onOpenSetup("accounts")}>Open Accounts</button>}
-            {needsInstrument && <button type="button" onClick={() => onOpenSetup("instruments")}>Open Instruments</button>}
+            {needsInstrument && !onCreateInstrument && <button type="button" onClick={() => onOpenSetup("instruments")}>Open Instruments</button>}
           </div>
         </div>
       )}
@@ -571,6 +586,9 @@ export function Entry({
           <div className="entry-groups">
             {kind === "transactions" ? <>
               {fieldGroup("Trade details", fields.slice(0, 4), "entry-identity")}
+              {onCreateInstrument && !editing && <div>
+                <button type="button" disabled={readOnly || busy} onClick={onCreateInstrument}>Create instrument</button>
+              </div>}
               {fieldGroup("Amounts", draft.action === "buy" ? fields.slice(4, 8) : [...fields.slice(4, 8), "grossDisposalProceeds"], "entry-amounts")}
               {draft.action !== "buy" && <p className="field-help" id="disposal-proceeds-help">
                 Enter the amount before fees and withholding to estimate disposal tax when you enter the total received. For a combined redemption, enter the principal proceeds.

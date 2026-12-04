@@ -18,10 +18,17 @@ type PageProps = {
   accounts: Account[];
   onSaved: () => void;
   onPendingChange?: (pending: boolean) => void;
+  onCancelCreate?: () => void;
   revision: number;
   active: boolean;
   loaded: boolean;
 };
+
+function useMetadataDraft<T>(initial: T | (() => T), guided: boolean) {
+  const ordinaryDraft = useState(initial);
+  const guidedDraft = useState(initial);
+  return guided ? guidedDraft : ordinaryDraft;
+}
 
 type ObservationDates = {
   byId: Record<string, string>;
@@ -82,9 +89,9 @@ function RecordMessages({ error, status, observationError }: { error: string; st
   </>;
 }
 
-function useMetadataActions<T>(record: "account" | "instrument", onSaved: () => void, onPendingChange?: (pending: boolean) => void) {
-  const [error, setError] = useState("");
-  const [status, setStatus] = useState("");
+function useMetadataActions<T>(record: "account" | "instrument", onSaved: () => void, onPendingChange?: (pending: boolean) => void, guided = false) {
+  const [error, setError] = useMetadataDraft("", guided);
+  const [status, setStatus] = useMetadataDraft("", guided);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const endpoint = "/api/" + record + "s";
@@ -133,16 +140,19 @@ const accountBlank = {
   holdsCash: true,
 };
 
-export function Accounts({ accounts, onSaved, onPendingChange, revision, active, loaded }: PageProps) {
+export function Accounts({ accounts, onSaved, onPendingChange, revision, active, loaded, onCreated, onCancelCreate }: PageProps & {
+  onCreated?: (account: Account) => void;
+}) {
+  const guided = Boolean(onCreated);
   const readOnly = useFinancialReadOnly();
   const today = new Date().toLocaleDateString("en-CA");
-  const observations = useObservationDates(active, revision, today, loadSnapshotDates);
+  const observations = useObservationDates(active && !guided, revision, today, loadSnapshotDates);
   const accountDefinition = accountTable(accounts, { ...observations, snapshots: observations.dates?.byId ?? {}, prices: {} });
   const accountView = useTableView(accountDefinition, accounts);
-  const [account, setAccount] = useState(accountBlank);
-  const [accountId, setAccountId] = useState("");
-  const accountEditor = useRecordEditor({ ready: active && loaded, empty: !accounts.length });
-  const { error, setError, status, busy, saveRecord, remove } = useMetadataActions<Account>("account", onSaved, onPendingChange);
+  const [account, setAccount] = useMetadataDraft(accountBlank, guided);
+  const [accountId, setAccountId] = useMetadataDraft("", guided);
+  const accountEditor = useRecordEditor({ ready: active && loaded && !guided, empty: !accounts.length });
+  const { error, setError, status, busy, saveRecord, remove } = useMetadataActions<Account>("account", onSaved, onPendingChange, guided);
 
   function reset() {
     setAccount(accountBlank);
@@ -152,7 +162,8 @@ export function Accounts({ accounts, onSaved, onPendingChange, revision, active,
   function cancel() {
     if (busy) return;
     reset();
-    accountEditor.close();
+    if (guided) onCancelCreate?.();
+    else accountEditor.close();
     setError("");
   }
 
@@ -163,6 +174,10 @@ export function Accounts({ accounts, onSaved, onPendingChange, revision, active,
       trackingEnd: account.trackingEnd ? parseDate(account.trackingEnd) : null,
     }), saved => {
       reset();
+      if (onCreated) {
+        onCreated(saved);
+        return false;
+      }
       const hidden = !queryRows([saved], accountDefinition, accountView.state).length;
       if (addAnother) accountEditor.show();
       else accountEditor.close(hidden);
@@ -176,14 +191,14 @@ export function Accounts({ accounts, onSaved, onPendingChange, revision, active,
       <p>Use a unique name for each bank or broker account.</p>
       <RecordMessages error={error} status={status} observationError={observations.failed} />
       <section aria-label="Accounts">
-        <div className="record-heading">
+        {!guided && <div className="record-heading">
           <h2>Saved accounts</h2>
           <button disabled={readOnly} ref={accountEditor.toggleRef} type="button" aria-expanded={accountEditor.isOpen} aria-controls="account-editor"
             onClick={(e) => accountEditor.isOpen ? accountEditor.close() : accountEditor.show(e.currentTarget)}>
             {accountEditor.isOpen ? "Hide account form" : "Add account"}
           </button>
-        </div>
-        <div ref={accountEditor.panelRef} id="account-editor" hidden={!accountEditor.isOpen} className="record-editor">
+        </div>}
+        <div ref={accountEditor.panelRef} id="account-editor" hidden={!guided && !accountEditor.isOpen} className="record-editor">
           <h3>{accountId ? "Edit account" : "New account"}</h3>
           <form
             aria-label="Account form"
@@ -256,13 +271,14 @@ export function Accounts({ accounts, onSaved, onPendingChange, revision, active,
               <button className="primary" disabled={readOnly || busy}>
                 Save account
               </button>
-              <button disabled={readOnly || busy} type="submit" value="another">Save and add another account</button>
+              {!guided && <button disabled={readOnly || busy} type="submit" value="another">Save and add another account</button>}
               <button type="button" onClick={() => cancel()}>
                 {accountId ? "Cancel account edit" : "Cancel account"}
               </button>
             </div>
           </form>
         </div>
+      {!guided && <>
       {loaded && <TableControls definition={accountDefinition} view={accountView} />}
       {accounts.length ? (
         <div className="table-scroll">
@@ -328,6 +344,7 @@ export function Accounts({ accounts, onSaved, onPendingChange, revision, active,
       ) : (
         <p className="empty">No accounts recorded.</p>
       )}
+      </>}
       </section>
     </section>
   );
@@ -347,25 +364,27 @@ const instrumentBlank = {
 };
 
 export function Instruments({
-  accounts, instruments, onSaved, onPendingChange, revision, active, loaded, onOpenGuide, onOpenTaxRules,
+  accounts, instruments, onSaved, onPendingChange, revision, active, loaded, onOpenGuide, onOpenTaxRules, onCreated, onCancelCreate,
 }: PageProps & {
   instruments: Instrument[];
+  onCreated?: (instrument: Instrument) => void;
   onOpenGuide: () => void;
   onOpenTaxRules: () => void;
 }) {
+  const guided = Boolean(onCreated);
   const readOnly = useFinancialReadOnly();
   const desktop = useDesktop();
   const today = new Date().toLocaleDateString("en-CA");
-  const observations = useObservationDates(active, revision, today, loadPriceDates);
+  const observations = useObservationDates(active && !guided, revision, today, loadPriceDates);
   const instrumentDefinition = instrumentTable(instruments, accounts, { ...observations, snapshots: {}, prices: observations.dates?.byId ?? {} });
   const instrumentView = useTableView(instrumentDefinition, instruments);
-  const [instrument, setInstrument] = useState(instrumentBlank);
-  const [instrumentId, setInstrumentId] = useState("");
-  const [tax, setTax] = useState(() => taxDraft(today));
-  const [taxChanged, setTaxChanged] = useState(false);
+  const [instrument, setInstrument] = useMetadataDraft(instrumentBlank, guided);
+  const [instrumentId, setInstrumentId] = useMetadataDraft("", guided);
+  const [tax, setTax] = useMetadataDraft(() => taxDraft(today), guided);
+  const [taxChanged, setTaxChanged] = useMetadataDraft(false, guided);
   const taxHistory = instruments.find(row => row.id === instrumentId)?.taxHistory ?? [];
-  const instrumentEditor = useRecordEditor({ ready: active && loaded, empty: !instruments.length });
-  const { error, setError, status, busy, saveRecord, remove } = useMetadataActions<Instrument>("instrument", onSaved, onPendingChange);
+  const instrumentEditor = useRecordEditor({ ready: active && loaded && !guided, empty: !instruments.length });
+  const { error, setError, status, busy, saveRecord, remove } = useMetadataActions<Instrument>("instrument", onSaved, onPendingChange, guided);
 
   function reset() {
     setInstrument(instrumentBlank);
@@ -377,7 +396,8 @@ export function Instruments({
   function cancel() {
     if (busy) return;
     reset();
-    instrumentEditor.close();
+    if (guided) onCancelCreate?.();
+    else instrumentEditor.close();
     setError("");
   }
 
@@ -392,6 +412,10 @@ export function Instruments({
       ...(!instrumentId || taxChanged ? { taxSetting: taxSetting(tax, instrument.assetType) } : {}),
     }), saved => {
       reset();
+      if (onCreated) {
+        onCreated(saved);
+        return false;
+      }
       const hidden = !queryRows([saved], instrumentDefinition, instrumentView.state).length;
       if (addAnother) instrumentEditor.show();
       else instrumentEditor.close(hidden);
@@ -405,14 +429,14 @@ export function Instruments({
       <p>Use one instrument for each investment, even if you hold it in more than one account.</p>
       <RecordMessages error={error} status={status} observationError={observations.failed} />
       <section aria-label="Instruments">
-        <div className="record-heading">
+        {!guided && <div className="record-heading">
           <h2 id="instrument-settings" tabIndex={-1} onFocus={() => instrumentEditor.reveal()}>Saved instruments</h2>
           <button disabled={readOnly} ref={instrumentEditor.toggleRef} type="button" aria-expanded={instrumentEditor.isOpen} aria-controls="instrument-editor"
             onClick={(e) => instrumentEditor.isOpen ? instrumentEditor.close() : instrumentEditor.show(e.currentTarget)}>
             {instrumentEditor.isOpen ? "Hide instrument form" : "Add instrument"}
           </button>
-        </div>
-        <div ref={instrumentEditor.panelRef} id="instrument-editor" hidden={!instrumentEditor.isOpen} className="record-editor">
+        </div>}
+        <div ref={instrumentEditor.panelRef} id="instrument-editor" hidden={!guided && !instrumentEditor.isOpen} className="record-editor">
           <h3>{instrumentId ? "Edit instrument" : "New instrument"}</h3>
           <form
             aria-label="Instrument form"
@@ -542,13 +566,14 @@ export function Instruments({
               <button className="primary" disabled={readOnly || busy}>
                 Save instrument
               </button>
-              <button disabled={readOnly || busy} type="submit" value="another">Save and add another instrument</button>
+              {!guided && <button disabled={readOnly || busy} type="submit" value="another">Save and add another instrument</button>}
               <button type="button" onClick={() => cancel()}>
                 {instrumentId ? "Cancel instrument edit" : "Cancel instrument"}
               </button>
             </div>
           </form>
         </div>
+      {!guided && <>
       {loaded && <TableControls definition={instrumentDefinition} view={instrumentView} />}
       {instruments.length ? (
         <div className="table-scroll">
@@ -611,6 +636,7 @@ export function Instruments({
       ) : (
         <p className="empty">No instruments recorded.</p>
       )}
+      </>}
       </section>
     </section>
   );

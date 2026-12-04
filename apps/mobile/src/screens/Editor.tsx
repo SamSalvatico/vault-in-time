@@ -47,7 +47,15 @@ function initialForm({kind,row,prefill}:EditRequest, taxHistory: InstrumentTaxSe
   const defaults:Form=kind==='accounts'?{name:'',institution:'',kind:'broker',holdsCash:true,trackingStart:'',trackingEnd:''}:kind==='instruments'?{name:'',isin:'',assetType:'etf',exposure:'unspecified',quotation:'per-unit',market:'',defaultBrokerId:'',eodhdTicker:'',eodhdExchange:'',eodhdQuotationConfirmed:false,...taxFields(date,currentTax)}:kind==='cash'?{accountId:'',date,balance:''}:{accountId:'',instrumentId:'',date,action:'buy',quantity:'',quote:'',fee:'0',actualTotal:'',grossDisposalProceeds:'',note:'',transactionRef:'',cashAdjustment:false};
   return {...defaults,...prefill,...Object.fromEntries(Object.entries(row??{}).filter(([,value])=>value==null||typeof value==='boolean'||typeof value==='string'||typeof value==='number').map(([key,value])=>[key,value??'']))} as Form;
 }
-export function Editor({db,request,onClose,onSaved}:{db:Database;request:EditRequest;onClose:()=>void;onSaved:(transactionId?:string)=>void}) {
+export function Editor({ db, request, onClose, onSaved, active = true, onCreateInstrument, createdInstrumentId }: {
+  db: Database;
+  request: EditRequest;
+  onClose: () => void;
+  onSaved: (recordId?: string) => void;
+  active?: boolean;
+  onCreateInstrument?: () => void;
+  createdInstrumentId?: string;
+}) {
   const {kind,row}=request;
   const [taxHistory]=useState(() => kind === 'instruments' && row && 'id' in row
     ? listInstrumentsWithTaxSettings(db).find(instrument => instrument.id === row.id)?.taxHistory ?? []
@@ -85,12 +93,21 @@ export function Editor({db,request,onClose,onSaved}:{db:Database;request:EditReq
   }
   const title=kind==='cash'?'cash snapshot':kind==='transactions'?'transaction':kind==='accounts'?'account':'instrument';
   const dirty=JSON.stringify(initial)!==JSON.stringify(form);
-  function close(){if(dirty)confirm('Discard changes?','Your unsaved changes will be lost.',onClose);else onClose();}
+  function close(){if(submitting.current)return;if(dirty)confirm('Discard changes?','Your unsaved changes will be lost.',onClose);else onClose();}
   function back() {
     if (reference) setReference(null);
     else close();
   }
-  useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{back();return true;});return()=>sub.remove();},[dirty,reference]);
+  useEffect(() => {
+    if (!active) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
+    return () => sub.remove();
+  }, [active, dirty, reference, onClose]);
+  useEffect(() => {
+    if (!createdInstrumentId) return;
+    setForm(current => ({ ...current, instrumentId: createdInstrumentId }));
+    setFieldError(current => current?.field === 'instrumentId' ? undefined : current);
+  }, [createdInstrumentId]);
   const set=(key:string,value:string|boolean)=>{
     setForm(f=>updateForm(f,key,value));
     if (fieldError?.field === key) setFieldError(undefined);
@@ -136,16 +153,16 @@ export function Editor({db,request,onClose,onSaved}:{db:Database;request:EditReq
         }
       }
       if(kind==='transactions')input.grossDisposalProceeds=grossDisposalProceeds;
-      let transactionId: string | undefined;
+      let recordId: string | undefined;
       if(row){
         const key='id' in row?[row.id]:[row.accountId,row.date];
         mutateRecord(db,kind,key,remove?undefined:input);
-        if (!remove && 'action' in row) transactionId = row.id;
+        if (!remove && 'action' in row) recordId = row.id;
       }
-      else if(kind==='accounts'||kind==='instruments')createMetadata(db,kind,input);
+      else if(kind==='accounts'||kind==='instruments')recordId = createMetadata(db,kind,input).id;
       else if(kind==='cash')saveBatch(db,{kind:'cash',rows:[input as any]});
-      else transactionId = saveManualTransaction(db,{...input as TransactionInput,saveId}).id;
-      onSaved(transactionId);
+      else recordId = saveManualTransaction(db,{...input as TransactionInput,saveId}).id;
+      onSaved(recordId);
     }catch(e){
       if (kind === 'transactions' && !remove && e instanceof DomainError) {
         const detail = e.errors.find(issue => transactionFields.includes(issue.field ?? ''));
@@ -221,6 +238,10 @@ export function Editor({db,request,onClose,onSaved}:{db:Database;request:EditReq
     {kind==='cash'&&<>{field('balance','End-of-day cash balance (EUR)',true)}<Notice>Cash snapshots are independent of investment transactions.</Notice></>}
     {kind==='transactions'&&<>
       {withTransactionError('instrumentId',choice('instrumentId','Instrument',instruments.map(i=>({value:i.id,label:i.name}))))}
+      {onCreateInstrument && <Button mode="outlined" disabled={busy || readOnly} onPress={() => {
+        Keyboard.dismiss();
+        onCreateInstrument();
+      }} contentStyle={{minHeight:48}}>Create instrument</Button>}
       {field('quantity',instruments.find(i=>i.id===form.instrumentId)?.quotation==='percentage'?'Nominal amount':'Quantity',true)}
       {field('quote',instruments.find(i=>i.id===form.instrumentId)?.quotation==='percentage'?'Price (% of nominal amount)':'Unit price (EUR)',true)}
       {field('date','Transaction date (YYYY-MM-DD)')}

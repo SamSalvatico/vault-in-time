@@ -3,11 +3,12 @@ import { Calendar } from "./Calendar.tsx";
 import { Income } from "./Income.tsx";
 import { useEffect, useState, useRef, lazy, Suspense } from "react";
 import type { Account, Instrument, EntryKind } from "@financial-life/domain/contracts";
+import { displayDate } from "@financial-life/domain/input";
 import { pauseDatasetWrites, request, setDatasetGeneration, write } from "./api.ts";
 import { Entry, type EntryState } from "./Entry.tsx";
 import { Accounts, Instruments } from "./Metadata.tsx";
 import { Planning } from "./Planning.tsx";
-import { Overview } from "./Overview.tsx";
+import { Overview, type OverviewEntry } from "./Overview.tsx";
 const Reports = lazy(() =>
   import("./Reports.tsx").then((module) => ({ default: module.Reports })),
 );
@@ -151,6 +152,11 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
   const main = useRef<HTMLElement>(null);
   const focusDestination = useRef(false);
   const drafts = useRef<Partial<Record<EntryKind, EntryState>>>({});
+  const guidedDrafts = useRef<Record<string, { entry: OverviewEntry; state: EntryState }>>({});
+  const [guidedEntry, setGuidedEntry] = useState<OverviewEntry>();
+  const [guidedMetadata, setGuidedMetadata] = useState<"accounts" | "instruments">();
+  const [setupAccountId, setSetupAccountId] = useState("");
+  const draftKey = guidedEntry && JSON.stringify([guidedEntry.kind, guidedEntry.date, guidedEntry.accountId, guidedEntry.instrumentId]);
   const [referenceOrigin, setReferenceOrigin] = useState<ReferenceOrigin>("settings");
   const referenceOpen = view === "instrument-guide" || view === "shared-tax-rules";
   const changed = () => setRevision((n) => n + 1);
@@ -210,9 +216,36 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
   }
   function navigateTo(destination: View) {
     focusDestination.current = navigationOpen ||
-      (view !== destination && (view === "overview" || destination === "accounts" || destination === "instruments"));
+      (view !== destination && (view === "overview" || destination === "overview" || destination === "accounts" || destination === "instruments"));
     setView(destination);
     setNavigationOpen(false);
+  }
+  function openGuidedEntry(entry: OverviewEntry) {
+    setGuidedEntry(entry);
+    navigateTo(entry.kind);
+  }
+  function openGuidedMetadata(kind: "accounts" | "instruments") {
+    setGuidedMetadata(kind);
+    navigateTo(kind);
+  }
+  function returnToOverview() {
+    setGuidedEntry(undefined);
+    setGuidedMetadata(undefined);
+    navigateTo("overview");
+  }
+  function returnToTransaction(instrument?: Instrument) {
+    if (instrument && draftKey) {
+      const current = guidedDrafts.current[draftKey];
+      if (current) current.state = {
+        ...current.state,
+        draft: { ...current.state.draft, instrumentId: instrument.id },
+        errors: current.state.errors.filter(error => error.field !== "instrumentId"),
+        hasChanges: true,
+      };
+      setInstruments(previous => [...previous, instrument]);
+    }
+    setGuidedMetadata(undefined);
+    navigateTo("transactions");
   }
   useEffect(() => {
     const container = main.current;
@@ -257,6 +290,8 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
                   window.history.replaceState(null, "", key === "reports" ? "?view=reports" : location.pathname);
                   window.dispatchEvent(new PopStateEvent("popstate"));
                 }
+                setGuidedEntry(undefined);
+                setGuidedMetadata(undefined);
                 navigateTo(key);
               }}>{label}</button>)}
             </div>)}
@@ -271,7 +306,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
             {(["transactions", "prices", "cash"] as const)
               .filter((kind) => pastes[kind])
               .map((kind) => (
-                <div key={kind} hidden={view !== kind}>
+                <div key={kind} hidden={view !== kind || !!guidedEntry}>
                   <Paste
                     kind={kind}
                     context={pastes[kind]!}
@@ -289,7 +324,20 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
                   />
                 </div>
               ))}
-            <Overview active={view === "overview"} revision={revision} onOpen={navigateTo} />
+            <Overview active={view === "overview"} revision={revision} accounts={accounts} setupAccountId={setupAccountId}
+              onSelectAccount={setSetupAccountId} onCreateAccount={() => openGuidedMetadata("accounts")}
+              onEntry={openGuidedEntry} onOpen={navigateTo}
+              draftEntries={Object.values(guidedDrafts.current)
+                .filter(draft => draft.state.hasChanges || draft.state.saveAttempt).map(draft => draft.entry)}
+              onRestoreBackup={() => {
+                navigateTo("settings");
+                requestAnimationFrame(() => document.getElementById("backup-heading")?.focus());
+              }}
+              onConnectDevice={() => navigateTo("sync")} />
+            {view === "instruments" && guidedMetadata === "instruments"
+              ? <button type="button" onClick={() => returnToTransaction()}>Back to transaction</button>
+              : ((view === "accounts" && guidedMetadata === "accounts") || guidedEntry?.kind === view) &&
+                <button type="button" onClick={returnToOverview}>Back to Overview</button>}
             <div hidden={view !== "accounts"}>
               <Accounts
                 revision={revision}
@@ -297,6 +345,12 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
                 loaded={metadataLoaded}
                 onPendingChange={setPending}
                 accounts={accounts}
+                onCancelCreate={returnToOverview}
+                onCreated={guidedMetadata === "accounts" ? account => {
+                  setAccounts(previous => [...previous, account]);
+                  setSetupAccountId(account.id);
+                  returnToOverview();
+                } : undefined}
                 onSaved={changed}
               />
             </div>
@@ -308,6 +362,8 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
                 onPendingChange={setPending}
                 accounts={accounts}
                 instruments={instruments}
+                onCancelCreate={() => returnToTransaction()}
+                onCreated={guidedMetadata === "instruments" ? returnToTransaction : undefined}
                 onSaved={changed}
                 onOpenGuide={() => openReference("instrument-guide", "instruments")}
                 onOpenTaxRules={() => openReference("shared-tax-rules", "instruments")}
@@ -332,23 +388,34 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
               <Planning accounts={accounts} revision={revision} loaded={metadataLoaded} onPendingChange={setPending} />
             ) : (
               <Entry
-                key={view}
+                key={draftKey ?? view}
                 kind={view}
+                prefill={guidedEntry ? {
+                  date: displayDate(guidedEntry.date),
+                  accountId: guidedEntry.accountId ?? "",
+                  instrumentId: guidedEntry.instrumentId ?? "",
+                } : undefined}
+                onFinish={draftKey ? () => {
+                  delete guidedDrafts.current[draftKey];
+                  returnToOverview();
+                } : undefined}
+                onCreateInstrument={guidedEntry?.kind === "transactions" ? () => openGuidedMetadata("instruments") : undefined}
                 locked={pending}
                 metadataLoaded={metadataLoaded}
                 onOpenSetup={navigateTo}
                 onOpenTaxResidence={openTaxResidence}
                 onPendingChange={setPending}
-                onPaste={(context) =>
+                onPaste={guidedEntry ? undefined : (context) =>
                   setPastes((previous) =>
                     previous[view]
                       ? previous
                       : { ...previous, [view]: context },
                   )
                 }
-                initialState={drafts.current[view]}
+                initialState={draftKey ? guidedDrafts.current[draftKey]?.state : drafts.current[view]}
                 onStateChange={(state) => {
-                  drafts.current[view] = state;
+                  if (draftKey && guidedEntry) guidedDrafts.current[draftKey] = { entry: guidedEntry, state };
+                  else drafts.current[view] = state;
                 }}
                 accounts={accounts}
                 instruments={instruments}

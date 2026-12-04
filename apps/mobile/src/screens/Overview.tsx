@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { BackHandler, Image, View } from 'react-native';
 import { Text, Button, Divider, IconButton, useTheme } from 'react-native-paper';
 import type { Database } from '@financial-life/data/database';
+import { listRecords } from '@financial-life/data/portable/records';
 import { portfolioOverviewAt, wealthSeries } from '@financial-life/data/portable/reports';
 import { allocationGroups } from '@financial-life/domain/allocation';
 import { displayDate } from '@financial-life/domain/input';
 import { samplePortfolio } from '@financial-life/domain/sample-portfolio';
 import { today } from '../storage';
-import { Page, Section, Notice, Field, money, styles, ErrorMessage } from '../components';
+import { Page, Section, Notice, Field, SearchChoice, money, styles, ErrorMessage } from '../components';
 import { historyStart, type HistoryPeriod } from '../overview-data';
 import { AllocationChart, HistoryChart } from '../OverviewCharts';
 import { PortfolioDetails, type PortfolioActions } from './PortfolioDetails';
@@ -15,27 +16,28 @@ import { signal } from '../theme';
 
 const summaryMoney = (value: string | null) => money(value).replace(' EUR', '\u00a0EUR');
 
-export function Overview({ db, revision, active, syncBlocked, onOpenSync, onOpenRecords, ...actions }: PortfolioActions & {
-  db: Database; revision: number; active: boolean; syncBlocked: boolean; onOpenSync: () => void; onOpenRecords: () => void;
+export function Overview({
+  db, revision, active, syncBlocked, setupAccountId, onSelectAccount, onCreateAccount,
+  onAddPurchase, onRestoreBackup, onOpenSync, onOpenRecords, ...actions
+}: PortfolioActions & {
+  db: Database;
+  revision: number;
+  active: boolean;
+  syncBlocked: boolean;
+  setupAccountId: string;
+  onSelectAccount: (id: string) => void;
+  onCreateAccount: () => void;
+  onAddPurchase: (accountId: string, date: string) => void;
+  onRestoreBackup: () => void;
+  onOpenSync: () => void;
+  onOpenRecords: () => void;
 }) {
   const [date, setDate] = useState(today()), [dateOpen, setDateOpen] = useState(false);
   const [period, setPeriod] = useState<HistoryPeriod>('3M');
   const [details, setDetails] = useState<{ exposure?: string } | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
   const [sampleOpen, setSampleOpen] = useState(false);
   const theme = useTheme();
-  useEffect(() => {
-    if (!active) {
-      setSampleOpen(false);
-      return;
-    }
-    if (!sampleOpen && !details) return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (sampleOpen) setSampleOpen(false);
-      else setDetails(null);
-      return true;
-    });
-    return () => subscription.remove();
-  }, [active, details, sampleOpen]);
   const data = useMemo(() => {
     try {
       const overview = portfolioOverviewAt(db, date);
@@ -44,6 +46,20 @@ export function Overview({ db, revision, active, syncBlocked, onOpenSync, onOpen
       return { overview, points };
     } catch (error) { return { error: ErrorMessage(error) }; }
   }, [db, date, period, revision]);
+  useEffect(() => {
+    if (!active) {
+      setSampleOpen(false);
+      return;
+    }
+    if (!sampleOpen && !details && !(setupOpen && data.overview?.state === 'setup')) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (sampleOpen) setSampleOpen(false);
+      else if (details) setDetails(null);
+      else setSetupOpen(false);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [active, details, sampleOpen, setupOpen, data.overview?.state]);
   // Keep the date field mounted while the user types an incomplete date.
   const dateControls = <View style={{ gap: 12 }}>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -61,17 +77,38 @@ export function Overview({ db, revision, active, syncBlocked, onOpenSync, onOpen
   if (sampleOpen) return <SamplePortfolio onExit={() => setSampleOpen(false)} />;
   const sampleAction = <Button mode="outlined" onPress={() => setSampleOpen(true)} contentStyle={{ minHeight: 48 }}>Try sample portfolio</Button>;
   if (!data.overview) return <Page>{dateControls}<Notice error>{data.error}</Notice>{sampleAction}</Page>;
-  const { points, overview: { report, state, firstRecordedDate, canStartWithCash } } = data;
-  if (state === 'setup') return <Page>
-    {dateControls}
-    <Section title="No portfolio records yet">
-      <Notice>{canStartWithCash
-        ? 'Record a cash balance or investment transaction to see your first valuation.'
-        : 'Record an investment transaction to see your first valuation.'}</Notice>
-      <Button mode="contained" onPress={onOpenRecords} contentStyle={{ minHeight: 48 }}>Open Records</Button>
-      {sampleAction}
-    </Section>
-  </Page>;
+  const { points, overview: { report, state, firstRecordedDate } } = data;
+  if (state === 'setup') {
+    const accounts = listRecords(db, 'accounts');
+    const account = accounts.find(row => row.id === setupAccountId) ?? (accounts.length === 1 ? accounts[0] : undefined);
+    const accountTracked = account &&
+      (!account.trackingStart || account.trackingStart <= date) &&
+      (!account.trackingEnd || account.trackingEnd >= date);
+    return <Page>
+      {dateControls}
+      <Section title="No portfolio records yet">
+        {setupOpen ? <>
+          {accounts.length > 0 && <SearchChoice label="Setup account" value={account?.id ?? ''}
+            options={accounts.map(row => ({ value: row.id, label: row.name }))} onChange={onSelectAccount}/>}
+          {account && !accountTracked && <Notice>Choose a valuation date within this account’s tracking period.</Notice>}
+          {accountTracked && account.holdsCash && <Button mode="contained" disabled={syncBlocked}
+            onPress={() => actions.onAddCash(account.id, date)} contentStyle={{ minHeight: 48 }}>Record cash balance</Button>}
+          {accountTracked && <Button mode={account.holdsCash ? 'outlined' : 'contained'} disabled={syncBlocked}
+            onPress={() => onAddPurchase(account.id, date)} contentStyle={{ minHeight: 48 }}>Record investment purchase</Button>}
+          <Button mode={accounts.length ? 'outlined' : 'contained'} disabled={syncBlocked}
+            onPress={onCreateAccount} contentStyle={{ minHeight: 48 }}>Create account</Button>
+          <Button onPress={() => setSetupOpen(false)} contentStyle={{ minHeight: 48 }}>Back to start options</Button>
+        </> : <>
+          <Notice>Start with one bank or broker, or open a portfolio you already have.</Notice>
+          <Button mode="contained" disabled={syncBlocked} onPress={() => setSetupOpen(true)} contentStyle={{ minHeight: 48 }}>Start with my data</Button>
+          {sampleAction}
+          <Button mode="outlined" onPress={onRestoreBackup} contentStyle={{ minHeight: 48 }}>Restore a backup</Button>
+          <Button mode="outlined" onPress={onOpenSync} contentStyle={{ minHeight: 48 }}>Connect another device</Button>
+          <Button onPress={onOpenRecords} contentStyle={{ minHeight: 48 }}>Open Records</Button>
+        </>}
+      </Section>
+    </Page>;
+  }
   if (state === 'before-history' && firstRecordedDate) {
     const latest = today();
     return <Page>
@@ -88,7 +125,7 @@ export function Overview({ db, revision, active, syncBlocked, onOpenSync, onOpen
       </Section>
     </Page>;
   }
-  if (details) return <PortfolioDetails key={details.exposure ?? 'all'} report={report} exposure={details.exposure} onClearFilter={() => setDetails({})} onBack={() => setDetails(null)} {...actions} />;
+  if (details) return <PortfolioDetails key={details.exposure ?? 'all'} report={report} syncBlocked={syncBlocked} exposure={details.exposure} onClearFilter={() => setDetails({})} onBack={() => setDetails(null)} {...actions} />;
   const groups = allocationGroups(report, 'exposure');
   const incomplete = state === 'incomplete';
   return <Page>

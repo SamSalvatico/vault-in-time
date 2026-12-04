@@ -628,6 +628,8 @@ label.checkbox {
   border-radius: var(--radius-panel);
 }
 .overview-valuation h2, .overview-breakdown h3 { margin-top: 0; }
+.overview-valuation .report-shortcuts { margin-top: var(--space-3); }
+.overview-setup-account { max-width: 26rem; }
 .overview-incomplete { color: var(--warning); font-weight: var(--weight-label); }
 .overview-amount { margin: 0 0 var(--space-5); }
 .overview-amount dt, .overview-breakdown li span { color: var(--muted); }
@@ -649,6 +651,7 @@ label.checkbox {
 .overview-breakdown ul { list-style: none; padding: 0; }
 .overview-breakdown li { margin-bottom: var(--space-2); overflow-wrap: anywhere; }
 .overview-breakdown li span { display: block; font-size: var(--text-small); }
+.overview-breakdown li button { margin-top: var(--space-2); }
 .report-shortcuts.overview-actions { margin-top: var(--space-3); }
 .comparison-ending {
   border-bottom: 3px solid var(--brand);

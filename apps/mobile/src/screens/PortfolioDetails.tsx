@@ -11,8 +11,8 @@ export type PortfolioActions = {
   onOpenPrices: (instrumentId: string, date: string) => void;
 };
 
-export function PortfolioDetails({ report, exposure, onClearFilter, onBack, onAddCash, onOpenPrices }: PortfolioActions & {
-  report: HoldingsReport; exposure?: string; onClearFilter: () => void; onBack: () => void;
+export function PortfolioDetails({ report, syncBlocked, exposure, onClearFilter, onBack, onAddCash, onOpenPrices }: PortfolioActions & {
+  report: HoldingsReport; syncBlocked: boolean; exposure?: string; onClearFilter: () => void; onBack: () => void;
 }) {
   const theme = useTheme();
   const [expanded, setExpanded] = useState<string[]>([]);
@@ -31,10 +31,10 @@ export function PortfolioDetails({ report, exposure, onClearFilter, onBack, onAd
     </View>}
     {(missingHoldings.length > 0 || missingCash.length > 0) && <Section title="Missing data">
       {missingHoldings.map(holding => <Row key={holding.accountId + '/' + holding.instrumentId} title={holding.instrumentName} detail={`Missing price · ${holding.accountName}`}>
-        <Button onPress={() => onOpenPrices(holding.instrumentId, report.date)} contentStyle={{ minHeight: 48 }}>Add price observation</Button>
+        <Button disabled={syncBlocked} onPress={() => onOpenPrices(holding.instrumentId, report.date)} contentStyle={{ minHeight: 48 }}>Add price observation</Button>
       </Row>)}
       {missingCash.map(account => <Row key={account.accountId} title={account.accountName} detail="Missing cash snapshot">
-        <Button onPress={() => onAddCash(account.accountId, report.date)} contentStyle={{ minHeight: 48 }}>Add cash snapshot</Button>
+        <Button disabled={syncBlocked} onPress={() => onAddCash(account.accountId, report.date)} contentStyle={{ minHeight: 48 }}>Add cash snapshot</Button>
       </Row>)}
     </Section>}
     {exposure !== 'cash' && <Section title="Holdings">

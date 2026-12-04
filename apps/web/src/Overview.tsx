@@ -1,17 +1,36 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import type { EntryKind, PortfolioOverview, WealthPoint } from "@financial-life/domain/contracts";
+import type { Account, EntryKind, PortfolioOverview, WealthPoint } from "@financial-life/domain/contracts";
 import { displayDate, parseDate } from "@financial-life/domain/input";
 import { samplePortfolio } from "@financial-life/domain/sample-portfolio";
 import { money, request } from "./api.ts";
+import { useFinancialReadOnly } from "./financial-access.tsx";
 import { DateInput } from "./DateInput.tsx";
 import { reportRange } from "./report-data.ts";
 
 const HistoryChart = lazy(() => import("./ReportCharts.tsx").then(module => ({ default: module.HistoryChart })));
 const today = () => reportRange("month", new Date()).to;
 
-export function Overview({ active, revision, onOpen }: {
+export type OverviewEntry = {
+  kind: EntryKind;
+  date: string;
+  accountId?: string;
+  instrumentId?: string;
+};
+
+export function Overview({
+  active, revision, accounts, setupAccountId, onSelectAccount, onCreateAccount,
+  onEntry, onRestoreBackup, onConnectDevice, onOpen, draftEntries,
+}: {
   active: boolean;
   revision: number;
+  accounts: Account[];
+  setupAccountId: string;
+  draftEntries: OverviewEntry[];
+  onSelectAccount: (id: string) => void;
+  onCreateAccount: () => void;
+  onEntry: (entry: OverviewEntry) => void;
+  onRestoreBackup: () => void;
+  onConnectDevice: () => void;
   onOpen: (view: EntryKind | "reports") => void;
 }) {
   const [date, setDate] = useState(today);
@@ -20,8 +39,17 @@ export function Overview({ active, revision, onOpen }: {
   const [dateError, setDateError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [retry, setRetry] = useState(0);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const readOnly = useFinancialReadOnly();
+  const setupAccount = accounts.find(account => account.id === setupAccountId)
+    ?? (accounts.length === 1 ? accounts[0] : undefined);
+  const accountTracked = setupAccount &&
+    (!setupAccount.trackingStart || setupAccount.trackingStart <= date) &&
+    (!setupAccount.trackingEnd || setupAccount.trackingEnd >= date);
   const [sampleOpen, setSampleOpen] = useState(false);
   const sampleTrigger = useRef<HTMLButtonElement>(null);
+  const setupTrigger = useRef<HTMLButtonElement>(null);
+  const setupHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     setResult(undefined);
@@ -80,15 +108,45 @@ export function Overview({ active, revision, onOpen }: {
       <button type="button" onClick={() => setRetry(previous => previous + 1)}>Retry valuation</button>
     </> : !report ? <p role="status" className="loading">Loading valuation…</p>
       : state === "setup" ? <section className="overview-valuation">
-        <h2>No portfolio records yet</h2>
-        <p>{canStartWithCash
-          ? "Record a cash balance or investment transaction to see your first valuation."
-          : "Record an investment transaction to see your first valuation."}</p>
-        <div className="report-shortcuts">
-          {canStartWithCash && <button type="button" className="primary" onClick={() => onOpen("cash")}>Open Cash snapshots</button>}
-          <button type="button" className={canStartWithCash ? undefined : "primary"} onClick={() => onOpen("transactions")}>Open Transactions</button>
-          {sampleAction}
-        </div>
+        {setupOpen
+          ? <h2 ref={setupHeading} tabIndex={-1}>Set up your portfolio</h2>
+          : <h2>No portfolio records yet</h2>}
+        {setupOpen ? <>
+          {accounts.length > 0 && <label className="field overview-setup-account">
+            Setup account
+            <select value={setupAccount?.id ?? ""} onChange={event => onSelectAccount(event.target.value)}>
+              <option value="" disabled>Select a bank or broker</option>
+              {accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
+            </select>
+          </label>}
+          {setupAccount && !accountTracked && <p className="field-help">Choose a valuation date within this account’s tracking period.</p>}
+          <div className="report-shortcuts">
+            {accountTracked && setupAccount.holdsCash && <button type="button" className="primary" disabled={readOnly}
+              onClick={() => onEntry({ kind: "cash", accountId: setupAccount.id, date })}>Record cash balance</button>}
+            {accountTracked && <button type="button" className={setupAccount.holdsCash ? undefined : "primary"} disabled={readOnly}
+              onClick={() => onEntry({ kind: "transactions", accountId: setupAccount.id, date })}>Record investment purchase</button>}
+            <button type="button" className={accounts.length ? undefined : "primary"} disabled={readOnly} onClick={onCreateAccount}>Create account</button>
+          </div>
+          <p><button type="button" onClick={() => {
+            setSetupOpen(false);
+            requestAnimationFrame(() => setupTrigger.current?.focus());
+          }}>Back to start options</button></p>
+        </> : <>
+          <p>Start with one bank or broker, or open a portfolio you already have.</p>
+          <div className="report-shortcuts">
+            <button ref={setupTrigger} type="button" className="primary" disabled={readOnly} onClick={() => {
+              setSetupOpen(true);
+              requestAnimationFrame(() => setupHeading.current?.focus());
+            }}>Start with my data</button>
+            {sampleAction}
+            <button type="button" onClick={onRestoreBackup}>Restore a backup</button>
+            <button type="button" onClick={onConnectDevice}>Connect another device</button>
+          </div>
+          <div className="report-shortcuts overview-actions">
+            {canStartWithCash && <button type="button" onClick={() => onOpen("cash")}>Open Cash snapshots</button>}
+            <button type="button" onClick={() => onOpen("transactions")}>Open Transactions</button>
+          </div>
+        </>}
       </section> : state === "before-history" && firstRecordedDate ? <section className="overview-valuation">
         <h2>No records for this date</h2>
         <p>The selected valuation date is {displayDate(report.date)}. Your valuation history starts on {displayDate(firstRecordedDate)}.</p>
@@ -111,6 +169,9 @@ export function Overview({ active, revision, onOpen }: {
               {report.cash.map(account => <li key={account.accountId}>
                 <strong>{account.accountName}</strong>
                 <span>{account.sourceDate ? "Snapshot " + displayDate(account.sourceDate) : "Missing cash snapshot"}</span>
+                {account.value === null && <button type="button" disabled={readOnly}
+                  aria-label={`Add cash snapshot for ${account.accountName}`}
+                  onClick={() => onEntry({ kind: "cash", accountId: account.accountId, date: report.date })}>Add cash snapshot</button>}
               </li>)}
             </ul>}
             <button type="button" onClick={() => onOpen("cash")}>Open Cash snapshots</button>
@@ -122,12 +183,24 @@ export function Overview({ active, revision, onOpen }: {
               {holdings.map(holding => <li key={holding.accountId + "/" + holding.instrumentId}>
                 <strong>{holding.instrumentName} · {holding.accountName}</strong>
                 <span>{holding.priceDate ? "Price " + displayDate(holding.priceDate) : "Missing price"}</span>
+                {holding.value === null && <button type="button" disabled={readOnly}
+                  aria-label={`Add price for ${holding.instrumentName} in ${holding.accountName}`}
+                  onClick={() => onEntry({ kind: "prices", instrumentId: holding.instrumentId, date: report.date })}>Add price observation</button>}
               </li>)}
             </ul>}
             <button type="button" onClick={() => onOpen("prices")}>Open Price history</button>
           </section>
         </div>
       </section>}
+    {draftEntries.length > 0 && <div className="report-shortcuts overview-actions">
+      {draftEntries.map(entry => {
+        const label = entry.kind === "transactions" ? "transaction" : entry.kind === "cash" ? "cash snapshot" : "price";
+        const accountName = accounts.find(account => account.id === entry.accountId)?.name;
+        return <button key={JSON.stringify(entry)} type="button" onClick={() => onEntry(entry)}>
+          Resume {label} draft · {accountName && accountName + " · "}{displayDate(entry.date)}
+        </button>;
+      })}
+    </div>}
     <div className="report-shortcuts overview-actions">
       {state !== "setup" && sampleAction}
       <button type="button" onClick={() => onOpen("reports")}>Open detailed reports</button>
