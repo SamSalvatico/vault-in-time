@@ -74,6 +74,9 @@ _Avoid_: Backup archive, merged dataset
 **Financial dataset**:
 The financial records, retained evidence, settings, and operational history managed together for one person. Copies on different devices can represent the same financial dataset.
 
+**Sample portfolio**:
+A set of fictional cash and investment records for exploring portfolio reports. It is separate from the dataset owner's financial records.
+
 **Dataset owner**:
 The person who controls access to a financial dataset.
 _Avoid_: Account, Google account

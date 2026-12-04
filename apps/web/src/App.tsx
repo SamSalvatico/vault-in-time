@@ -7,6 +7,7 @@ import { pauseDatasetWrites, request, setDatasetGeneration, write } from "./api.
 import { Entry, type EntryState } from "./Entry.tsx";
 import { Accounts, Instruments } from "./Metadata.tsx";
 import { Planning } from "./Planning.tsx";
+import { Overview } from "./Overview.tsx";
 const Reports = lazy(() =>
   import("./Reports.tsx").then((module) => ({ default: module.Reports })),
 );
@@ -26,9 +27,9 @@ import { SharedTaxRules } from "./SharedTaxRules.tsx";
 import { appUnlock } from './app-unlock.ts';
 type ReferenceView = "instrument-guide" | "shared-tax-rules";
 type ReferenceOrigin = "instruments" | "settings";
-type View = EntryKind | ReferenceView | 'review' | 'calendar' | 'income' | 'reports' | 'accounts' | 'instruments' | 'import' | 'eodhd' | 'planning' | 'settings' | 'sync';
+type View = EntryKind | ReferenceView | 'overview' | 'review' | 'calendar' | 'income' | 'reports' | 'accounts' | 'instruments' | 'import' | 'eodhd' | 'planning' | 'settings' | 'sync';
 const navigation = [
-  ["Portfolio", [["reports", "Reports"], ["calendar", "Bond calendar"]]],
+  ["Portfolio", [["overview", "Overview"], ["reports", "Reports"], ["calendar", "Bond calendar"]]],
   ["Records", [["transactions", "Transactions"], ["income", "Investment income"], ["cash", "Cash snapshots"], ["prices", "Price history"]]],
   ["Manage", [["accounts", "Accounts"], ["instruments", "Instruments"], ["import", "Import"], ["eodhd", "Automatic pricing"], ["sync", "Sync"], ["settings", "Settings"]]],
 ] as const;
@@ -36,7 +37,7 @@ const navigation = [
 function initialDestination(): View {
   if (retainedRestoreOperation()) return 'settings';
   const view = new URLSearchParams(location.search).get('view');
-  return view === 'planning' || view === 'review' || view === 'reports' ? view : 'transactions';
+  return view === 'planning' || view === 'review' || view === 'reports' ? view : 'overview';
 }
 
 export function App(){
@@ -209,7 +210,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
   }
   function navigateTo(destination: View) {
     focusDestination.current = navigationOpen ||
-      (view !== destination && (destination === "accounts" || destination === "instruments"));
+      (view !== destination && (view === "overview" || destination === "accounts" || destination === "instruments"));
     setView(destination);
     setNavigationOpen(false);
   }
@@ -244,7 +245,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
         <span className="local-label">Local records · EUR</span>
         <button className="navigation-toggle" aria-expanded={navigationOpen} aria-controls="main-navigation" onClick={() => setNavigationOpen(!navigationOpen)}>Menu</button>
       </header>
-      <fieldset disabled={pending} className="app-interactions" onChangeCapture={onDraftChange}>
+      <fieldset disabled={pending} className="app-interactions" onChangeCapture={view === "overview" ? undefined : onDraftChange}>
         <div className="app-layout">
           <nav id="main-navigation" aria-label="Main navigation" className={navigationOpen ? "navigation-open" : ""}>
             <img className="nav-brand brand-logo" src="/brand/vault-in-time-horizontal-on-dark.svg" width="176" height="25" alt="Vault In Time"/>
@@ -288,6 +289,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
                   />
                 </div>
               ))}
+            <Overview active={view === "overview"} revision={revision} onOpen={navigateTo} />
             <div hidden={view !== "accounts"}>
               <Accounts
                 revision={revision}
@@ -319,7 +321,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
             <div hidden={view !== "calendar"}><Calendar active={view === "calendar"} accounts={accounts} instruments={instruments} revision={revision} onSaved={changed} onPendingChange={setPending}/></div>
             <div hidden={view !== "review"}><Review active={view === "review"} instruments={instruments} revision={revision} onSaved={changed} onPendingChange={setPending} onCorrect={navigateTo}/></div>
             <div hidden={view !== "sync"}><Sync onStatus={setSyncStatus} currentStatus={syncStatus}/></div>
-            {view === "sync" ? null : view === "settings" ? <Settings onPendingChange={setPending} onSaved={changed} onOpenGuide={() => openReference("instrument-guide", "settings")} onOpenTaxRules={() => openReference("shared-tax-rules", "settings")} />
+            {view === "sync" || view === "overview" ? null : view === "settings" ? <Settings onPendingChange={setPending} onSaved={changed} onOpenGuide={() => openReference("instrument-guide", "settings")} onOpenTaxRules={() => openReference("shared-tax-rules", "settings")} />
               : view === "instrument-guide" ? <InstrumentGuide fromForm={referenceOrigin === "instruments"} onBack={closeReference} />
               : view === "shared-tax-rules" ? <SharedTaxRules fromForm={referenceOrigin === "instruments"} onBack={closeReference} />
               : view === "review" || view === "calendar" ? null : view === "income" ? <Income accounts={accounts} instruments={instruments} revision={revision} onSaved={changed} onPendingChange={setPending}/> : view === "accounts" || view === "instruments" || view === "import" || view === "eodhd" ? null : view === "reports" ? (

@@ -161,6 +161,12 @@ export type HoldingsReport = WealthPoint & {
   purchaseCost: string;
   unrealizedProfitLoss: string | null;
 };
+export type PortfolioOverview = {
+  state: "setup" | "before-history" | "incomplete" | "complete";
+  firstRecordedDate: ISODate | null;
+  canStartWithCash: boolean;
+  report: HoldingsReport;
+};
 export type PeriodComparison = {
   from: string;
   to: string;

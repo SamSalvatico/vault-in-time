@@ -41,18 +41,18 @@ test('direct unauthenticated API rejection and reload session reuse',async({page
  const raw=await playwright.request.newContext({baseURL});try{for(const path of ['/api/accounts','/api/sync/status','/api/sync/recoveries/one'])expect((await raw.get(path)).status()).toBe(401);}finally{await raw.dispose();}
  const financial:string[]=[];page.on('request',r=>{const path=new URL(r.url()).pathname;if(path.startsWith('/api/')&&!path.startsWith('/api/access/'))financial.push(path);});
  await page.goto('/');await expect(page.getByRole('heading',{name:'Unlock Vault In Time',exact:true})).toBeVisible();expect(financial).toEqual([]);
- await unlockApp(page);await expect(page.getByRole('heading',{name:'Transactions',exact:true})).toBeVisible();
- await page.reload();await expect(page.getByRole('heading',{name:'Transactions',exact:true})).toBeVisible();await expect(page.getByLabel('PIN',{exact:true})).toHaveCount(0);
+ await unlockApp(page);await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();
+ await page.reload();await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();await expect(page.getByLabel('PIN',{exact:true})).toHaveCount(0);
 });
 test('shared tabs unlock and lock while browser profiles remain separate',async({page,context,browser,baseURL})=>{
  await page.goto('/');await expect(page.getByLabel('PIN',{exact:true})).toBeVisible();
  const other=await context.newPage();await other.goto('/');await expect(other.getByLabel('PIN',{exact:true})).toBeVisible();
- await unlockApp(page);await expect(other.getByRole('heading',{name:'Transactions',exact:true})).toBeVisible();
+ await unlockApp(page);await expect(other.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();
  const separate=await browser.newContext({baseURL});try{
   const profile=await separate.newPage();await openApp(profile);
   await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Lock now',exact:true}).click();
   await expect(page.getByLabel('PIN',{exact:true})).toBeVisible();await expect(other.getByLabel('PIN',{exact:true})).toBeVisible();
-  await expect(profile.getByRole('heading',{name:'Transactions',exact:true})).toBeVisible();
+  await expect(profile.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();
  }finally{await separate.close();}
 });
 test('storage clearing and old browser verifiers cannot reset the device PIN',async({page,context})=>{
@@ -66,7 +66,7 @@ test('local recovery preserves records and consumes its fragment',async({page,re
   await openApp(page);await page.goto(localLink('recover'));
   await expect(page.getByRole('heading',{name:'Reset your PIN',exact:true})).toBeVisible();expect(new URL(page.url()).hash).toBe('');
   await page.getByLabel('New PIN',{exact:true}).fill('654321');await page.getByLabel('Confirm new PIN',{exact:true}).fill('654321');await page.getByRole('button',{name:'Create PIN',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Transactions',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();
   const accounts=await page.evaluate(()=>fetch('/api/accounts',{headers:{'x-app-proof':localStorage.getItem('financial-life-session-proof')!}}).then(r=>r.json()));expect(accounts.some((a:any)=>a.name===marker)).toBe(true);
  }finally{await restorePin(baseURL!);}
 });
@@ -99,7 +99,7 @@ test('first PIN setup can resume after the launcher link expires', async ({page}
   now = Date.now();
   await page.goto(await setupLink());
   await submitPIN();
-  await expect(page.getByRole('heading', {name: 'Transactions', exact: true})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Overview', exact: true})).toBeVisible();
  } finally {
   await app.close();
   access.close();
@@ -118,13 +118,13 @@ test('PIN change revokes every profile and requires the new PIN',async({page,bro
  }finally{await separate.close();await restorePin(baseURL!);}
 });
 test('hidden tabs retain drafts and stop new financial requests',async({page,request})=>{
- const {a,i}=await seed(request,'hidden-draft-'+Date.now());await openApp(page);await fillTransaction(page,a.name,i.name);await page.getByLabel('Quantity or nominal amount',{exact:true}).fill('987.12345');
+ const {a,i}=await seed(request,'hidden-draft-'+Date.now());await openApp(page);await page.getByRole('button',{name:'Transactions',exact:true}).click();await fillTransaction(page,a.name,i.name);await page.getByLabel('Quantity or nominal amount',{exact:true}).fill('987.12345');
  await visibility(page,false);await expect(page.getByLabel('Quantity or nominal amount',{exact:true})).toBeHidden();
  const financial:string[]=[];page.on('request',r=>{const path=new URL(r.url()).pathname;if(path.startsWith('/api/')&&!path.startsWith('/api/access/'))financial.push(path);});
  await page.clock.install();await page.clock.fastForward(10000);expect(financial).toEqual([]);await visibility(page,true);await expect(page.getByLabel('Quantity or nominal amount',{exact:true})).toHaveValue('987.12345');
 });
 test('a write finishing after lock is hidden and never replayed',async({page,request})=>{
- const {a,i}=await seed(request,'interrupted-'+Date.now());await openApp(page);await fillTransaction(page,a.name,i.name);await page.getByLabel('Note',{exact:true}).fill('retain draft');
+ const {a,i}=await seed(request,'interrupted-'+Date.now());await openApp(page);await page.getByRole('button',{name:'Transactions',exact:true}).click();await fillTransaction(page,a.name,i.name);await page.getByLabel('Note',{exact:true}).fill('retain draft');
  let release!:()=>void;const held=new Promise<void>(r=>release=r);let writes=0;
  await page.route('**/api/transactions',async route=>{if(route.request().method()!=='POST')return route.continue();writes++;const response=await route.fetch();await held;await route.fulfill({response});});
  await page.getByRole('button',{name:'Save transaction',exact:true}).click();await expect.poll(()=>writes).toBe(1);await visibility(page,false);release();await visibility(page,true);
@@ -136,7 +136,7 @@ test('failed Lock now covers shared tabs and reload until revocation succeeds',a
  const headers=await openWithCredentials(page,context);
  expect((await context.request.get('/api/accounts',{headers})).status()).toBe(200);
  const other=await context.newPage();await other.goto('/');
- await expect(other.getByRole('heading',{name:'Transactions',exact:true})).toBeVisible();
+ await expect(other.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();
  await context.route('**/api/access/lock',route=>route.abort('failed'));
  await page.getByRole('button',{name:'Settings',exact:true}).click();
  await page.getByRole('button',{name:'Lock now',exact:true}).click();
@@ -145,12 +145,12 @@ test('failed Lock now covers shared tabs and reload until revocation succeeds',a
  await visibility(other,false);await visibility(other,true);
  await page.reload();
  await expect(page.getByRole('button',{name:'Retry lock',exact:true})).toBeVisible();
- await expect(page.getByRole('heading',{name:'Transactions',exact:true})).toBeHidden();
+ await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeHidden();
  await context.unroute('**/api/access/lock');
  await retryUntilLocked(page);
  expect((await context.request.get('/api/accounts',{headers})).status()).toBe(401);
  await unlockApp(page);
- await expect(other.getByRole('heading',{name:'Transactions',exact:true})).toBeVisible();
+ await expect(other.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();
 });
 
 
@@ -224,8 +224,8 @@ test('a pending lock without storage clears only after the server invalidates th
 
 test('Vite proxy keeps an origin-scoped session across reload',async({page,baseURL})=>{
  await page.goto('http://127.0.0.1:5173');await unlockApp(page);
- await expect(page.getByRole('heading',{name:'Transactions',exact:true})).toBeVisible();
- await page.reload();await expect(page.getByRole('heading',{name:'Transactions',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();
+ await page.reload();await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();
  await page.goto(baseURL!);
  await expect(page.getByLabel('PIN',{exact:true})).toBeVisible();
 });

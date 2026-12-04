@@ -15,6 +15,7 @@ test("spreadsheet paste corrects a row, reviews duplicates and saves atomically 
 }) => {
   const { a, i } = await seed(request, "paste");
   await openApp(page);
+  await page.getByRole("button", { name: "Transactions", exact: true }).click();
   await page
     .getByRole("button", { name: "Paste rows", exact: true })
     .press("Enter");
@@ -111,6 +112,7 @@ test("unknown mappings stay editable and historical changes after preview reject
     })
   ).json();
   await openApp(page);
+  await page.getByRole("button", { name: "Transactions", exact: true }).click();
   await page.getByRole("button", { name: "Paste rows", exact: true }).click();
   await paste(page, `2024-02-01\t${a.id}\tUnknown\tsell\t5\t8\t0`);
   await expect(page.getByTestId("paste-errors")).toContainText("instrument");

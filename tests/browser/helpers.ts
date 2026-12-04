@@ -57,6 +57,7 @@ export async function pick(page: Page, label: string, value: string) {
 }
 export async function fillTransaction(page: Page, a: string, i: string) {
   await expect(page.getByRole("heading", { name: "Transactions", exact: true })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Saved transactions table controls", exact: true })).toBeVisible();
   const add = page.getByRole("button", { name: "Add transaction", exact: true });
   if (await add.isVisible()) await add.click();
   await page.getByLabel("Date", { exact: true }).fill("01/01/2024");

@@ -179,6 +179,7 @@ test("saved table controls retain invalid criteria and reset filters independent
     expect((await request.post("/api/transactions", { data: { accountId: a.id, instrumentId: i.id, date: "2024-01-01", action: "buy", quantity: "1", quote, fee: "0", transactionRef: ref } })).ok()).toBeTruthy();
   }
   await openApp(page);
+  await page.getByRole("button", { name: "Transactions", exact: true }).click();
   const controls = page.getByRole("group", { name: "Saved transactions table controls", exact: true });
   const table = page.getByRole("table", { name: "Saved transactions" });
   await controls.getByRole("searchbox").fill(i.name);
@@ -207,6 +208,7 @@ test("each entry view retains its own query during navigation and resets on relo
   await request.post("/api/transactions", { data: { accountId: a.id, instrumentId: i.id, date: "2024-01-01", action: "buy", quantity: "1", quote: "3", fee: "0" } });
   await request.post("/api/cash", { data: { accountId: a.id, date: "2024-01-01", balance: "9" } });
   await openApp(page);
+  await page.getByRole("button", { name: "Transactions", exact: true }).click();
   await page.getByRole("searchbox", { name: "Search saved transactions", exact: true }).fill("no-transactions-match");
   await expect(page.getByText("No matching records", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Price history", exact: true }).click();
@@ -218,6 +220,7 @@ test("each entry view retains its own query during navigation and resets on relo
   await page.getByRole("button", { name: "Price history", exact: true }).click();
   await expect(page.getByRole("searchbox", { name: "Search saved prices", exact: true })).toHaveValue(i.name);
   await reloadApp(page);
+  await page.getByRole("button", { name: "Transactions", exact: true }).click();
   await expect(page.getByRole("searchbox", { name: "Search saved transactions", exact: true })).toHaveValue("");
 });
 
@@ -225,6 +228,7 @@ test("an edited transaction that leaves the result set explains its disappearanc
   const { a, i } = await seed(request, "table-hidden-edit");
   await request.post("/api/transactions", { data: { accountId: a.id, instrumentId: i.id, date: "2024-01-01", action: "buy", quantity: "1", quote: "3", fee: "0", transactionRef: "visible-filter-ref" } });
   await openApp(page);
+  await page.getByRole("button", { name: "Transactions", exact: true }).click();
   const search = page.getByRole("searchbox", { name: "Search saved transactions", exact: true });
   await search.fill("visible-filter-ref");
   await page.getByRole("table", { name: "Saved transactions" }).getByRole("button", { name: "Edit", exact: true }).click();

@@ -126,6 +126,7 @@ test("a saved disposal shows the missing input when sync prevents editing", asyn
     await route.fulfill({ json: { ...await response.json(), blocked: true } });
   });
   await openApp(page);
+  await page.getByRole("button", { name: "Transactions", exact: true }).click();
   await expect(page.getByText(/Sync needs a decision/)).toBeVisible();
   const sale = page.getByRole("row").filter({ hasText: i.name }).filter({ hasText: "Sell" });
   await expect(sale.getByRole("button", { name: "Edit", exact: true })).toBeDisabled();

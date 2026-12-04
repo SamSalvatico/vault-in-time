@@ -318,6 +318,7 @@ test("transaction inputs retain exact precision while holdings displays round", 
   expect(saved.ok()).toBeTruthy();
   const transaction = await saved.json();
   await openApp(page);
+  await page.getByRole("button", { name: "Transactions", exact: true }).click();
   await page.getByRole("button", { name: "More columns", exact: true }).click();
   const row = page.getByRole("table", { name: "Saved transactions" }).getByRole("row").filter({ hasText: "rounding-precision" });
   await expect(row.locator('[data-label="Quantity / nominal"]')).toHaveText(quantity);

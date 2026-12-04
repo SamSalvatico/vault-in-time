@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { BackHandler, Image, View } from 'react-native';
 import { Text, Button, Divider, IconButton, useTheme } from 'react-native-paper';
 import type { Database } from '@financial-life/data/database';
-import { holdingsAt, historyRange, wealthSeries } from '@financial-life/data/portable/reports';
+import { portfolioOverviewAt, wealthSeries } from '@financial-life/data/portable/reports';
 import { allocationGroups } from '@financial-life/domain/allocation';
 import { today } from '../storage';
 import { Page, Section, Notice, Field, money, styles, ErrorMessage } from '../components';
@@ -27,10 +27,10 @@ export function Overview({ db, revision, active, syncBlocked, onOpenSync, onOpen
   }, [active, details]);
   const data = useMemo(() => {
     try {
-      const filter = { includeCash: true };
-      const report = holdingsAt(db, date, filter);
-      const from = historyStart(date, period, historyRange(db, filter).from);
-      return { report, groups: allocationGroups(report, 'exposure'), points: from ? wealthSeries(db, from, date, filter) : [] };
+      const overview = portfolioOverviewAt(db, date);
+      const from = historyStart(date, period, overview.firstRecordedDate);
+      const points = from ? wealthSeries(db, from, date, { includeCash: true }) : [];
+      return { overview, points };
     } catch (error) { return { error: ErrorMessage(error) }; }
   }, [db, date, period, revision]);
   // Keep the date field mounted while the user types an incomplete date.
@@ -47,10 +47,35 @@ export function Overview({ db, revision, active, syncBlocked, onOpenSync, onOpen
     </View>
     {dateOpen && <Field label="Valuation date (YYYY-MM-DD)" value={date} onChange={setDate} date="required" />}
   </View>;
-  if (!data.report) return <Page>{dateControls}<Notice error>{data.error}</Notice></Page>;
-  const { report, groups, points } = data;
+  if (!data.overview) return <Page>{dateControls}<Notice error>{data.error}</Notice></Page>;
+  const { points, overview: { report, state, firstRecordedDate, canStartWithCash } } = data;
+  if (state === 'setup') return <Page>
+    {dateControls}
+    <Section title="No portfolio records yet">
+      <Notice>{canStartWithCash
+        ? 'Record a cash balance or investment transaction to see your first valuation.'
+        : 'Record an investment transaction to see your first valuation.'}</Notice>
+      <Button mode="contained" onPress={onOpenRecords} contentStyle={{ minHeight: 48 }}>Open Records</Button>
+    </Section>
+  </Page>;
+  if (state === 'before-history' && firstRecordedDate) {
+    const latest = today();
+    return <Page>
+      {dateControls}
+      <Section title="No records for this date">
+        <Notice>The selected valuation date is {date}. Your valuation history starts on {firstRecordedDate}.</Notice>
+        <Button mode="outlined" onPress={() => {
+          setDate(latest < firstRecordedDate ? firstRecordedDate : latest);
+          setDateOpen(false);
+        }} contentStyle={{ minHeight: 48 }}>
+          {latest < firstRecordedDate ? 'Use first valuation date' : 'Return to latest valuation'}
+        </Button>
+      </Section>
+    </Page>;
+  }
   if (details) return <PortfolioDetails key={details.exposure ?? 'all'} report={report} exposure={details.exposure} onClearFilter={() => setDetails({})} onBack={() => setDetails(null)} {...actions} />;
-  const empty = groups.length === 0;
+  const groups = allocationGroups(report, 'exposure');
+  const incomplete = state === 'incomplete';
   return <Page>
     {dateControls}
     <View style={{ backgroundColor: signal.graphite, padding: 20, borderRadius: 16, gap: 12 }}>
@@ -59,12 +84,15 @@ export function Overview({ db, revision, active, syncBlocked, onOpenSync, onOpen
         <Image source={require('../../assets/brand/vault-in-time-symbol-white.png')} accessible={false} resizeMode="contain" style={{ width: 32, height: 32 }} />
       </View>
       <View style={{ gap: 4 }}>
-        <Text selectable variant="headlineLarge" style={[styles.amount, { color: '#FFFFFF', fontWeight: '700' }]}>{summaryMoney(report.complete ? report.total : report.knownSubtotal)}</Text>
-        {!report.complete && <Text style={{ color: signal.navigationText }}>Known subtotal · Total unknown</Text>}
+        {incomplete && <>
+          <Text accessibilityRole="alert" style={{ color: '#FFFFFF' }}>Valuation incomplete</Text>
+          <Text style={{ color: signal.navigationText }}>Known subtotal</Text>
+        </>}
+        <Text selectable variant="headlineLarge" style={[styles.amount, { color: '#FFFFFF', fontWeight: '700' }]}>{summaryMoney(incomplete ? report.knownSubtotal : report.total)}</Text>
       </View>
       <Divider style={{ backgroundColor: '#FFFFFF26' }} />
       <View style={{ gap: 8 }}>
-        {([['Investments', report.investmentValue], ['Cash', report.cashValue]] as const).map(([label, value]) => (
+        {([['Cash', report.cashValue], ['Investments', report.investmentValue]] as const).map(([label, value]) => (
           <View key={label} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
             <Text variant="bodyMedium" style={{ color: signal.navigationText }}>{label}</Text>
             <Text selectable variant="titleSmall" style={[styles.amount, { color: '#FFFFFF' }]}>{summaryMoney(value)}</Text>
@@ -72,26 +100,21 @@ export function Overview({ db, revision, active, syncBlocked, onOpenSync, onOpen
         ))}
       </View>
     </View>
-    {!report.complete && <View style={{ padding: 12, borderRadius: 10, gap: 4, backgroundColor: theme.colors.errorContainer }}>
-      <Text accessibilityRole="alert" style={{ color: theme.colors.onErrorContainer }}>Valuation incomplete · {report.missing.length} missing {report.missing.length === 1 ? 'value' : 'values'}</Text>
-      <Button textColor={theme.colors.onErrorContainer} onPress={() => setDetails({})} contentStyle={{ minHeight: 48 }}>Review missing data</Button>
-    </View>}
-    <Notice>Saved observations on or before {date}. Prices are not live.</Notice>
-    {empty ? <>
-      <Text variant="titleLarge">No assets tracked on this date</Text>
-      <Notice>Add a purchase or cash snapshot in Records, or import a backup in Transfer.</Notice>
-      <Button mode="outlined" onPress={onOpenRecords} contentStyle={{ minHeight: 48 }}>Open Records</Button>
-    </> : <Section title="Allocation by exposure">
+    {incomplete && <Button mode="outlined" onPress={() => setDetails({})} contentStyle={{ minHeight: 48 }}>
+      Review missing data ({report.missing.length})
+    </Button>}
+    <Notice>Values use observations dated on or before {date}.</Notice>
+    {groups.length > 0 && <Section title="Allocation by exposure">
       <AllocationChart groups={groups} complete={report.complete} onSelect={exposure => setDetails({ exposure })} />
     </Section>}
-    <Section title="Assets over time">
+    {points.length > 0 && <Section title="Assets over time">
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {(['1M', '3M', '6M', '1Y', 'All'] as const).map(value => <Button key={value} compact mode={period === value ? 'contained-tonal' : 'outlined'} onPress={() => setPeriod(value)} accessibilityLabel={`Show ${value === 'All' ? 'all recorded history' : value + ' history'}`} accessibilityState={{ selected: period === value }} contentStyle={{ minHeight: 48 }} style={{ minWidth: 48 }}>{value}</Button>)}
       </View>
       <View style={{ padding: 16, borderRadius: 16, backgroundColor: theme.colors.surface }}>
         <HistoryChart key={period + date} points={points} />
       </View>
-    </Section>
+    </Section>}
     <View style={{ gap: 4, marginTop: 12 }}>
       <Text variant="titleMedium">Unrealized profit/loss</Text>
       <Text selectable variant="headlineSmall" style={styles.amount}>{money(report.unrealizedProfitLoss)}</Text>

@@ -8,6 +8,7 @@ test("adding a transaction keeps a hidden edit available to resume", async ({ pa
   } });
   expect(created.ok()).toBeTruthy();
   await openApp(page);
+  await page.getByRole("button", { name: "Transactions", exact: true }).click();
   const list = page.getByRole("table", { name: "Saved transactions" });
   const quantity = page.getByLabel("Quantity or nominal amount", { exact: true });
   await list.getByRole("row").filter({ hasText: i.name }).getByRole("button", { name: "Edit", exact: true }).click();
@@ -112,6 +113,7 @@ test("closing an edit returns a deep table row to its previous viewport position
     await request.post("/api/transactions", { data: { accountId: a.id, instrumentId: i.id, date: "2024-01-01", action: "buy", quantity: "1", quote: "5", fee: "0", transactionRef: "editor-scroll-" + n } });
   }
   await openApp(page);
+  await page.getByRole("button", { name: "Transactions", exact: true }).click();
   const edit = page.getByRole("row").filter({ hasText: "editor-scroll-24" }).getByRole("button", { name: "Edit", exact: true });
   await edit.scrollIntoViewIfNeeded();
   const before = (await edit.boundingBox())!.y;
@@ -127,6 +129,7 @@ test("empty record lists show an editor immediately", async ({ page }) => {
     await page.route("**/api/" + kind, route => route.fulfill({ json: [] }));
   }
   await openApp(page);
+  await page.getByRole("button", { name: "Transactions", exact: true }).click();
   await expect(page.getByLabel("Date", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Accounts", exact: true }).click();
   await expect(page.getByLabel("Account name")).toBeVisible();

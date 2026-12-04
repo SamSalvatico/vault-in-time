@@ -24,6 +24,7 @@ test("pending row save blocks navigation and leaves no saved row ready to resubm
 }) => {
   const { a, i } = await seed(request, "pending-nav");
   await openApp(page);
+  await page.getByRole("button", { name: "Transactions", exact: true }).click();
   await fillTransaction(page, a.name, i.name);
   const pending = await delay(page, "/api/transactions");
   try {
@@ -50,6 +51,7 @@ test("pending row save protects fields, row actions and the new-row shortcut", a
 }) => {
   const { a, i } = await seed(request, "pending-fields");
   await openApp(page);
+  await page.getByRole("button", { name: "Transactions", exact: true }).click();
   await fillTransaction(page, a.name, i.name);
   const pending = await delay(page, "/api/transactions");
   try {

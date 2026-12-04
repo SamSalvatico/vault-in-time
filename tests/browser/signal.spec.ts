@@ -12,10 +12,11 @@ test('Signal preserves table context, record details, and narrow navigation', as
   const navigation = page.getByRole('navigation', { name: 'Main navigation' });
   await expect(navigation.locator('.nav-label')).toHaveText(['Portfolio', 'Records', 'Manage']);
   await expect(navigation.getByRole('button')).toHaveText([
-    'Reports', 'Bond calendar', 'Transactions', 'Investment income', 'Cash snapshots', 'Price history',
+    'Overview', 'Reports', 'Bond calendar', 'Transactions', 'Investment income', 'Cash snapshots', 'Price history',
     'Accounts', 'Instruments', 'Import', 'Automatic pricing', 'Sync', 'Settings',
   ]);
   const currentDestination = navigation.getByRole('button', { name: 'Transactions', exact: true });
+  await currentDestination.click();
   await currentDestination.hover();
   await expect(currentDestination).toHaveCSS('background-color', 'rgb(229, 198, 44)');
   await page.getByRole('searchbox',{name:'Search saved transactions'}).fill(i.name);

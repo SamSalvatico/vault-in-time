@@ -4,6 +4,7 @@ import type { Database } from "../database.ts";
 import type {
   ReportFilter,
   HoldingsReport,
+  PortfolioOverview,
   Holding,
   CashValuation,
   WealthPoint,
@@ -76,9 +77,8 @@ export function historyRange(db: Database, filter: ReportFilter) {
 }
 
 // A request owns its timeline; source records are read once and never cached across requests.
-function timeline(db: Database, filter: HoldingsFilter) {
-  const { accounts, instruments, instrumentById, transactions, prices, snapshots, adjustments } =
-    reportSources(db, filter);
+function timeline(sources: ReturnType<typeof reportSources>, filter: HoldingsFilter) {
+  const { accounts, instruments, instrumentById, transactions, prices, snapshots, adjustments } = sources;
   const states = new Map<string, HoldingState>();
   const observedPrices = new Map<string, (typeof prices)[number]>();
   const observedCash = new Map<string, (typeof snapshots)[number]>();
@@ -212,7 +212,38 @@ export function holdingsAt(
   filter: HoldingsFilter,
 ): HoldingsReport {
   reportDate(date);
-  return timeline(db, filter)(date);
+  return timeline(reportSources(db, filter), filter)(date);
+}
+
+export function portfolioOverviewAt(db: Database, date: string): PortfolioOverview {
+  reportDate(date);
+  const filter = { includeCash: true };
+  const sources = reportSources(db, filter);
+  const accounts = new Map(sources.accounts.map(account => [account.id, account]));
+  let firstRecordedDate: string | null = null;
+  for (const records of [sources.transactions, sources.snapshots]) {
+    for (const record of records) {
+      const account = accounts.get(record.accountId)!;
+      // Earlier records carry into the account's tracked period.
+      const firstApplicableDate = account.trackingStart && account.trackingStart > record.date
+        ? account.trackingStart : record.date;
+      if (account.trackingEnd && firstApplicableDate > account.trackingEnd) continue;
+      if (firstRecordedDate === null || firstApplicableDate < firstRecordedDate) {
+        firstRecordedDate = firstApplicableDate;
+      }
+    }
+  }
+  const canStartWithCash = !sources.accounts.length || sources.accounts.some(account => account.holdsCash);
+  const report = timeline(sources, filter)(date);
+  if (firstRecordedDate === null || date < firstRecordedDate) {
+    return {
+      state: firstRecordedDate === null ? "setup" : "before-history",
+      firstRecordedDate,
+      canStartWithCash,
+      report: { ...report, complete: false, total: null },
+    };
+  }
+  return { state: report.complete ? "complete" : "incomplete", firstRecordedDate, canStartWithCash, report };
 }
 
 export function wealthSeries(
@@ -223,7 +254,7 @@ export function wealthSeries(
 ): WealthPoint[] {
   range(from, to);
   const points: WealthPoint[] = [];
-  const at = timeline(db, filter);
+  const at = timeline(reportSources(db, filter), filter);
   const cursor = new Date(from + "T00:00:00Z");
   while (cursor.toISOString().slice(0, 10) <= to) {
     const { holdings, cash, purchaseCost, unrealizedProfitLoss, ...point } = at(
@@ -242,7 +273,7 @@ export function comparePeriod(
   filter: ReportFilter,
 ): PeriodComparison {
   range(from, to);
-  const at = timeline(db, filter);
+  const at = timeline(reportSources(db, filter), filter);
   const start = at(from),
     end = at(to);
   const complete = start.total !== null && end.total !== null;

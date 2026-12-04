@@ -1,0 +1,148 @@
+import { lazy, Suspense, useEffect, useState } from "react";
+import type { EntryKind, PortfolioOverview, WealthPoint } from "@financial-life/domain/contracts";
+import { displayDate, parseDate } from "@financial-life/domain/input";
+import { money, request } from "./api.ts";
+import { DateInput } from "./DateInput.tsx";
+import { reportRange } from "./report-data.ts";
+
+const HistoryChart = lazy(() => import("./ReportCharts.tsx").then(module => ({ default: module.HistoryChart })));
+const today = () => reportRange("month", new Date()).to;
+
+export function Overview({ active, revision, onOpen }: {
+  active: boolean;
+  revision: number;
+  onOpen: (view: EntryKind | "reports") => void;
+}) {
+  const [date, setDate] = useState(today);
+  const [draftDate, setDraftDate] = useState(() => displayDate(date));
+  const [result, setResult] = useState<PortfolioOverview>();
+  const [dateError, setDateError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    setResult(undefined);
+    setLoadError("");
+    if (!active) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ date });
+    request<PortfolioOverview>("/api/reports/overview?" + query, { signal: controller.signal })
+      .then(value => { if (!controller.signal.aborted) setResult(value); })
+      .catch(error => { if (!controller.signal.aborted) setLoadError(error.message); });
+    return () => controller.abort();
+  }, [active, date, revision, retry]);
+
+  function applyDate(value: string) {
+    if (value !== date) {
+      setResult(undefined);
+      setLoadError("");
+      setDate(value);
+    }
+    setDraftDate(displayDate(value));
+    setDateError("");
+  }
+
+  if (!active) return null;
+
+  const { state, firstRecordedDate, canStartWithCash, report } = result ?? {};
+  const latest = today();
+  const incomplete = state === "incomplete";
+  const holdings = report?.holdings.filter(holding => holding.quantity !== "0") ?? [];
+
+  return <>
+    <h1>Overview</h1>
+    <form className="overview-date" onSubmit={event => {
+      event.preventDefault();
+      try { applyDate(parseDate(draftDate)); }
+      catch (error) { setDateError((error as Error).message); }
+    }}>
+      <label className="field">
+        Valuation date
+        <DateInput label="Valuation date" value={draftDate} onChange={setDraftDate}
+          aria-invalid={!!dateError} aria-describedby={dateError ? "overview-date-error" : undefined} />
+      </label>
+      <button type="submit">Update valuation</button>
+    </form>
+    {dateError && <p id="overview-date-error" role="alert" className="error-list">{dateError}</p>}
+    {loadError ? <>
+      <p role="alert" className="error-list">{loadError}</p>
+      <button type="button" onClick={() => setRetry(previous => previous + 1)}>Retry valuation</button>
+    </> : !report ? <p role="status" className="loading">Loading valuation…</p>
+      : state === "setup" ? <section className="overview-valuation">
+        <h2>No portfolio records yet</h2>
+        <p>{canStartWithCash
+          ? "Record a cash balance or investment transaction to see your first valuation."
+          : "Record an investment transaction to see your first valuation."}</p>
+        <div className="report-shortcuts">
+          {canStartWithCash && <button type="button" className="primary" onClick={() => onOpen("cash")}>Open Cash snapshots</button>}
+          <button type="button" className={canStartWithCash ? undefined : "primary"} onClick={() => onOpen("transactions")}>Open Transactions</button>
+        </div>
+      </section> : state === "before-history" && firstRecordedDate ? <section className="overview-valuation">
+        <h2>No records for this date</h2>
+        <p>The selected valuation date is {displayDate(report.date)}. Your valuation history starts on {displayDate(firstRecordedDate)}.</p>
+        <button type="button" onClick={() => applyDate(latest < firstRecordedDate ? firstRecordedDate : latest)}>
+          {latest < firstRecordedDate ? "Use first valuation date" : "Return to latest valuation"}
+        </button>
+      </section> : <section className="overview-valuation" aria-labelledby="overview-value">
+        <h2 id="overview-value">Tracked financial assets</h2>
+        <p className="report-intro">As of <time dateTime={report.date}>{displayDate(report.date)}</time></p>
+        {incomplete && <p className="overview-incomplete">Valuation incomplete</p>}
+        <dl className="overview-amount">
+          <dt>{incomplete ? "Known subtotal" : "Total value"}</dt>
+          <dd>{money(incomplete ? report.knownSubtotal : report.total)}</dd>
+        </dl>
+        <div className="overview-breakdown">
+          <section aria-labelledby="overview-cash">
+            <h3 id="overview-cash">Cash</h3>
+            <p className="overview-component-value">{money(report.cashValue)}</p>
+            {report.cash.length > 0 && <ul>
+              {report.cash.map(account => <li key={account.accountId}>
+                <strong>{account.accountName}</strong>
+                <span>{account.sourceDate ? "Snapshot " + displayDate(account.sourceDate) : "Missing cash snapshot"}</span>
+              </li>)}
+            </ul>}
+            <button type="button" onClick={() => onOpen("cash")}>Open Cash snapshots</button>
+          </section>
+          <section aria-labelledby="overview-investments">
+            <h3 id="overview-investments">Investments</h3>
+            <p className="overview-component-value">{money(report.investmentValue)}</p>
+            {holdings.length > 0 && <ul>
+              {holdings.map(holding => <li key={holding.accountId + "/" + holding.instrumentId}>
+                <strong>{holding.instrumentName} · {holding.accountName}</strong>
+                <span>{holding.priceDate ? "Price " + displayDate(holding.priceDate) : "Missing price"}</span>
+              </li>)}
+            </ul>}
+            <button type="button" onClick={() => onOpen("prices")}>Open Price history</button>
+          </section>
+        </div>
+      </section>}
+    <p><button type="button" onClick={() => onOpen("reports")}>Open detailed reports</button></p>
+    {firstRecordedDate && report && state !== "before-history" && firstRecordedDate < report.date &&
+      <OverviewHistory key={report.date + "/" + revision} date={report.date} firstRecordedDate={firstRecordedDate} />}
+  </>;
+}
+
+function OverviewHistory({ date, firstRecordedDate }: { date: string; firstRecordedDate: string }) {
+  const [series, setSeries] = useState<WealthPoint[]>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    const recent = new Date(date + "T00:00:00Z");
+    recent.setUTCDate(recent.getUTCDate() - 90);
+    const cutoff = recent.toISOString().slice(0, 10);
+    const from = cutoff > firstRecordedDate ? cutoff : firstRecordedDate;
+    const query = new URLSearchParams({ from, to: date });
+    request<WealthPoint[]>("/api/reports/wealth?" + query, { signal: controller.signal })
+      .then(points => { if (!controller.signal.aborted) setSeries(points); })
+      .catch(error => { if (!controller.signal.aborted) setError(error.message); });
+    return () => controller.abort();
+  }, [date, firstRecordedDate]);
+
+  return <section aria-labelledby="overview-history">
+    <h2 id="overview-history">Assets over time</h2>
+    {error ? <p role="alert" className="error-list">{error}</p>
+      : series ? <Suspense fallback={<p role="status">Loading asset history…</p>}>
+        <HistoryChart series={series} />
+      </Suspense> : <p role="status">Loading asset history…</p>}
+  </section>;
+}

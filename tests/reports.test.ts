@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { openDatabase } from "@financial-life/data/node/db";
 import { holdingsAt, wealthSeries, comparePeriod } from "@financial-life/data/node/reports";
+import { portfolioOverviewAt } from "@financial-life/data/portable/reports";
 import { createMetadata, saveBatch, mutateRecord } from "@financial-life/data/node/records";
 import { createAuthenticatedApi } from "./helpers/authenticated-api.ts";
 import { history } from "./fixtures/history.ts";
@@ -23,6 +24,116 @@ function setup() {
   db.exec("DELETE FROM prices");
   return db;
 }
+
+test("Overview needs a transaction or cash snapshot to start valuation history", t => {
+  const db = openDatabase(":memory:");
+  t.after(() => db.close());
+  const empty = portfolioOverviewAt(db, "2024-05-01");
+  assert.equal(empty.state, "setup");
+  assert.equal(empty.report.total, null);
+
+  const account = createMetadata(db, "accounts", { name: "Bank", institution: "Bank", kind: "bank" });
+  const instrument = createMetadata(db, "instruments", { name: "ETF", assetType: "etf", quotation: "per-unit" });
+  saveBatch(db, { kind: "prices", rows: [{ instrumentId: instrument.id, date: "2024-01-01", quote: "8" }] });
+
+  const { state, firstRecordedDate, report } = portfolioOverviewAt(db, "2024-05-01");
+  assert.equal(state, "setup");
+  assert.equal(firstRecordedDate, null);
+  assert.equal(report.total, null);
+  assert.equal(report.knownSubtotal, "0");
+
+  saveBatch(db, { kind: "cash", rows: [{ accountId: account.id, date: "2024-04-04", balance: "0" }] });
+  saveBatch(db, { kind: "transactions", rows: [
+    { accountId: account.id, instrumentId: instrument.id, date: "2024-04-05", action: "buy", quantity: "1", quote: "8", fee: "0" },
+  ] });
+  const before = portfolioOverviewAt(db, "2024-04-03");
+  assert.equal(before.state, "before-history");
+  assert.equal(before.firstRecordedDate, "2024-04-04");
+  assert.equal(before.report.total, null);
+  assert.equal(before.report.knownSubtotal, "0");
+  assert.equal(before.report.cash[0].sourceDate, null);
+
+  const zero = portfolioOverviewAt(db, "2024-04-04");
+  assert.equal(zero.state, "complete");
+  assert.equal(zero.report.total, "0");
+  assert.equal(zero.report.knownSubtotal, "0");
+  assert.equal(zero.report.cash[0].sourceDate, "2024-04-04");
+});
+
+test("Overview starts history when a recorded value can first enter the tracked scope", t => {
+  const db = openDatabase(":memory:");
+  t.after(() => db.close());
+  const closed = createMetadata(db, "accounts", {
+    name: "Closed bank", institution: "Bank", kind: "bank", trackingEnd: "2023-12-31",
+  });
+  saveBatch(db, { kind: "cash", rows: [{ accountId: closed.id, date: "2024-01-01", balance: "99" }] });
+  assert.equal(portfolioOverviewAt(db, "2024-02-01").state, "setup");
+
+  const bank = createMetadata(db, "accounts", {
+    name: "Tracked bank", institution: "Bank", kind: "bank", trackingStart: "2024-03-01",
+  });
+  saveBatch(db, { kind: "cash", rows: [{ accountId: bank.id, date: "2024-02-01", balance: "25" }] });
+  const before = portfolioOverviewAt(db, "2024-02-29");
+  assert.equal(before.state, "before-history");
+  assert.equal(before.firstRecordedDate, "2024-03-01");
+  assert.equal(before.report.total, null);
+
+  const start = portfolioOverviewAt(db, "2024-03-01");
+  assert.equal(start.state, "complete");
+  assert.equal(start.report.total, "25");
+  assert.equal(start.report.cash[0].sourceDate, "2024-02-01");
+});
+
+test("Overview keeps cash entry optional when an existing broker does not track it", t => {
+  const db = openDatabase(":memory:");
+  t.after(() => db.close());
+  assert.equal(portfolioOverviewAt(db, "2024-04-01").canStartWithCash, true);
+  createMetadata(db, "accounts", { name: "Broker", institution: "Broker", kind: "broker", holdsCash: false });
+  const overview = portfolioOverviewAt(db, "2024-04-01");
+  assert.equal(overview.state, "setup");
+  assert.equal(overview.canStartWithCash, false);
+});
+
+test("Overview shows the known value when a cash snapshot is missing", async t => {
+  const db = setup(), { app, inject } = await createAuthenticatedApi({ db });
+  t.after(async () => { await app.close(); db.close(); });
+  saveBatch(db, { kind: "prices", rows: [{ instrumentId: "i", date: "2024-03-01", quote: "8" }] });
+
+  const url = "/api/reports/overview?date=2024-04-01";
+  assert.equal((await app.inject({ url, headers: { host: "localhost" } })).statusCode, 401);
+  const response = await inject(url);
+  assert.equal(response.statusCode, 200);
+  const { state, firstRecordedDate, report } = response.json();
+  assert.equal(state, "incomplete");
+  assert.equal(firstRecordedDate, "2024-01-01");
+  assert.equal(report.total, null);
+  assert.equal(report.knownSubtotal, "120");
+  assert.deepEqual(report.sources, [
+    { component: "Broker · ETF", date: "2024-03-01" },
+    { component: "Broker · Cash", date: null },
+  ]);
+  assert.equal((await inject("/api/reports/overview?date=2024-02-30")).statusCode, 422);
+});
+
+test("Overview keeps a fully sold holding at zero when cash tracking is off", t => {
+  const db = setup();
+  t.after(() => db.close());
+  mutateRecord(db, "accounts", ["a"], { holdsCash: false });
+  saveBatch(db, {
+    kind: "transactions",
+    rows: [{ accountId: "a", instrumentId: "i", date: "2024-04-01", action: "sell", quantity: "15", quote: "8", fee: "0" }],
+  });
+  mutateRecord(db, "prices", ["i", "2024-04-01"]);
+  saveBatch(db, { kind: "cash", rows: [{ accountId: "a", date: "2020-01-01", balance: "99" }] });
+
+  const { state, firstRecordedDate, report } = portfolioOverviewAt(db, "2024-04-01");
+  assert.equal(state, "complete");
+  assert.equal(firstRecordedDate, "2024-01-01");
+  assert.equal(report.total, "0");
+  assert.equal(report.knownSubtotal, "0");
+  assert.deepEqual(report.sources, []);
+  assert.deepEqual(report.missing, []);
+});
 test("holdings use eligible price and cash independently with explicit source dates", () => {
   const db = setup();
   try {
