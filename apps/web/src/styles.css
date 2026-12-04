@@ -649,6 +649,7 @@ label.checkbox {
 .overview-breakdown ul { list-style: none; padding: 0; }
 .overview-breakdown li { margin-bottom: var(--space-2); overflow-wrap: anywhere; }
 .overview-breakdown li span { display: block; font-size: var(--text-small); }
+.report-shortcuts.overview-actions { margin-top: var(--space-3); }
 .comparison-ending {
   border-bottom: 3px solid var(--brand);
   padding-bottom: var(--space-2);

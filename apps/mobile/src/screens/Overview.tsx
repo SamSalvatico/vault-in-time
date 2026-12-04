@@ -4,6 +4,8 @@ import { Text, Button, Divider, IconButton, useTheme } from 'react-native-paper'
 import type { Database } from '@financial-life/data/database';
 import { portfolioOverviewAt, wealthSeries } from '@financial-life/data/portable/reports';
 import { allocationGroups } from '@financial-life/domain/allocation';
+import { displayDate } from '@financial-life/domain/input';
+import { samplePortfolio } from '@financial-life/domain/sample-portfolio';
 import { today } from '../storage';
 import { Page, Section, Notice, Field, money, styles, ErrorMessage } from '../components';
 import { historyStart, type HistoryPeriod } from '../overview-data';
@@ -19,12 +21,21 @@ export function Overview({ db, revision, active, syncBlocked, onOpenSync, onOpen
   const [date, setDate] = useState(today()), [dateOpen, setDateOpen] = useState(false);
   const [period, setPeriod] = useState<HistoryPeriod>('3M');
   const [details, setDetails] = useState<{ exposure?: string } | null>(null);
+  const [sampleOpen, setSampleOpen] = useState(false);
   const theme = useTheme();
   useEffect(() => {
-    if (!active || !details) return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => { setDetails(null); return true; });
+    if (!active) {
+      setSampleOpen(false);
+      return;
+    }
+    if (!sampleOpen && !details) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (sampleOpen) setSampleOpen(false);
+      else setDetails(null);
+      return true;
+    });
     return () => subscription.remove();
-  }, [active, details]);
+  }, [active, details, sampleOpen]);
   const data = useMemo(() => {
     try {
       const overview = portfolioOverviewAt(db, date);
@@ -47,7 +58,9 @@ export function Overview({ db, revision, active, syncBlocked, onOpenSync, onOpen
     </View>
     {dateOpen && <Field label="Valuation date (YYYY-MM-DD)" value={date} onChange={setDate} date="required" />}
   </View>;
-  if (!data.overview) return <Page>{dateControls}<Notice error>{data.error}</Notice></Page>;
+  if (sampleOpen) return <SamplePortfolio onExit={() => setSampleOpen(false)} />;
+  const sampleAction = <Button mode="outlined" onPress={() => setSampleOpen(true)} contentStyle={{ minHeight: 48 }}>Try sample portfolio</Button>;
+  if (!data.overview) return <Page>{dateControls}<Notice error>{data.error}</Notice>{sampleAction}</Page>;
   const { points, overview: { report, state, firstRecordedDate, canStartWithCash } } = data;
   if (state === 'setup') return <Page>
     {dateControls}
@@ -56,6 +69,7 @@ export function Overview({ db, revision, active, syncBlocked, onOpenSync, onOpen
         ? 'Record a cash balance or investment transaction to see your first valuation.'
         : 'Record an investment transaction to see your first valuation.'}</Notice>
       <Button mode="contained" onPress={onOpenRecords} contentStyle={{ minHeight: 48 }}>Open Records</Button>
+      {sampleAction}
     </Section>
   </Page>;
   if (state === 'before-history' && firstRecordedDate) {
@@ -70,6 +84,7 @@ export function Overview({ db, revision, active, syncBlocked, onOpenSync, onOpen
         }} contentStyle={{ minHeight: 48 }}>
           {latest < firstRecordedDate ? 'Use first valuation date' : 'Return to latest valuation'}
         </Button>
+        {sampleAction}
       </Section>
     </Page>;
   }
@@ -104,6 +119,7 @@ export function Overview({ db, revision, active, syncBlocked, onOpenSync, onOpen
       Review missing data ({report.missing.length})
     </Button>}
     <Notice>Values use observations dated on or before {date}.</Notice>
+    {sampleAction}
     {groups.length > 0 && <Section title="Allocation by exposure">
       <AllocationChart groups={groups} complete={report.complete} onSelect={exposure => setDetails({ exposure })} />
     </Section>}
@@ -121,5 +137,30 @@ export function Overview({ db, revision, active, syncBlocked, onOpenSync, onOpen
       <Notice>Remaining holdings · Excludes income, sale fees, and taxes.</Notice>
     </View>
     <Button mode="outlined" icon="format-list-bulleted" onPress={() => setDetails({})} contentStyle={{ minHeight: 48 }}>Portfolio details</Button>
+  </Page>;
+}
+
+function SamplePortfolio({ onExit }: { onExit: () => void }) {
+  const { date, accountName, total, cash, investment } = samplePortfolio;
+  return <Page>
+    <Text variant="headlineSmall" accessibilityRole="header">Sample portfolio</Text>
+    <Notice>This valuation uses fictional records.</Notice>
+    <Button mode="outlined" onPress={onExit} contentStyle={{ minHeight: 48 }}>Exit sample</Button>
+    <Section title="Sample valuation">
+      <Text>Valuation date {displayDate(date)}</Text>
+      <Text>{accountName}</Text>
+      <Text variant="labelLarge">Total value</Text>
+      <Text selectable variant="headlineLarge" style={styles.amount}>{summaryMoney(total)}</Text>
+    </Section>
+    <Divider />
+    <Section title="Cash">
+      <Text selectable variant="titleMedium" style={styles.amount}>{summaryMoney(cash.balance)}</Text>
+      <Notice>Snapshot {displayDate(cash.date)}</Notice>
+    </Section>
+    <Section title="Investments">
+      <Text selectable variant="titleMedium" style={styles.amount}>{summaryMoney(investment.value)}</Text>
+      <Text>{investment.name} · {investment.quantity} units at {summaryMoney(investment.quote)} each</Text>
+      <Notice>Price {displayDate(investment.priceDate)}</Notice>
+    </Section>
   </Page>;
 }

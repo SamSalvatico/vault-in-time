@@ -3,10 +3,41 @@ import assert from "node:assert/strict";
 import { openDatabase } from "@financial-life/data/node/db";
 import { holdingsAt, wealthSeries, comparePeriod } from "@financial-life/data/node/reports";
 import { portfolioOverviewAt } from "@financial-life/data/portable/reports";
+import { samplePortfolio } from "@financial-life/domain/sample-portfolio";
 import { createMetadata, saveBatch, mutateRecord } from "@financial-life/data/node/records";
 import { createAuthenticatedApi } from "./helpers/authenticated-api.ts";
 import { history } from "./fixtures/history.ts";
 const all = { includeCash: true };
+test("the fictional sample matches the production valuation and its source records", t => {
+  const db = openDatabase(":memory:");
+  t.after(() => db.close());
+  const account = createMetadata(db, "accounts", { name: "Demo broker", institution: "Example Finance", kind: "broker" });
+  const instrument = createMetadata(db, "instruments", { name: "Demo World ETF", assetType: "etf", exposure: "equity", quotation: "per-unit" });
+  saveBatch(db, { kind: "transactions", rows: [
+    { accountId: account.id, instrumentId: instrument.id, date: "2026-11-01", action: "buy", quantity: "5", quote: "100", fee: "0" },
+  ] });
+  saveBatch(db, { kind: "prices", rows: [{ instrumentId: instrument.id, date: "2026-11-02", quote: "110" }] });
+  saveBatch(db, { kind: "cash", rows: [{ accountId: account.id, date: "2026-11-01", balance: "230" }] });
+
+  const { state, report } = portfolioOverviewAt(db, "2026-11-02");
+  assert.equal(state, "complete");
+  assert.equal(report.total, "780");
+  assert.equal(report.cashValue, "230");
+  assert.equal(report.investmentValue, "550");
+  assert.deepEqual(samplePortfolio, {
+    date: report.date,
+    accountName: report.cash[0].accountName,
+    total: report.total,
+    cash: { date: report.cash[0].sourceDate, balance: report.cashValue },
+    investment: {
+      name: report.holdings[0].instrumentName,
+      quantity: report.holdings[0].quantity,
+      priceDate: report.holdings[0].priceDate,
+      quote: report.holdings[0].quote,
+      value: report.investmentValue,
+    },
+  });
+});
 function setup() {
   const db = openDatabase(":memory:");
   db.exec(

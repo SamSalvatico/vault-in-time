@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { EntryKind, PortfolioOverview, WealthPoint } from "@financial-life/domain/contracts";
 import { displayDate, parseDate } from "@financial-life/domain/input";
+import { samplePortfolio } from "@financial-life/domain/sample-portfolio";
 import { money, request } from "./api.ts";
 import { DateInput } from "./DateInput.tsx";
 import { reportRange } from "./report-data.ts";
@@ -19,11 +20,16 @@ export function Overview({ active, revision, onOpen }: {
   const [dateError, setDateError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [retry, setRetry] = useState(0);
+  const [sampleOpen, setSampleOpen] = useState(false);
+  const sampleTrigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setResult(undefined);
     setLoadError("");
-    if (!active) return;
+    if (!active) {
+      setSampleOpen(false);
+      return;
+    }
     const controller = new AbortController();
     const query = new URLSearchParams({ date });
     request<PortfolioOverview>("/api/reports/overview?" + query, { signal: controller.signal })
@@ -43,11 +49,16 @@ export function Overview({ active, revision, onOpen }: {
   }
 
   if (!active) return null;
+  if (sampleOpen) return <SamplePortfolio onExit={() => {
+    setSampleOpen(false);
+    requestAnimationFrame(() => sampleTrigger.current?.focus());
+  }} />;
 
   const { state, firstRecordedDate, canStartWithCash, report } = result ?? {};
   const latest = today();
   const incomplete = state === "incomplete";
   const holdings = report?.holdings.filter(holding => holding.quantity !== "0") ?? [];
+  const sampleAction = <button ref={sampleTrigger} type="button" onClick={() => setSampleOpen(true)}>Try sample portfolio</button>;
 
   return <>
     <h1>Overview</h1>
@@ -76,6 +87,7 @@ export function Overview({ active, revision, onOpen }: {
         <div className="report-shortcuts">
           {canStartWithCash && <button type="button" className="primary" onClick={() => onOpen("cash")}>Open Cash snapshots</button>}
           <button type="button" className={canStartWithCash ? undefined : "primary"} onClick={() => onOpen("transactions")}>Open Transactions</button>
+          {sampleAction}
         </div>
       </section> : state === "before-history" && firstRecordedDate ? <section className="overview-valuation">
         <h2>No records for this date</h2>
@@ -116,9 +128,46 @@ export function Overview({ active, revision, onOpen }: {
           </section>
         </div>
       </section>}
-    <p><button type="button" onClick={() => onOpen("reports")}>Open detailed reports</button></p>
+    <div className="report-shortcuts overview-actions">
+      {state !== "setup" && sampleAction}
+      <button type="button" onClick={() => onOpen("reports")}>Open detailed reports</button>
+    </div>
     {firstRecordedDate && report && state !== "before-history" && firstRecordedDate < report.date &&
       <OverviewHistory key={report.date + "/" + revision} date={report.date} firstRecordedDate={firstRecordedDate} />}
+  </>;
+}
+
+function SamplePortfolio({ onExit }: { onExit: () => void }) {
+  const { date, accountName, total, cash, investment } = samplePortfolio;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+
+  return <>
+    <h1 ref={heading} tabIndex={-1}>Sample portfolio</h1>
+    <p className="report-intro">This valuation uses fictional records.</p>
+    <p><button type="button" onClick={onExit}>Exit sample</button></p>
+    <section className="overview-valuation" aria-labelledby="sample-valuation">
+      <h2 id="sample-valuation">Sample valuation</h2>
+      <p>Valuation date <time dateTime={date}>{displayDate(date)}</time></p>
+      <p className="report-intro"><strong>{accountName}</strong></p>
+      <dl className="overview-amount">
+        <dt>Total value</dt>
+        <dd>{money(total)}</dd>
+      </dl>
+      <div className="overview-breakdown">
+        <section aria-labelledby="sample-cash">
+          <h3 id="sample-cash">Cash</h3>
+          <p className="overview-component-value">{money(cash.balance)}</p>
+          <p>Snapshot <time dateTime={cash.date}>{displayDate(cash.date)}</time></p>
+        </section>
+        <section aria-labelledby="sample-investments">
+          <h3 id="sample-investments">Investments</h3>
+          <p className="overview-component-value">{money(investment.value)}</p>
+          <p>{investment.name} · {investment.quantity} units at {money(investment.quote)} each</p>
+          <p>Price <time dateTime={investment.priceDate}>{displayDate(investment.priceDate)}</time></p>
+        </section>
+      </div>
+    </section>
   </>;
 }
 
