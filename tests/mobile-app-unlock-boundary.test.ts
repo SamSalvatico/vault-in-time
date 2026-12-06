@@ -3,6 +3,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createAppUnlock, type UnlockResult } from '../apps/mobile/src/app-unlock.ts';
+import { createTranslator } from '../packages/i18n/src/index.ts';
 
 const require = createRequire(realpathSync(new URL('../apps/mobile/node_modules/expo/package.json', import.meta.url)));
 const mobileRequire = createRequire(new URL('../apps/mobile/package.json', import.meta.url));
@@ -19,6 +20,7 @@ function harness() {
     authenticate: () => { calls++; return pending; },
     setCaptureBlocked: async () => {}, now: () => now,
   };
+  const unlockPrompt = () => 'Unlock Vault In Time';
   const modules: Record<string, unknown> = {
     react: React, 'react/jsx-runtime': mobileRequire('react/jsx-runtime'),
     'react-native': {
@@ -34,6 +36,7 @@ function harness() {
     'react-native-paper': { Text: 'Text', TextInput: 'TextInput', RadioButton: {}, Button: 'Button', useTheme: () => ({ colors: { background: '#fff', surface: '#fff', onBackground: '#000' } }) },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) },
     './app-unlock': { createAppUnlock }, './app-unlock-native': { nativeUnlockPorts: ports },
+    './AppLanguage': { AppLanguageControl: () => null, useAppLanguage: () => ({ language: 'en', t: createTranslator('en'), unlockPrompt }) },
     './components': { Notice: 'Notice', styles: { grow: { flex: 1 } } },
     '@financial-life/domain/finance': {}, '@react-native-community/datetimepicker': {}, './dates': {}, './errors': {},
   };

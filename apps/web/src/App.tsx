@@ -1,3 +1,5 @@
+import { appLabel, type MessageKey } from "@financial-life/i18n";
+import { useAppLanguage } from "./AppLanguage.tsx";
 import { Review } from './Review.tsx';
 import { Calendar } from "./Calendar.tsx";
 import { Income } from "./Income.tsx";
@@ -43,8 +45,9 @@ function initialDestination(): View {
 }
 
 export function App(){
+ const { t: appText } = useAppLanguage();
  const [activeView,setActiveView]=useState<View>(initialDestination);
- const [epoch,setEpoch]=useState<string|null>(null),[message,setMessage]=useState(''),[bootError,setBootError]=useState('');
+ const [epoch,setEpoch]=useState<string|null>(null),[message,setMessage]=useState<MessageKey>(),[bootError,setBootError]=useState('');
  const draftTouched = useRef(false);
  const deferredSync = useRef<string | null>(null);
  const [reloadGeneration, setReloadGeneration] = useState<string | null>(null);
@@ -65,7 +68,7 @@ export function App(){
   deferredSync.current = null;
   pauseDatasetWrites(false);
   setReloadGeneration(null);
-  setMessage('Data from Google Drive has been loaded.');
+  setMessage("syncDataLoaded");
  }
  useEffect(()=>{
   const resume=new AbortController();
@@ -80,9 +83,9 @@ export function App(){
      draftTouched.current = false;
      setEpoch(value);
     }
-    if (keepDraft) setMessage('Google Drive updated your data. Copy any unsaved entries before reloading. Saving is paused.');
-    else if (automatic) setMessage('Data from Google Drive has been loaded.');
-    else setMessage('The dataset was replaced. Current data has been reloaded. Old unsaved forms and previews were cleared.');
+    if (keepDraft) setMessage("syncDataPendingReload");
+    else if (automatic) setMessage("syncDataLoaded");
+    else setMessage("datasetReplacedNotice");
    });
   }
   const replaced = (event: Event) => applyGeneration((event as CustomEvent<string>).detail, false);
@@ -98,10 +101,10 @@ export function App(){
   window.addEventListener('app-access-resumed',()=>void refresh(),{signal:resume.signal});
   return()=>{resume.abort();window.removeEventListener('dataset-replaced',replaced);window.removeEventListener('dataset-auto-synced',synced);window.removeEventListener('storage',storage);window.removeEventListener('focus',check);clearInterval(timer);};
  },[]);
- if(!epoch)return <main><h1><img className="brand-logo" src="/brand/vault-in-time-horizontal-graphite.svg" width="176" height="25" alt="Vault In Time"/></h1>{bootError?<><p role="alert">{bootError}</p><button onClick={()=>void refresh()}>Retry loading data</button></>:<p role="status">Loading saved data…</p>}</main>;
+ if(!epoch)return <main><h1><img className="brand-logo" src="/brand/vault-in-time-horizontal-graphite.svg" width="176" height="25" alt="Vault In Time"/></h1>{bootError?<><p role="alert">{bootError}</p><button onClick={()=>void refresh()}>{appText("retryLoadingData")}</button></>:<p role="status">{appText("loadingSavedData")}</p>}</main>;
  return <>
   {message && <p className="notice" role="status">
-   {message} {reloadGeneration && <button onClick={reloadSyncedData}>Reload synced data</button>}
+   {appText(message)} {reloadGeneration && <button onClick={reloadSyncedData}>{appText("reloadSyncedData")}</button>}
   </p>}
   <Workspace
    key={epoch}
@@ -113,6 +116,7 @@ export function App(){
  </>;
 }
 function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialView:View;onViewChange:(v:View)=>void;onDraftChange:()=>void;syncPaused:boolean}) {
+  const { t: appText } = useAppLanguage();
   const [view, setView] = useState<View>(
       initialView,
     ),
@@ -312,23 +316,23 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
   }, [navigationOpen, view]);
   return (
     <FinancialAccess.Provider value={syncStatus?.blocked??false}><TableStateProvider>
-      <a className="skip-link" href="#main">
-        Skip to content
-      </a>
+      <a className="skip-link" href="#main">{appText("skipToContent")}</a>
       <header className="app-header">
         <div className="compact-brand" role="img" aria-label="Vault In Time">
           <img className="brand-logo" src="/brand/vault-in-time-symbol-small.svg" width="32" height="32" alt=""/>
-          <span aria-hidden="true">VIT</span>
+          <span aria-hidden="true">{appText("vit")}</span>
         </div>
-        <span className="local-label">Local records · EUR</span>
-        <button className="navigation-toggle" aria-expanded={navigationOpen} aria-controls="main-navigation" onClick={() => setNavigationOpen(!navigationOpen)}>Menu</button>
+        <span className="local-label">{appText("localRecordsEur")}</span>
+        <button className="navigation-toggle" aria-expanded={navigationOpen} aria-controls="main-navigation" onClick={() => setNavigationOpen(!navigationOpen)}>{appText("menu")}</button>
       </header>
-      <fieldset disabled={pending} className="app-interactions" onChangeCapture={view === "overview" ? undefined : onDraftChange}>
+      <fieldset disabled={pending} className="app-interactions" onChangeCapture={event => {
+        if (view !== "overview" && event.target instanceof Element && !event.target.closest("[data-app-language-control]")) onDraftChange();
+      }}>
         <div className="app-layout">
-          <nav id="main-navigation" aria-label="Main navigation" className={navigationOpen ? "navigation-open" : ""}>
+          <nav id="main-navigation" aria-label={appText("mainNavigation")} className={navigationOpen ? "navigation-open" : ""}>
             <img className="nav-brand brand-logo" src="/brand/vault-in-time-horizontal-on-dark.svg" width="176" height="25" alt="Vault In Time"/>
             {navigation.map(([group, destinations]) => <div className="nav-group" key={group} role="group" aria-labelledby={`nav-${group}`}>
-              <p className="nav-label" id={`nav-${group}`}>{group}</p>
+              <p className="nav-label" id={`nav-${group}`}>{appLabel(appText, group)}</p>
               {destinations.map(([key, label]) => <button key={key} aria-current={(referenceOpen ? referenceOrigin : view) === key ? "page" : undefined} onClick={() => {
                 const query = new URLSearchParams(location.search);
                 if (view === "reports" && query.get("view") === "reports" && (key !== "reports" || query.has("instrument"))) {
@@ -338,11 +342,11 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
                 setGuidedEntry(undefined);
                 setGuidedMetadata(undefined);
                 navigateTo(key);
-              }}>{label}</button>)}
+              }}>{appLabel(appText, label)}</button>)}
             </div>)}
           </nav>
           <main id="main" ref={main}>
-            {syncStatus?.blocked&&<p className="notice" role="status">Sync needs a decision. Financial views and export remain available. Ordinary edits, imports and quote saves are disabled. {view!=="sync"&&<button onClick={()=>setView("sync")}>Open Sync</button>}</p>}
+            {syncStatus?.blocked&&<p className="notice" role="status">{appText("syncNeedsADecisionFinancialViewsAndExport")} {view!=="sync"&&<button onClick={()=>setView("sync")}>{appText("openSync")}</button>}</p>}
             {error && (
               <p role="alert" className="error-list">
                 {error}
@@ -381,9 +385,9 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
               }}
               onConnectDevice={() => navigateTo("sync")} />
             {view === "instruments" && guidedMetadata === "instruments"
-              ? <button type="button" onClick={() => returnToTransaction()}>Back to transaction</button>
+              ? <button type="button" onClick={() => returnToTransaction()}>{appText("backToTransaction")}</button>
               : ((view === "accounts" && guidedMetadata === "accounts") || guidedEntry?.kind === view) &&
-                <button type="button" onClick={returnToOverview}>Back to Overview</button>}
+                <button type="button" onClick={returnToOverview}>{appText("backToOverview")}</button>}
             <div hidden={view !== "accounts"}>
               <Accounts
                 revision={revision}
@@ -432,7 +436,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
               : view === "instrument-guide" ? <InstrumentGuide fromForm={referenceOrigin === "instruments"} onBack={closeReference} />
               : view === "shared-tax-rules" ? <SharedTaxRules fromForm={referenceOrigin === "instruments"} onBack={closeReference} />
               : view === "review" || view === "calendar" ? null : view === "income" ? <Income accounts={accounts} instruments={instruments} revision={revision} onSaved={changed} onPendingChange={setPending}/> : view === "accounts" || view === "instruments" || view === "import" || view === "eodhd" ? null : view === "reports" ? (
-              <Suspense fallback={<p role="status" className="loading">Loading reports…</p>}>
+              <Suspense fallback={<p role="status" className="loading">{appText("loadingReports")}</p>}>
                 <Reports accounts={accounts} revision={revision} />
               </Suspense>
             ) : view === "planning" ? (
@@ -477,9 +481,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
           </main>
         </div>
       </fieldset>
-      <footer>
-        All amounts in EUR. Recorded values may be older than the report date.
-      </footer>
+      <footer>{appText("allAmountsInEurRecordedValuesMayBe")}</footer>
     </TableStateProvider></FinancialAccess.Provider>
   );
 }

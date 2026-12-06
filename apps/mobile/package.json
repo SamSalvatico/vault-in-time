@@ -15,6 +15,7 @@
     "@expo/vector-icons": "15.1.1",
     "@financial-life/data": "workspace:*",
     "@financial-life/domain": "workspace:*",
+    "@financial-life/i18n": "workspace:*",
     "@financial-life/sync": "workspace:*",
     "@matrix-org/matrix-sdk-crypto-wasm": "18.9.2",
     "@react-native-community/datetimepicker": "9.3.0",

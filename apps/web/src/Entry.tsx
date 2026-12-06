@@ -1,3 +1,6 @@
+import { appLabel, errorText } from "@financial-life/i18n";
+import { formatDecimal, formatExactDecimal, formatMoney } from "@financial-life/i18n";
+import { useAppLanguage } from "./AppLanguage.tsx";
 import { useFinancialReadOnly } from "./financial-access.tsx";
 import { DateInput } from "./DateInput.tsx";
 import { useEffect, useRef, useState } from "react";
@@ -13,7 +16,7 @@ import type {
 } from "@financial-life/domain/contracts";
 import { displayDate, draftToRow } from "@financial-life/domain/input";
 import { Picker } from "./Picker.tsx";
-import { request, write, RequestError, formatNumber, formatExactNumber, money } from "./api.ts";
+import { request, write, RequestError } from "./api.ts";
 import { useRecordEditor } from "./useRecordEditor.ts";
 import { TableControls, SortHeader, useTableView } from "./TableControls.tsx";
 import { entryTable, effectiveSettlement } from "./entry-table.ts";
@@ -93,6 +96,10 @@ export function Entry({
   onStateChange?: (state: EntryState) => void;
   onPaste?: (context: Record<string, string>) => void;
 }) {
+ const { language: appLanguage, t: appText } = useAppLanguage();
+ const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value);
+ const formatNumber = (value: string | number | null | undefined) => formatDecimal(appLanguage, value);
+ const formatExactNumber = (value: string) => formatExactDecimal(appLanguage, value, 2);
  const readOnly=useFinancialReadOnly();
   const [draft, setDraft] = useState<Record<string, string>>(
       () => initialState?.draft ?? blank(prefill),
@@ -141,6 +148,12 @@ export function Entry({
       : kind === "prices"
         ? "price"
         : "cash snapshot";
+  const entryMessages = {
+    transactions: { add: "entryAddTransaction", hide: "entryHideTransaction", save: "entrySaveTransaction", edit: "entryEditTransaction", create: "entryNewTransaction", saved: "entrySavedTransactions" },
+    prices: { add: "entryAddPrice", hide: "entryHidePrice", save: "entrySavePrice", edit: "entryEditPrice", create: "entryNewPrice", saved: "entrySavedPrices" },
+    cash: { add: "entryAddCash", hide: "entryHideCash", save: "entrySaveCash", edit: "entryEditCash", create: "entryNewCash", saved: "entrySavedCash" },
+  } as const;
+  const entryMessagesForKind = entryMessages[kind];
   const fields =
     kind === "transactions"
       ? [
@@ -159,19 +172,19 @@ export function Entry({
         ? ["date", "instrumentId", "quote"]
         : ["date", "accountId", "balance"];
   const labels: Record<string, string> = {
-    date: "Date",
-    accountId: "Account",
-    instrumentId: "Instrument",
-    action: "Action",
-    quantity: "Quantity or nominal amount",
-    quote: "Quote",
-    fee: "Fee",
-    actualTotal: draft.action === "buy" ? "Total paid" : "Total received",
-    grossDisposalProceeds: "Proceeds before withholding",
-    transactionRef: "Transaction reference",
-    note: "Note",
-    balance: "Balance",
-    cashAdjustment: "Cash adjustment",
+    date: appLabel(appText, "Date"),
+    accountId: appLabel(appText, "Account"),
+    instrumentId: appLabel(appText, "Instrument"),
+    action: appLabel(appText, "Action"),
+    quantity: appLabel(appText, "Quantity or nominal amount"),
+    quote: appLabel(appText, "Quote"),
+    fee: appLabel(appText, "Fee"),
+    actualTotal: draft.action === "buy" ? appLabel(appText, "Total paid") : appLabel(appText, "Total received"),
+    grossDisposalProceeds: appLabel(appText, "Proceeds before withholding"),
+    transactionRef: appLabel(appText, "Transaction reference"),
+    note: appLabel(appText, "Note"),
+    balance: appLabel(appText, "Balance"),
+    cashAdjustment: appLabel(appText, "Cash adjustment"),
   };
   useEffect(() => {
     let live = true;
@@ -436,15 +449,15 @@ export function Entry({
     ) : field === "action" ? (
       <select
         name="action"
-        aria-label="Action"
+        aria-label={appText("action")}
         value={draft.action}
         onChange={(e) =>
           setDraft((d) => ({ ...d, action: e.target.value }))
         }
       >
-        <option value="buy">Buy</option>
-        <option value="sell">Sell</option>
-        <option value="redemption">Redemption</option>
+        <option value="buy">{appText("buy")}</option>
+        <option value="sell">{appText("sell")}</option>
+        <option value="redemption">{appText("redemption")}</option>
       </select>
     ) : field === "date" ? (
       <DateInput label={labels.date} name="date" value={draft.date}
@@ -456,7 +469,7 @@ export function Entry({
         aria-label={labels[field]}
         aria-invalid={errors.some((e) => e.field === field)}
         value={draft[field]}
-        placeholder={["actualTotal", "grossDisposalProceeds"].includes(field) ? "Optional" : undefined}
+        placeholder={["actualTotal", "grossDisposalProceeds"].includes(field) ? appText("optional") : undefined}
         inputMode={
           [
             "quantity",
@@ -493,45 +506,41 @@ export function Entry({
         <div>
           <h1>
             {kind === "cash"
-              ? "Cash snapshots"
+              ? appText("cashSnapshots")
               : kind === "prices"
-                ? "Price history"
-                : "Transactions"}
+                ? appText("priceHistory")
+                : appText("transactions")}
           </h1>
           <p>
             {kind === "transactions"
-              ? "Your investment purchases and disposals. Saved quotes fill missing prices on the transaction date."
+              ? appText("yourInvestmentPurchasesAndDisposalsSavedQuotesFill")
               : kind === "prices"
-                ? "Record or edit dated prices. New transactions fill missing prices using their quotes; existing prices are preserved."
-                : "Record bank and broker balances independently of investment transactions."}
+                ? appText("recordOrEditDatedPricesNewTransactionsFill")
+                : appText("recordBankAndBrokerBalancesIndependentlyOfInvestment")}
           </p>
         </div>
         <button
           type="button"
           onClick={() => onPaste?.(draft)}
           disabled={readOnly || !onPaste}
-        >
-          Paste rows
-        </button>
+        >{appText("pasteRows")}</button>
       </div>
       {metadataLoaded && (needsAccount || needsInstrument) && (
         <div className="notice">
-          <p>{needsAccount && needsInstrument ? "Add an account and an instrument to begin."
-            : needsAccount ? "Add an account to begin." : "Add an instrument to begin."}</p>
+          <p>{needsAccount && needsInstrument ? appText("addAnAccountAndAnInstrumentToBegin")
+            : needsAccount ? appText("addAnAccountToBegin") : appText("addAnInstrumentToBegin")}</p>
           <div className="form-actions flush-actions">
-            {needsAccount && <button type="button" onClick={() => onOpenSetup("accounts")}>Open Accounts</button>}
-            {needsInstrument && !onCreateInstrument && <button type="button" onClick={() => onOpenSetup("instruments")}>Open Instruments</button>}
+            {needsAccount && <button type="button" onClick={() => onOpenSetup("accounts")}>{appText("openAccounts")}</button>}
+            {needsInstrument && !onCreateInstrument && <button type="button" onClick={() => onOpenSetup("instruments")}>{appText("openInstruments")}</button>}
           </div>
         </div>
       )}
       <div className="records-surface">
       <div className="record-heading">
-        <h2>Saved {kind === "cash" ? "cash snapshots" : kind}</h2>
+        <h2>{appText(entryMessagesForKind.saved)}</h2>
         <div className="record-heading-actions">
         {(pausedTransactionEdit || (editedTransaction && !editor.isOpen)) && (
-          <button type="button" disabled={readOnly || busy} aria-controls={kind + "-editor"} onClick={() => resumeTransactionEdit()}>
-            Resume edit
-          </button>
+          <button type="button" disabled={readOnly || busy} aria-controls={kind + "-editor"} onClick={() => resumeTransactionEdit()}>{appText("resumeEdit")}</button>
         )}
         <button className="primary" disabled={readOnly}
           ref={editor.toggleRef}
@@ -540,7 +549,7 @@ export function Entry({
           aria-controls={kind + "-editor"}
           onClick={(e) => editor.isOpen ? editor.close() : openAdd(e.currentTarget)}
         >
-          {editor.isOpen ? "Hide " + singular + " form" : "Add " + singular}
+          {appText(editor.isOpen ? entryMessagesForKind.hide : entryMessagesForKind.add)}
         </button>
         </div>
       </div>
@@ -554,7 +563,7 @@ export function Entry({
           {errors.map((e, i) => (
             <p key={i}>
               <button type="button" className="text-button" onClick={() => focus(e.field)}>
-                {e.field ? labels[e.field] + ": " : ""}{e.message}
+                {e.field ? labels[e.field] + ": " : ""}{errorText(appLanguage, appText, e)}
               </button>
             </p>
           ))}
@@ -563,11 +572,11 @@ export function Entry({
       <div className="records-body">
       <div ref={editor.panelRef} id={kind + "-editor"} hidden={!editor.isOpen} className="entry-panel">
         <div className="toolbar">
-          <h2>{editing ? "Edit " + singular : "New " + singular}</h2>
+          <h2>{appText(editing ? entryMessagesForKind.edit : entryMessagesForKind.create)}</h2>
           {editedTransaction && <p className="field-help">
             {instruments.find(instrument => instrument.id === editedTransaction.instrumentId)?.name} · {displayDate(editedTransaction.date)} · {accounts.find(account => account.id === editedTransaction.accountId)?.name}
           </p>}
-          <span>Tab / Shift+Tab to navigate · Alt+Down for calendar · Enter to save</span>
+          <span>{appText("tabShiftTabToNavigateAltDownFor")}</span>
         </div>
         <form
           onSubmit={(e) => {
@@ -587,21 +596,19 @@ export function Entry({
             {kind === "transactions" ? <>
               {fieldGroup("Trade details", fields.slice(0, 4), "entry-identity")}
               {onCreateInstrument && !editing && <div>
-                <button type="button" disabled={readOnly || busy} onClick={onCreateInstrument}>Create instrument</button>
+                <button type="button" disabled={readOnly || busy} onClick={onCreateInstrument}>{appText("createInstrument")}</button>
               </div>}
               {fieldGroup("Amounts", draft.action === "buy" ? fields.slice(4, 8) : [...fields.slice(4, 8), "grossDisposalProceeds"], "entry-amounts")}
-              {draft.action !== "buy" && <p className="field-help" id="disposal-proceeds-help">
-                Enter the amount before fees and withholding to estimate disposal tax when you enter the total received. For a combined redemption, enter the principal proceeds.
-              </p>}
+              {draft.action !== "buy" && <p className="field-help" id="disposal-proceeds-help">{appText("enterTheAmountBeforeFeesAndWithholdingTo")}</p>}
             </> : fieldGroup("Observation", fields, "entry-observation")}
           {draft.instrumentId && kind !== "cash" && (
             <p className="field-help" id={kind + "-amount-help"}>
               {instruments.find((i) => i.id === draft.instrumentId)
                 ?.quotation === "percentage"
-                ? "Quantity is nominal amount. Quote is a percentage of nominal."
-                : "Quote is EUR per unit."}
+                ? appText("quantityIsNominalAmountQuoteIsAPercentage")
+                : appText("quoteIsEurPerUnit")}
               {kind === "transactions"
-                ? " Total paid or received is optional. Enter the actual settlement including the fee to override the calculated total."
+                ? appText("totalPaidOrReceivedIsOptionalEnterThe")
                 : ""}
             </p>
           )}
@@ -613,148 +620,140 @@ export function Entry({
               <label className="checkbox field-help">
                 <input name="cashAdjustment" type="checkbox" checked={adjustsCash}
                   disabled={busy || (!eligibleCash && !adjustsCash && !retainedAdjustment)}
-                  onChange={event => setDraft(d => ({ ...d, cashAdjustment: String(event.target.checked) }))} />
-                Adjust broker cash
-              </label>
+                  onChange={event => setDraft(d => ({ ...d, cashAdjustment: String(event.target.checked) }))} />{appText("adjustBrokerCash")}</label>
               <p className="field-help">{!eligibleCash
-                ? retainedAdjustment ? "Cash tracking is disabled. Keep this saved adjustment for corrections, or remove it. Reports hide this account’s cash until tracking is enabled."
-                  : "Select a broker with cash tracking enabled. Disable the adjustment before moving to an ineligible account."
-                : "Optional for this transaction. Cash snapshots remain unchanged. The estimate can omit deposits, withdrawals, income, and unchecked transactions."}</p>
-              {adjustsCash && <div role="status" aria-label="Cash adjustment preview" aria-live="polite" className={cashPreview?.value?.startsWith("-") ? "notice" : "field-help"}>
+                ? retainedAdjustment ? appText("cashTrackingIsDisabledKeepThisSavedAdjustment")
+                  : appText("selectABrokerWithCashTrackingEnabledDisable")
+                : appText("optionalForThisTransactionCashSnapshotsRemainUnchanged")}</p>
+              {adjustsCash && <div role="status" aria-label={appText("cashAdjustmentPreview")} aria-live="polite" className={cashPreview?.value?.startsWith("-") ? "notice" : "field-help"}>
                 {previewState && <p>{previewState}</p>}
                 {cashPreview && <>
-                  <p>Cash change on {displayDate(cashPreview.effectiveDate)}: {cashPreview.change.startsWith("-") ? "" : "+"}{money(cashPreview.change)}.</p>
-                  <p>Starting snapshot: {cashPreview.sourceDate ? displayDate(cashPreview.sourceDate) : "Unknown"}. Calculated balance on {displayDate(cashPreview.effectiveDate)}: {cashPreview.value === null ? "Unknown" : money(cashPreview.value)}.</p>
-                  {cashPreview.value === null && <p>No starting snapshot exists on or before this date. Saving retains the adjustment; cash stays unknown.</p>}
-                  {cashPreview.covered && <p>The end-of-day snapshot already covers this adjustment. Its balance is unchanged.</p>}
-                  {cashPreview.value?.startsWith("-") && <p>Negative calculated cash. A deposit may be missing or the snapshot may be outdated. You can still save.</p>}
-                  <p>A later snapshot can keep later reported cash unchanged.</p>
+                  <p>{appText("cashChangeOn")} {displayDate(cashPreview.effectiveDate)}: {cashPreview.change.startsWith("-") ? "" : "+"}{money(cashPreview.change)}.</p>
+                  <p>{appText("startingSnapshot")} {cashPreview.sourceDate ? displayDate(cashPreview.sourceDate) : appText("unknown")}{appText("calculatedBalanceOn")} {displayDate(cashPreview.effectiveDate)}: {cashPreview.value === null ? appText("unknown") : money(cashPreview.value)}.</p>
+                  {cashPreview.value === null && <p>{appText("noStartingSnapshotExistsOnOrBeforeThis")}</p>}
+                  {cashPreview.covered && <p>{appText("theEndOfDaySnapshotAlreadyCoversThis")}</p>}
+                  {cashPreview.value?.startsWith("-") && <p>{appText("negativeCalculatedCashADepositMayBeMissing")}</p>}
+                  <p>{appText("aLaterSnapshotCanKeepLaterReportedCash")}</p>
                 </>}
               </div>}
             </div>
           )}
             {kind === "transactions" && <details className="entry-optional" open={optionalOpen} onToggle={event => setOptionalOpen(event.currentTarget.open)}>
-              <summary>Reference and note (optional)</summary>
+              <summary>{appText("referenceAndNoteOptional")}</summary>
               {fieldGroup("Record details", fields.slice(8))}
-              {editing && <p className="field-help">Record ID: <code>{keyFor(editing)}</code></p>}
+              {editing && <p className="field-help">{appText("recordId")} <code>{keyFor(editing)}</code></p>}
             </details>}
           </div>
           </div>
           <div className="form-actions">
             <button className="primary" disabled={readOnly || busy} type="submit">
-              {busy ? "Saving…" : editing ? "Save changes" : "Save " + singular}
+              {busy ? appText("saving") : editing ? appText("saveChanges") : appText(entryMessagesForKind.save)}
             </button>
-            <button disabled={readOnly || busy} type="submit" value="another">Save and add another</button>
+            <button disabled={readOnly || busy} type="submit" value="another">{appText("saveAndAddAnother")}</button>
             <button type="button" onClick={cancel}>
-              {editing ? "Cancel edit · Esc" : "Cancel"}
+              {editing ? appText("cancelEditEsc") : appText("cancel")}
             </button>
-            <button disabled={readOnly} type="button" onClick={() => newRow()}>
-              New row · Alt+N
-            </button>
+            <button disabled={readOnly} type="button" onClick={() => newRow()}>{appText("newRowAltN")}</button>
           </div>
         </form>
       </div>
       <div className="records-ledger">
       <p className="field-help">
         {kind === "transactions"
-          ? "Same-day records follow their explicit order. Use Move earlier / later to correct it."
-          : "Edit an observation to correct its date or value; existing dates are never overwritten implicitly."}
+          ? appText("sameDayRecordsFollowTheirExplicitOrderUse")
+          : appText("editAnObservationToCorrectItsDateOr")}
       </p>
-      {kind === "transactions" && <div className="record-sort-controls"><label className="field">Sort records<select aria-label="Sort transactions" value={tableView.state.sort?.field ?? ""} onChange={event => event.target.value ? tableView.toggleSort(event.target.value) : tableView.resetSort()}><option value="">Default order</option>{definition.fields.filter(field => field.sortable !== false).map(field => <option key={field.id} value={field.id}>{field.label}</option>)}</select></label>{tableView.state.sort && <button type="button" onClick={() => tableView.toggleSort(tableView.state.sort!.field)}>Order: {tableView.state.sort.direction === "asc" ? "ascending" : "descending"}</button>}</div>}
-      {kind === "transactions" && <button type="button" className="column-toggle" aria-pressed={moreColumns} onClick={() => setMoreColumns(!moreColumns)}>{moreColumns ? "Fewer columns" : "More columns"}</button>}
+      {kind === "transactions" && <div className="record-sort-controls"><label className="field">{appText("sortRecords")}<select aria-label={appText("sortTransactions")} value={tableView.state.sort?.field ?? ""} onChange={event => event.target.value ? tableView.toggleSort(event.target.value) : tableView.resetSort()}><option value="">{appText("defaultOrder")}</option>{definition.fields.filter(field => field.sortable !== false).map(field => <option key={field.id} value={field.id}>{appLabel(appText, field.label)}</option>)}</select></label>{tableView.state.sort && <button type="button" onClick={() => tableView.toggleSort(tableView.state.sort!.field)}>{appText("order")} {tableView.state.sort.direction === "asc" ? appText("ascending") : appText("descending")}</button>}</div>}
+      {kind === "transactions" && <button type="button" className="column-toggle" aria-pressed={moreColumns} onClick={() => setMoreColumns(!moreColumns)}>{moreColumns ? appText("fewerColumns") : appText("moreColumns")}</button>}
       {loaded && <TableControls definition={definition} view={tableView} />}
-      {kind === "transactions" && tableView.active && <p className="field-help">Reset filters and restore default order to change transaction sequence.</p>}
+      {kind === "transactions" && tableView.active && <p className="field-help">{appText("resetFiltersAndRestoreDefaultOrderToChange")}</p>}
       {records.length ? (
         <div className="table-scroll">
-          <table className={"saved-table saved-" + kind} aria-label={"Saved " + kind}>
+          <table className={"saved-table saved-" + kind} aria-label={appLanguage === "en" && kind === "cash" ? "Saved cash" : appLabel(appText, definition.label)}>
             <thead>
               <tr>
-                <SortHeader field={definition.fields.find(field => field.id === "date")!} view={tableView}>Date</SortHeader>
-                {kind !== "prices" && <SortHeader field={definition.fields.find(field => field.id === "accountId")!} view={tableView}>Account</SortHeader>}
-                {kind !== "cash" && <SortHeader field={definition.fields.find(field => field.id === "instrumentId")!} view={tableView}>Instrument</SortHeader>}
+                <SortHeader field={definition.fields.find(field => field.id === "date")!} view={tableView}>{appText("date")}</SortHeader>
+                {kind !== "prices" && <SortHeader field={definition.fields.find(field => field.id === "accountId")!} view={tableView}>{appText("account")}</SortHeader>}
+                {kind !== "cash" && <SortHeader field={definition.fields.find(field => field.id === "instrumentId")!} view={tableView}>{appText("instrument")}</SortHeader>}
                 {kind === "transactions" && (
                   <>
-                    <SortHeader field={definition.fields.find(field => field.id === "withinDayOrder")!} view={tableView}>Order</SortHeader>
-                    <SortHeader field={definition.fields.find(field => field.id === "action")!} view={tableView}>Action</SortHeader>
-                    <SortHeader field={definition.fields.find(field => field.id === "quantity")!} view={tableView}>Quantity / nominal</SortHeader>
+                    <SortHeader field={definition.fields.find(field => field.id === "withinDayOrder")!} view={tableView}>{appText("order_1d75774")}</SortHeader>
+                    <SortHeader field={definition.fields.find(field => field.id === "action")!} view={tableView}>{appText("action")}</SortHeader>
+                    <SortHeader field={definition.fields.find(field => field.id === "quantity")!} view={tableView}>{appText("quantityNominal")}</SortHeader>
                   </>
                 )}
-                <SortHeader field={definition.fields.find(field => field.id === (kind === "cash" ? "balance" : "quote"))!} view={tableView}>{kind === "cash" ? "Balance" : "Quote"}</SortHeader>
+                <SortHeader field={definition.fields.find(field => field.id === (kind === "cash" ? "balance" : "quote"))!} view={tableView}>{kind === "cash" ? appText("balance") : appText("quote")}</SortHeader>
                 {kind === "transactions" && (
                   <>
-                    <SortHeader field={definition.fields.find(field => field.id === "fee")!} view={tableView}>Fee</SortHeader>
-                    <SortHeader field={definition.fields.find(field => field.id === "actualTotal")!} view={tableView}>Amount</SortHeader>
-                    <SortHeader field={definition.fields.find(field => field.id === "transactionRef")!} view={tableView}>Transaction reference</SortHeader>
+                    <SortHeader field={definition.fields.find(field => field.id === "fee")!} view={tableView}>{appText("fee")}</SortHeader>
+                    <SortHeader field={definition.fields.find(field => field.id === "actualTotal")!} view={tableView}>{appText("amount")}</SortHeader>
+                    <SortHeader field={definition.fields.find(field => field.id === "transactionRef")!} view={tableView}>{appText("transactionReference")}</SortHeader>
                   </>
                 )}
-                {kind === "transactions" && <th>Cash adjustment</th>}
-                <th className="row-action-cell">Actions</th>
+                {kind === "transactions" && <th>{appText("cashAdjustment")}</th>}
+                <th className="row-action-cell">{appText("actions")}</th>
               </tr>
             </thead>
             <tbody>
               {tableView.rows.map((row) => (
                 <tr key={keyFor(row)} className={editing && keyFor(editing) === keyFor(row) ? "selected-record" : undefined}>
-                  <td data-label="Date">{displayDate(row.date)}</td>
+                  <td data-label={appLabel(appText, "Date")}>{displayDate(row.date)}</td>
                   {"accountId" in row && (
-                    <td className="record-name" data-label="Account">
+                    <td className="record-name" data-label={appLabel(appText, "Account")}>
                       {accounts.find((a) => a.id === row.accountId)?.name}
                     </td>
                   )}
                   {"instrumentId" in row && (
-                    <td className="record-name" data-label="Instrument">
+                    <td className="record-name" data-label={appLabel(appText, "Instrument")}>
                       <strong>{instruments.find((i) => i.id === row.instrumentId)?.name}</strong>
                       {"accountId" in row && <small className="transaction-context">{displayDate(row.date)} · {accounts.find(a => a.id === row.accountId)?.name}</small>}
                     </td>
                   )}
                   {"action" in row && (
                     <>
-                      <td className="desktop-numeric" data-label="Order">{row.withinDayOrder}</td>
-                      <td data-label="Action"><span className={"trade-kind trade-" + row.action}>{row.action}</span></td>
-                      <td className="numeric" data-label="Quantity / nominal">{formatExactNumber(row.quantity)}</td>
+                      <td className="desktop-numeric" data-label={appLabel(appText, "Order")}>{row.withinDayOrder}</td>
+                      <td data-label={appLabel(appText, "Action")}><span className={"trade-kind trade-" + row.action}>{appLanguage === "it" ? appText(({buy:"tradeBuy",sell:"tradeSell",redemption:"tradeRedemption"} as const)[row.action]) : row.action}</span></td>
+                      <td className="numeric" data-label={appLabel(appText, "Quantity / nominal")}>{formatExactNumber(row.quantity)}</td>
                     </>
                   )}
-                  <td className="numeric" data-label={kind === "cash" ? "Balance" : "Quote"}>
+                  <td className="numeric" data-label={appLabel(appText, kind === "cash" ? "Balance" : "Quote")}>
                     {"action" in row ? formatExactNumber(row.quote) : formatNumber("balance" in row ? row.balance : row.quote)}
                   </td>
                   {"fee" in row && (
                     <>
-                      <td className="numeric" data-label="Fee">{formatNumber(row.fee)}</td>
-                      <td className="numeric transaction-amount" data-label="Amount">
+                      <td className="numeric" data-label={appLabel(appText, "Fee")}>{formatNumber(row.fee)}</td>
+                      <td className="numeric transaction-amount" data-label={appLabel(appText, "Amount")}>
                         <span>{formatNumber(effectiveSettlement(row, instruments))}</span>
-                        <small>{row.actualTotal == null ? "Trade value before fees" : "Actual settlement total"}</small>
+                        <small>{row.actualTotal == null ? appText("tradeValueBeforeFees") : appText("actualSettlementTotal")}</small>
                       </td>
-                      <td data-label="Reference">{row.transactionRef ?? ""}</td>
+                      <td data-label={appLabel(appText, "Reference")}>{row.transactionRef ?? ""}</td>
                     </>
                   )}
-                  {"action" in row && <td data-label="Cash adjustment">{row.cashAdjustment ? "Enabled" : "None"}</td>}
+                  {"action" in row && <td data-label={appLabel(appText, "Cash adjustment")}>{row.cashAdjustment ? appText("enabled") : appText("none")}</td>}
                   <td className="row-action-cell">
                     <div className="row-actions">
-                      <button disabled={readOnly} onClick={(e) => edit(row, e.currentTarget)}>Edit</button>
+                      <button disabled={readOnly} onClick={(e) => edit(row, e.currentTarget)}>{appText("edit")}</button>
                       {readOnly && "action" in row && row.action !== "buy" &&
-                        <button type="button" onClick={() => viewEstimate(row)}>View estimate</button>}
-                      {kind === "transactions" ? <details className="row-more"><summary>More<span className="sr-only"> record actions</span></summary><div className="row-more-actions">
+                        <button type="button" onClick={() => viewEstimate(row)}>{appText("viewEstimate")}</button>}
+                      {kind === "transactions" ? <details className="row-more"><summary>{appText("more")}<span className="sr-only">{appText("recordActions")}</span></summary><div className="row-more-actions">
                       {!readOnly && "action" in row && row.action !== "buy" &&
-                        <button type="button" onClick={() => viewEstimate(row)}>View estimate</button>}
-                      <button className="danger-action" disabled={readOnly} onClick={() => void remove(row)}>Delete</button>
+                        <button type="button" onClick={() => viewEstimate(row)}>{appText("viewEstimate")}</button>}
+                      <button className="danger-action" disabled={readOnly} onClick={() => void remove(row)}>{appText("delete")}</button>
                       {"action" in row && (
                         <>
                           <button
                             onClick={() => void move(row, -1)}
                             disabled={readOnly || tableView.active}
-                            aria-label="Move earlier"
-                          >
-                            Earlier
-                          </button>
+                            aria-label={appText("moveEarlier")}
+                          >{appText("earlier")}</button>
                           <button
                             onClick={() => void move(row, 1)}
                             disabled={readOnly || tableView.active}
-                            aria-label="Move later"
-                          >
-                            Later
-                          </button>
+                            aria-label={appText("moveLater")}
+                          >{appText("later")}</button>
                         </>
                       )}
-                      </div></details> : <button className="danger-action" disabled={readOnly} onClick={() => void remove(row)}>Delete</button>}
+                      </div></details> : <button className="danger-action" disabled={readOnly} onClick={() => void remove(row)}>{appText("delete")}</button>}
                     </div>
                   </td>
                 </tr>
@@ -763,10 +762,7 @@ export function Entry({
           </table>
         </div>
       ) : (
-        <p className="empty">
-          No {kind === "cash" ? "cash snapshots" : kind} recorded yet. Enter
-          your first historical row above.
-        </p>
+        <p className="empty">{appText("no")}{kind === "cash" ? appText("cashSnapshots_9a40ec4") : kind}{appText("recordedYetEnterYourFirstHistoricalRowAbove")}</p>
       )}
       </div></div></div>
     </section>

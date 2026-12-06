@@ -1,6 +1,9 @@
+import { appLabel, dataRecordLabel, syncStatusText } from "@financial-life/i18n";
+import { formatTimestamp } from "@financial-life/i18n";
+import { useAppLanguage } from "./AppLanguage.tsx";
 import { useEffect, useRef, useState } from "react";
 import {useFreshPin} from "./FreshPin.tsx";
-import {RequestError} from "./api.ts";
+import { RequestError } from "./api.ts";
 import { request, write } from "./api.ts";
 import { appUnlock } from "./app-unlock.ts";
 import {
@@ -8,7 +11,6 @@ import {
   approvalMessage,
   isApprovalActive,
   replacementSources,
-  syncPhaseLabel,
 } from "@financial-life/sync/presentation";
 import type {
   SyncStatus,
@@ -40,6 +42,7 @@ export function Sync({
   currentStatus: SyncStatus | null;
   active: boolean;
 }) {
+  const { language: appLanguage, t: appText } = useAppLanguage();
   const pinConfirmation=useFreshPin();
   const [status, setStatus] = useState<SyncStatus | null>(null),
     [busy, setBusy] = useState(false),
@@ -166,12 +169,9 @@ export function Sync({
   const counts = join?.counts ?? replacement?.counts;
   return (
     <div className="sync-settings">
-      <h1>Sync</h1>
+      <h1>{appText("sync")}</h1>
       {pinConfirmation.dialog}
-      <p>
-        Exchange encrypted financial data with your connected devices. Choose
-        Sync now to set up this device or check for incoming changes.
-      </p>
+      <p>{appText("exchangeEncryptedFinancialDataWithYourConnectedDevices")}</p>
       <label>
         <input
           type="checkbox"
@@ -185,39 +185,32 @@ export function Sync({
               await action<SyncStatus>("automatic-setting", { enabled });
             }).finally(() => setSavingAutomatic(null));
           }}
-        />{" "}Automatic sync
-      </label>
-      <p className="field-help" id="automatic-sync-help">
-        Sync saved changes while the app is open and unlocked. When you open or return to the app,
-        sync if the last exchange was more than 30 minutes ago.
-      </p>
+        />{" "}{appText("automaticSync")}</label>
+      <p className="field-help" id="automatic-sync-help">{appText("syncSavedChangesWhileTheAppIsOpen")}</p>
       {status?.automaticSync && status.automaticSyncError && status.automaticSyncError !== status.message && (
-        <p className="notice" role="status">{status.automaticSyncError}</p>
+        <p className="notice" role="status">{appLabel(appText, status.automaticSyncError)}</p>
       )}
       <section aria-labelledby="sync-status">
         <h2 id="sync-status">
-          {status ? syncPhaseLabel(status.phase) : "Loading sync status…"}
+          {status ? syncStatusText(appText, status.phase) : appText("loadingSyncStatus")}
         </h2>
-        <p role="status">{status?.message}</p>
+        <p role="status">{status && (appLanguage === "en" ? status.message : appLabel(appText, status.message) === status.message ? syncStatusText(appText, status.phase) : appLabel(appText, status.message))}</p>
         {status?.reason && <p className="notice">{status.reason}</p>}
         {status && (
           <dl>
-            <dt>Pending records</dt>
+            <dt>{appText("pendingRecords")}</dt>
             <dd>{status.pendingChanges}</dd>
-            <dt>Pending batches</dt>
+            <dt>{appText("pendingBatches")}</dt>
             <dd>{status.pendingUploads}</dd>
-            <dt>Last exchange</dt>
+            <dt>{appText("lastExchange")}</dt>
             <dd>
               {status.lastSyncAt
-                ? new Date(status.lastSyncAt).toLocaleString()
-                : "No completed exchange"}
+                ? formatTimestamp(appLanguage, new Date(status.lastSyncAt))
+                : appText("noCompletedExchange")}
             </dd>
           </dl>
         )}
-        <p className="field-help">
-          Status covers changes observed in the last exchange. Another offline
-          device can still have pending changes.
-        </p>
+        <p className="field-help">{appText("statusCoversChangesObservedInTheLastExchange")}</p>
         <div className="form-actions">
           <button
             className="primary"
@@ -236,15 +229,11 @@ export function Sync({
                 }
               })
             }
-          >
-            Sync now
-          </button>
-          <button disabled={busy} onClick={() => void run(refresh)}>
-            Refresh status
-          </button>
+          >{appText("syncNow")}</button>
+          <button disabled={busy} onClick={() => void run(refresh)}>{appText("refreshStatus")}</button>
         </div>
       </section>
-      {busy && <p role="status">Working. Your local data remains available.</p>}
+      {busy && <p role="status">{appText("workingYourLocalDataRemainsAvailable")}</p>}
       {error && (
         <p role="alert" className="error-list">
           {error}
@@ -252,16 +241,13 @@ export function Sync({
       )}
       {message && (
         <p role="status" className="notice">
-          {message}
+          {appLabel(appText, message)}
         </p>
       )}
       {status?.blocked && status.phase === "conflict" && (
         <section>
-          <h2>Resolve conflicting records</h2>
-          <p>
-            Financial views remain readable. Ordinary edits, imports and quote
-            saves are disabled until all linked records pass validation.
-          </p>
+          <h2>{appText("resolveConflictingRecords")}</h2>
+          <p>{appText("financialViewsRemainReadableOrdinaryEditsImportsAnd")}</p>
           <button
             disabled={busy}
             onClick={() =>
@@ -269,27 +255,24 @@ export function Sync({
                 setResolution(await request("/api/sync/resolution"));
               })
             }
-          >
-            Review current conflicts
-          </button>
+          >{appText("reviewCurrentConflicts")}</button>
           {resolution && (
             <>
-              <p>{resolution.message}</p>
+              <p>{appLabel(appText, resolution.message ?? "")}</p>
               {resolution.conflicts.map((c, i) => (
                 <section className="sync-conflict" key={i}>
                   <h3>
-                    {c.record.table} · {c.record.key.join(" / ")}
+                    {dataRecordLabel(appText, c.record.table)} · {c.record.key.join(" / ")}
                   </h3>
                   <div className="sync-versions">
                     {c.versions.map((v, j) => (
                       <div key={v.batchId}>
-                        <h4>Version {j + 1}</h4>
-                        <p className="field-help">
-                          Batch <code>{v.batchId}</code>
+                        <h4>{appText("versionValue1", { value1: j + 1 })}</h4>
+                        <p className="field-help">{appText("batch")} <code>{v.batchId}</code>
                         </p>
                         <pre>{JSON.stringify(v.rows, null, 2)}</pre>
                         {v.rows === null && (
-                          <p>This version deletes the complete record.</p>
+                          <p>{appText("thisVersionDeletesTheCompleteRecord")}</p>
                         )}
                         <button
                           disabled={busy}
@@ -298,8 +281,7 @@ export function Sync({
                               setDraft(chooseVersion(draft, c.record, v.rows)),
                             )
                           }
-                        >
-                          Use version {j + 1} for record {i + 1}
+                        >{appText("useVersionValue1ForRecordValue2", { value1: j + 1, value2: i + 1 })}
                         </button>
                       </div>
                     ))}
@@ -307,27 +289,17 @@ export function Sync({
                 </section>
               ))}
               <details>
-                <summary>
-                  All observed records and local data for linked corrections
-                </summary>
+                <summary>{appText("allObservedRecordsAndLocalDataForLinked")}</summary>
                 <pre>{JSON.stringify(resolution.records, null, 2)}</pre>
               </details>
-              <label className="field">
-                Complete record corrections (JSON)
-                <textarea
+              <label className="field">{appText("completeRecordCorrectionsJson")}<textarea
                   rows={16}
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   spellCheck={false}
                 />
               </label>
-              <p className="field-help">
-                Each entry has table, key and rows. Use a complete row
-                collection, or null to delete. Include linked corrections
-                together. The complete dataset is validated before saving. An
-                empty array confirms concurrent resolutions only when their
-                combined data is valid.
-              </p>
+              <p className="field-help">{appText("eachEntryHasTableKeyAndRowsUse")}</p>
               <div className="form-actions">
                 <button
                   className="primary"
@@ -342,9 +314,7 @@ export function Sync({
                       setDraft("[]");
                     })
                   }
-                >
-                  Validate and save resolution
-                </button>
+                >{appText("validateAndSaveResolution")}</button>
                 <button
                   disabled={busy}
                   onClick={() =>
@@ -353,20 +323,15 @@ export function Sync({
                       "resolution-draft",
                     )
                   }
-                >
-                  Export correction draft
-                </button>
+                >{appText("exportCorrectionDraft")}</button>
               </div>
             </>
           )}
         </section>
       )}
       <section>
-        <h2>Google Drive connection</h2>
-        <p>
-          Google sign-in grants access to app-created files. It cannot recover
-          the encryption secret.
-        </p>
+        <h2>{appText("googleDriveConnection")}</h2>
+        <p>{appText("googleSignInGrantsAccessToAppCreated")}</p>
         <div className="form-actions">
           <button
             disabled={busy || setupPending}
@@ -379,9 +344,7 @@ export function Sync({
                 );
               })
             }
-          >
-            Sign in to Google
-          </button>
+          >{appText("signInToGoogle")}</button>
           <button
             disabled={busy}
             onClick={() =>
@@ -394,17 +357,12 @@ export function Sync({
                 );
               })
             }
-          >
-            Sign out of Google
-          </button>
+          >{appText("signOutOfGoogle")}</button>
         </div>
         {enrollment && (
           <fieldset disabled={busy}>
-            <legend>Retain your recovery secret</legend>
-            <p>
-              Save the complete secret in a password manager. You can use it
-              to unlock your dataset on another device.
-            </p>
+            <legend>{appText("retainYourRecoverySecret")}</legend>
+            <p>{appText("saveTheCompleteSecretInAPasswordManager")}</p>
             <p className="sync-secret" data-private>
               {enrollment.secret}
             </p>
@@ -420,9 +378,7 @@ export function Sync({
                     setError("Could not copy the recovery secret. Select and copy it manually.");
                   }
                 }}
-              >
-                Copy recovery secret
-              </button>
+              >{appText("copyRecoverySecret")}</button>
               <button
                 className="primary"
                 onClick={() =>
@@ -434,9 +390,7 @@ export function Sync({
                     clearSetup();
                   })
                 }
-              >
-                I saved my recovery secret
-              </button>
+              >{appText("iSavedMyRecoverySecret")}</button>
               <button
                 onClick={() =>
                   void run(async () => {
@@ -444,28 +398,22 @@ export function Sync({
                     clearSetup();
                   })
                 }
-              >
-                Cancel enrollment
-              </button>
+              >{appText("cancelEnrollment")}</button>
             </div>
           </fieldset>
         )}
         {status?.enrolled && !setupPending && (
-          <button disabled={busy} onClick={() => setUnlock(true)}>
-            Recover sync connection
-          </button>
+          <button disabled={busy} onClick={() => setUnlock(true)}>{appText("recoverSyncConnection")}</button>
         )}
       </section>
       {status?.enrolled && !setupPending && !approval && requests.length > 0 && (
         <section>
-          <h2>Device approval requests</h2>
+          <h2>{appText("deviceApprovalRequests")}</h2>
           <ul>
             {requests.map((item) => (
               <li key={item.requestId}>
-                <button disabled={busy} onClick={() => void run(() => approvalAction({ type: "inspect", requestId: item.requestId }))}>
-                  Review request
-                </button>{" "}
-                <span className="field-help">Expires at {new Date(item.expiresAt).toLocaleTimeString()}</span>
+                <button disabled={busy} onClick={() => void run(() => approvalAction({ type: "inspect", requestId: item.requestId }))}>{appText("reviewRequest")}</button>{" "}
+                <span className="field-help">{appText("expiresAtValue1", { value1: formatTimestamp(appLanguage, new Date(item.expiresAt), true) })}</span>
               </li>
             ))}
           </ul>
@@ -473,24 +421,22 @@ export function Sync({
       )}
       {(adding || approval) && (
         <section>
-          <h2>{adding ? "Approve this device" : "Approve a new device"}</h2>
-          <p role="status">{approvalMessage(approval, adding)}</p>
+          <h2>{adding ? appText("approveThisDevice") : appText("approveANewDevice")}</h2>
+          <p role="status">{appLabel(appText, approvalMessage(approval, adding))}</p>
           {approval?.phase === "compare" && <p className="sync-secret" aria-live="polite">{approval.code}</p>}
           <div className="form-actions">
             {approval?.phase === "compare" && (
               <button className="primary" disabled={busy} onClick={() => void run(() => approvalAction({
                 type: "approve", requestId: approval.requestId, code: approval.code,
-              }))}>{adding ? "Codes match" : "Approve"}</button>
+              }))}>{adding ? appText("codesMatch") : appText("approve")}</button>
             )}
             {requestId && (
               <button disabled={busy} onClick={() => void run(() => approvalAction({ type: "cancel", requestId }))}>
-                {approval?.phase === "compare" ? "Codes do not match" : "Cancel approval"}
+                {approval?.phase === "compare" ? appText("codesDoNotMatch") : appText("cancelApproval")}
               </button>
             )}
             {adding && !requestId && (
-              <button className="primary" disabled={busy} onClick={() => void run(() => approvalAction({ type: "begin" }))}>
-                Try again
-              </button>
+              <button className="primary" disabled={busy} onClick={() => void run(() => approvalAction({ type: "begin" }))}>{appText("tryAgain")}</button>
             )}
             {adding && (
               <button disabled={busy} onClick={() => void run(async () => {
@@ -504,27 +450,22 @@ export function Sync({
                 setAdding(false);
                 setApproval(null);
                 setUnlock(true);
-              })}>Use recovery secret</button>
+              })}>{appText("useRecoverySecret")}</button>
             )}
             {adding && !requestId && (
-              <button disabled={busy} onClick={() => void run(async () => { await action("cancel"); clearSetup(); })}>Cancel connection</button>
+              <button disabled={busy} onClick={() => void run(async () => { await action("cancel"); clearSetup(); })}>{appText("cancelConnection")}</button>
             )}
-            {!adding && !requestId && <button onClick={() => setApproval(null)}>Back to requests</button>}
+            {!adding && !requestId && <button onClick={() => setApproval(null)}>{appText("backToRequests")}</button>}
           </div>
         </section>
       )}
       {unlock && (
         <section>
-          <h2>Unlock shared dataset</h2>
-          <p>
-            Enter the recovery secret saved when the dataset was created.
-            Google sign-in finds your dataset but cannot recover this secret.
-          </p>
+          <h2>{appText("unlockSharedDataset")}</h2>
+          <p>{appText("enterTheRecoverySecretSavedWhenTheDataset")}</p>
           <fieldset disabled={busy}>
-            <legend>Recovery secret</legend>
-            <label className="field">
-              Recovery secret
-              <input
+            <legend>{appText("recoverySecret")}</legend>
+            <label className="field">{appText("recoverySecret")}<input
                 type="password"
                 autoComplete="off"
                 value={secret}
@@ -553,9 +494,7 @@ export function Sync({
                     }
                   })
                 }
-              >
-                Connect shared dataset
-              </button>
+              >{appText("connectSharedDataset")}</button>
               {status?.enrolled && (
                 <button
                   disabled={!secret}
@@ -568,9 +507,7 @@ export function Sync({
                       );
                     })
                   }
-                >
-                  Restore local encryption key
-                </button>
+                >{appText("restoreLocalEncryptionKey")}</button>
               )}
               <button
                 onClick={() =>
@@ -579,21 +516,15 @@ export function Sync({
                     clearSetup();
                   })
                 }
-              >
-                Cancel connection
-              </button>
+              >{appText("cancelConnection")}</button>
             </div>
           </fieldset>
         </section>
       )}
       {status?.enrolled && status.phase !== "conflict" && (
         <section>
-          <h2>Replacement generation</h2>
-          <p>
-            Use this only after a restore or a shared dataset replacement.
-            Publishing creates a new shared generation. Other devices must
-            explicitly join it.
-          </p>
+          <h2>{appText("replacementGeneration")}</h2>
+          <p>{appText("useThisOnlyAfterARestoreOrA")}</p>
           <div className="form-actions">
             <button
               disabled={busy || setupPending}
@@ -606,9 +537,7 @@ export function Sync({
                   setConfirmed(false);
                 })
               }
-            >
-              Preview publishing local dataset
-            </button>
+            >{appText("previewPublishingLocalDataset")}</button>
             {replacementSources(status.details).map((id) => (
               <button
                 disabled={busy || setupPending}
@@ -622,8 +551,7 @@ export function Sync({
                     setConfirmed(false);
                   })
                 }
-              >
-                Preview shared generation {id}
+              >{appText("previewSharedGenerationId", { id: id })}
               </button>
             ))}
           </div>
@@ -631,28 +559,23 @@ export function Sync({
       )}
       {counts && (
         <section>
-          <h2>Confirm dataset replacement</h2>
+          <h2>{appText("confirmDatasetReplacement")}</h2>
           <dl>
             {Object.entries(counts).map(([table, n]) => (
               <div key={table}>
-                <dt>{table.replaceAll("_", " ")}</dt>
+                <dt>{dataRecordLabel(appText, table)}</dt>
                 <dd>{n}</dd>
               </div>
             ))}
           </dl>
-          <p>
-            The current local data and pending changes will be retained in a
-            recovery copy. They will not be replayed into the new dataset.
-          </p>
+          <p>{appText("theCurrentLocalDataAndPendingChangesWill")}</p>
           <label className="checkbox">
             <input
               type="checkbox"
               disabled={busy}
               checked={confirmed}
               onChange={(e) => setConfirmed(e.target.checked)}
-            />
-            Retain a recovery copy and replace this device’s dataset.
-          </label>
+            />{appText("retainARecoveryCopyAndReplaceThisDevice")}</label>
           <div className="form-actions">
             <button
               className="primary"
@@ -666,9 +589,7 @@ export function Sync({
                   clearSetup();
                 })
               }
-            >
-              Confirm replacement
-            </button>
+            >{appText("confirmReplacement")}</button>
             <button
               disabled={busy}
               onClick={() =>
@@ -679,25 +600,19 @@ export function Sync({
                   clearSetup();
                 })
               }
-            >
-              Cancel replacement
-            </button>
+            >{appText("cancelReplacement")}</button>
           </div>
         </section>
       )}
       <section>
-        <h2>Sync recovery copies</h2>
-        <p>
-          These are local copies retained before connection or generation
-          replacement. Manual JSON backups remain in Settings.
-        </p>
-        {recoveries.length === 0 && <p>No sync recovery copies yet.</p>}
+        <h2>{appText("syncRecoveryCopies")}</h2>
+        <p>{appText("theseAreLocalCopiesRetainedBeforeConnectionOr")}</p>
+        {recoveries.length === 0 && <p>{appText("noSyncRecoveryCopiesYet")}</p>}
         {recoveries.map((r) => (
           <div key={r.id} className="sync-recovery">
             <p>
-              {new Date(r.createdAt).toLocaleString()} ·{" "}
-              {Object.values(r.counts).reduce((a, b) => a + b, 0)} retained rows
-            </p>
+              {formatTimestamp(appLanguage, new Date(r.createdAt))} ·{" "}
+              {appText("syncRetainedRows", { count: Object.values(r.counts).reduce((a, b) => a + b, 0) })}</p>
             <button
               disabled={busy}
               onClick={() =>
@@ -711,9 +626,7 @@ export function Sync({
                   ),
                 )
               }
-            >
-              Export recovery copy
-            </button>
+            >{appText("exportRecoveryCopy")}</button>
           </div>
         ))}
       </section>

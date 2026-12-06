@@ -17,6 +17,7 @@ export const sharedTaxRules = {
     const fundPublicDebtRate = taxableFraction.times(rule.standardRate).toFixed(2);
     return {
       effectiveDate: rule.effectiveDate,
+      rates: { standard: rule.standardRate, publicDebt: rule.publicDebtRate, fundPublicDebt: fundPublicDebtRate, taxableShare: taxableFraction.times(100).toFixed() },
       entries: [
         { title: "Stocks", description: `${rule.standardRate}% of taxable gain for ordinary shares.` },
         {

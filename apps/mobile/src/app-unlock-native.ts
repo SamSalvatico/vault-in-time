@@ -16,13 +16,13 @@ export const nativeUnlockPorts: UnlockPorts = {
     throw new Error('Invalid app unlock preference.');
   },
   writeEnabled: enabled => SecureStore.setItemAsync(key, String(enabled), options),
-  async authenticate() {
+  async authenticate(promptMessage = 'Unlock Vault In Time') {
     try {
       if (await LocalAuthentication.getEnrolledLevelAsync() === LocalAuthentication.SecurityLevel.NONE) {
         return { success: false, needsDeviceSecurity: true };
       }
       const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Unlock Vault In Time',
+        promptMessage,
         biometricsSecurityLevel: 'strong',
         disableDeviceFallback: false,
       });

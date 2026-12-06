@@ -1,10 +1,41 @@
 import Foundation
 import Darwin
 
+struct LauncherLanguage {
+    let resourcesDirectory: URL
+    let preferenceURL: URL?
+    let preferredLanguages: [String]
+
+    var platformDefault: String {
+        for locale in preferredLanguages {
+            let language = locale.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first
+            if language == "en" { return "en" }
+            if language == "it" { return "it" }
+        }
+        return "en"
+    }
+
+    var resolved: String {
+        if let preferenceURL,
+           let saved = try? String(contentsOf: preferenceURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+           saved == "en" || saved == "it" {
+            return saved
+        }
+        return platformDefault
+    }
+
+    func text(_ key: String) -> String {
+        let bundle = Bundle(url: resourcesDirectory.appendingPathComponent(resolved + ".lproj"))
+        let fallback = Bundle(url: resourcesDirectory.appendingPathComponent("en.lproj"))?.localizedString(forKey: key, value: nil, table: nil)
+        return bundle?.localizedString(forKey: key, value: fallback, table: nil) ?? fallback ?? key
+    }
+}
+
 /// Owns one local server. All callbacks and mutable state stay on the main actor.
 @MainActor
 final class ServerProcess {
     static let brandedHostname = "vault-in-time.localhost"
+    static let languagePreferenceFile = "app-language"
     let resourcesDirectory: URL
     let dataDirectory: URL
     private let port: Int?
@@ -96,6 +127,10 @@ final class ServerProcess {
         environment["PORT"] = port.map { String($0) } ?? "auto"
         environment["FINANCIAL_LIFE_DB"] = dataDirectory.appendingPathComponent("financial-life.sqlite").path
         environment["FINANCIAL_LIFE_LAUNCHER"] = "1"
+        environment["FINANCIAL_LIFE_APP_LANGUAGE_PATH"] = dataDirectory.appendingPathComponent(Self.languagePreferenceFile).path
+        environment["FINANCIAL_LIFE_APP_LANGUAGE_DEFAULT"] = LauncherLanguage(
+            resourcesDirectory: resourcesDirectory, preferenceURL: nil, preferredLanguages: Locale.preferredLanguages
+        ).platformDefault
         if useBrandedHostname { environment["FINANCIAL_LIFE_BRANDED_HOST"] = "1" }
         child.environment = environment
         child.standardInput = input

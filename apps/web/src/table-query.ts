@@ -3,7 +3,7 @@ import { parseDate, parseDecimal } from "@financial-life/domain/input";
 
 export const UNAVAILABLE = Symbol("Unavailable observation");
 export type TableValue = string | number | boolean | null | typeof UNAVAILABLE;
-export type TableChoice = { value: string | null; label: string };
+export type TableChoice = { value: string | null; label: string; localize?: boolean };
 export type TableFilter = {
   mode: "any" | "values" | "range" | "missing" | "present";
   values?: TableChoice[];
@@ -15,7 +15,7 @@ export type TableState = {
   search: string;
   filters: Record<string, TableFilter>;
   drafts: Record<string, TableFilter>;
-  errors: Record<string, string>;
+  errors: Record<string, { message: string; messageKey?: string }>;
   sort: TableSort | null;
 };
 export type TableField<Row> = {
@@ -52,7 +52,10 @@ export function updateTableFilter<Row>(definition: TableDefinition<Row>, state: 
       const parse = field.type === "date" ? parseDate : parseDecimal;
       const min = draft.min?.trim() ? parse(draft.min) : undefined;
       const max = draft.max?.trim() ? parse(draft.max) : undefined;
-      if (min && max && compareValue(min, max, field.type) > 0) throw new Error("Minimum must not exceed maximum.");
+      if (min && max && compareValue(min, max, field.type) > 0) {
+        next.errors[fieldId] = { message: "Minimum must not exceed maximum.", messageKey: "tableInvalidRange" };
+        return next;
+      }
       applied = min || max ? { mode: "range", min, max } : { mode: "any" };
     }
     if (applied.mode === "values" && !applied.values?.length) applied = { mode: "any" };
@@ -60,7 +63,8 @@ export function updateTableFilter<Row>(definition: TableDefinition<Row>, state: 
     else next.filters[fieldId] = applied;
     delete next.errors[fieldId];
   } catch (error) {
-    next.errors[fieldId] = (error as Error).message + " The previous valid criterion still applies.";
+    const issue = (error as { errors?: { message: string; messageKey?: string }[] }).errors?.[0];
+    next.errors[fieldId] = issue ?? { message: (error as Error).message };
   }
   return next;
 }

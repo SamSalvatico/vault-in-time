@@ -28,6 +28,10 @@ const app = buildApp({
   uiDirectory,
   allowedHosts,
   developmentOrigins,
+  appLanguagePreference: launched && process.env.FINANCIAL_LIFE_APP_LANGUAGE_PATH ? {
+    path: process.env.FINANCIAL_LIFE_APP_LANGUAGE_PATH,
+    defaultLanguage: process.env.FINANCIAL_LIFE_APP_LANGUAGE_DEFAULT === "it" ? "it" : "en",
+  } : undefined,
 });
 const ipv6 = launched && process.env.FINANCIAL_LIFE_BRANDED_HOST === "1"
   ? createHttpServer((request, response) => {

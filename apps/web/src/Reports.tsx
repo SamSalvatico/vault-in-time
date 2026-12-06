@@ -1,3 +1,5 @@
+import { formatDecimal, formatMoney } from "@financial-life/i18n";
+import { useAppLanguage } from "./AppLanguage.tsx";
 import type { ReturnReport } from "@financial-life/domain/returns";
 import { InvestmentReturnReport } from "./InvestmentReturnReport.tsx";
 import type { RealizedReport as RealizedReportData } from "@financial-life/domain/realized";
@@ -13,7 +15,7 @@ import type {
 } from "@financial-life/domain/contracts";
 import { assetTypes, exposureLabels } from "@financial-life/domain/contracts";
 import { displayDate, parseDate } from "@financial-life/domain/input";
-import { request, money, formatNumber } from "./api.ts";
+import { request } from "./api.ts";
 import { AllocationReport, HistoryChart, ProfitLossReport } from "./ReportCharts.tsx";
 import { reportRange, type RangePreset } from "./report-data.ts";
 import { holdingsTable, cashValuationsTable, wealthTable } from "./report-tables.ts";
@@ -54,6 +56,9 @@ export function Reports({
   accounts: Account[];
   revision: number;
 }) {
+  const { language: appLanguage, t: appText } = useAppLanguage();
+  const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value);
+  const formatNumber = (value: string | number | null | undefined) => formatDecimal(appLanguage, value);
   const [instrument, setInstrument] = useState(selectedInstrument);
   const [initialRange] = useState(() => instrument ?? reportRange("12months", new Date()));
   const [origin] = useState<ReportOrigin | undefined>(() => instrument ? window.history.state?.finoraReportOrigin : undefined);
@@ -199,8 +204,8 @@ export function Reports({
   return <>
     {instrument && <InstrumentDetails key={instrument.id} selection={instrument} accounts={accounts} revision={revision} onBack={backToReports} />}
     <section ref={reports} hidden={!!instrument}>
-      <h1 ref={heading} tabIndex={-1}>Reports</h1>
-      <p className="report-intro">Compare recorded cash and investments over time.</p>
+      <h1 ref={heading} tabIndex={-1}>{appText("reports")}</h1>
+      <p className="report-intro">{appText("compareRecordedCashAndInvestmentsOverTime")}</p>
       <form
         className="report-filters"
         onSubmit={(e) => {
@@ -208,18 +213,12 @@ export function Reports({
           void load();
         }}
       >
-        <label className="field-date">
-          From date
-          <DateInput label="From date" value={from} onChange={setFrom} />
+        <label className="field-date">{appText("fromDate")}<DateInput label={appText("fromDate")} value={from} onChange={setFrom} />
         </label>
-        <label className="field-date">
-          To date
-          <DateInput label="To date" value={to} onChange={setTo} />
+        <label className="field-date">{appText("toDate")}<DateInput label={appText("toDate")} value={to} onChange={setTo} />
         </label>
-        <label>
-          Report account
-          <select value={account} onChange={(e) => setAccount(e.target.value)}>
-            <option value="">All accounts</option>
+        <label>{appText("reportAccount")}<select value={account} onChange={(e) => setAccount(e.target.value)}>
+            <option value="">{appText("allAccounts")}</option>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
@@ -227,10 +226,8 @@ export function Reports({
             ))}
           </select>
         </label>
-        <label>
-          Report asset type
-          <select value={asset} onChange={(e) => setAsset(e.target.value)}>
-            <option value="">All investments</option>
+        <label>{appText("reportAssetType")}<select value={asset} onChange={(e) => setAsset(e.target.value)}>
+            <option value="">{appText("allInvestments")}</option>
             {assetTypes.map((t) => (
               <option key={t} value={t}>
                 {t.toUpperCase()}
@@ -243,94 +240,86 @@ export function Reports({
             type="checkbox"
             checked={cash}
             onChange={(e) => setCash(e.target.checked)}
-          />
-          Include cash
-        </label>
-        <button className="primary" disabled={loading}>
-          Update reports
-        </button>
+          />{appText("includeCash")}</label>
+        <button className="primary" disabled={loading}>{appText("updateReports")}</button>
       </form>
-      <div className="report-shortcuts" role="group" aria-label="Report date shortcuts">
-        <button type="button" disabled={loading} onClick={() => void load({ preset: "6months" })}>Last 6 months</button>
-        <button type="button" disabled={loading} onClick={() => void load({ preset: "12months" })}>Last 12 months</button>
-        <button type="button" disabled={loading} onClick={() => void load({ preset: "month" })}>This month</button>
-        <button type="button" disabled={loading} onClick={() => void load({ preset: "year" })}>This year</button>
-        <button type="button" disabled={loading} onClick={() => void load({ preset: "history" })}>All recorded history</button>
+      <div className="report-shortcuts" role="group" aria-label={appText("reportDateShortcuts")}>
+        <button type="button" disabled={loading} onClick={() => void load({ preset: "6months" })}>{appText("last6Months")}</button>
+        <button type="button" disabled={loading} onClick={() => void load({ preset: "12months" })}>{appText("last12Months")}</button>
+        <button type="button" disabled={loading} onClick={() => void load({ preset: "month" })}>{appText("thisMonth")}</button>
+        <button type="button" disabled={loading} onClick={() => void load({ preset: "year" })}>{appText("thisYear")}</button>
+        <button type="button" disabled={loading} onClick={() => void load({ preset: "history" })}>{appText("allRecordedHistory")}</button>
       </div>
       {error && (
         <p className="error-list" role="alert">
           {error}
           {report
-            ? " Showing the previous report until a valid update succeeds."
+            ? appText("showingThePreviousReportUntilAValidUpdate")
             : ""}
         </p>
       )}
       {loading && (
-        <p role="status" className="loading">
-          Loading recorded history…
-        </p>
+        <p role="status" className="loading">{appText("loadingRecordedHistory")}</p>
       )}
       {report && (
         <div aria-busy={loading} className={loading ? "report-pending" : ""}>
-          {applied && <p className="field-help">{displayDate(applied.from)} – {displayDate(applied.to)} · {applied.accountId ? accounts.find(account => account.id === applied.accountId)?.name ?? applied.accountId : "All accounts"} · {applied.asset ? applied.asset.toUpperCase() : "All investments"} · {applied.cash ? "Cash included" : "Cash excluded"}</p>}
+          {applied && <p className="field-help">{displayDate(applied.from)} – {displayDate(applied.to)} · {applied.accountId ? accounts.find(account => account.id === applied.accountId)?.name ?? applied.accountId : appText("allAccounts")} · {applied.asset ? applied.asset.toUpperCase() : appText("allInvestments")} · {applied.cash ? appText("cashIncluded") : appText("cashExcluded")}</p>}
           <dl className="comparison">
             <div>
-              <dt>Starting value</dt>
+              <dt>{appText("startingValue")}</dt>
               <dd>{money(comparison?.startingValue)}</dd>
             </div>
             <div className="comparison-ending">
-              <dt>{report.complete ? "Ending value" : "Ending value · known subtotal"}</dt>
+              <dt>{report.complete ? appText("endingValue") : appText("endingValueKnownSubtotal")}</dt>
               <dd data-testid="report-ending-value">{money(report.complete ? report.total : report.knownSubtotal)}</dd>
             </div>
             <div>
-              <dt>Wealth change</dt>
+              <dt>{appText("wealthChange")}</dt>
               <dd data-testid="report-wealth-change">{money(comparison?.absoluteChange)}{comparison?.percentageChange != null && <> · {formatNumber(comparison.percentageChange)}%</>}</dd>
             </div>
           </dl>
           {incompleteHistory && <div className="notice" data-testid="valuation-status">
-            <p>{!report.complete ? "Incomplete valuation." : "Some dates have missing observations."}{comparison?.absoluteChange === null && " Wealth change is unavailable."}</p>
+            <p>{!report.complete ? appText("incompleteValuation") : appText("someDatesHaveMissingObservations")}{comparison?.absoluteChange === null && appText("wealthChangeIsUnavailable")}</p>
             {!!missingDates.length && <details className="record-details">
-              <summary>Missing observations</summary>
-              {missingDates.map(point => <section key={point.date} aria-label={`${point.date === report.date ? "End" : "Start"} date · ${displayDate(point.date)}`}>
+              <summary>{appText("missingObservations")}</summary>
+              {missingDates.map(point => <section key={point.date} aria-label={appText("value1DateValue2", { value1: point.date === report.date ? "End" : "Start", value2: displayDate(point.date) })}>
                 <h3>{displayDate(point.date)}</h3>
                 <ul>{point.missing.map(reason => <li key={reason}>{reason}</li>)}</ul>
               </section>)}
             </details>}
           </div>}
-          {comparison?.percentageChange === null && comparison.absoluteChange !== null && <p className="field-help">Starting value is zero. Percentage change is unavailable.</p>}
-          <ReportSection id="history" title="Asset history" initialOpen={initiallyOpen("history")}>
+          {comparison?.percentageChange === null && comparison.absoluteChange !== null && <p className="field-help">{appText("startingValueIsZeroPercentageChangeIsUnavailable")}</p>}
+          <ReportSection id="history" title={appText("assetHistory")} initialOpen={initiallyOpen("history")}>
             {series.length > 1 && <div className="history-chart-controls">
-              <span className="field-help history-chart-hint">Drag across the chart to select dates.</span>
+              <span className="field-help history-chart-hint">{appText("dragAcrossTheChartToSelectDates")}</span>
               {applied && previousPeriod && <button type="button" disabled={loading}
                 onClick={event => {
                   if (document.activeElement === event.currentTarget) {
                     event.currentTarget.closest("details")?.querySelector("summary")?.focus();
                   }
                   applyChartPeriod({ ...applied, ...previousPeriod });
-                }}>
-                Restore previous period
-              </button>}
+                }}>{appText("restorePreviousPeriod")}</button>}
             </div>}
             <HistoryChart series={series} onSelect={applied && !loading ? (from, to) => applyChartPeriod(
               { from, to, accountId: account, asset, cash },
               { from: applied.from, to: applied.to },
             ) : undefined} />
             <details className="report-detail-disclosure" data-report="holdings" open={sourceOpen} onToggle={event => setSourceOpen(event.currentTarget.open)}>
-              <summary>View source data</summary>
-              <h3>Dated holdings</h3>
+              <summary>{appText("viewSourceData")}</summary>
+              <h3>{appText("datedHoldings")}</h3>
           <TableControls definition={holdingsDefinition} view={holdingsView} reportOnly />
           <div className="table-scroll">
-            <table aria-label="Dated holdings">
+            <table aria-label={appText("datedHoldings")}>
               <thead>
                 <tr>
-                  <SortHeader field={holdingsDefinition.fields.find(field => field.id === "instrumentName")!} view={holdingsView}>Account / instrument</SortHeader>
-                  <SortHeader field={holdingsDefinition.fields.find(field => field.id === "quantity")!} view={holdingsView}>Quantity / nominal</SortHeader>
-                  <SortHeader field={holdingsDefinition.fields.find(field => field.id === "averageCost")!} view={holdingsView}>Average cost</SortHeader>
-                  <SortHeader field={holdingsDefinition.fields.find(field => field.id === "remainingCost")!} view={holdingsView}>Purchase cost</SortHeader>
-                  <SortHeader field={holdingsDefinition.fields.find(field => field.id === "value")!} view={holdingsView}>Recorded value</SortHeader>
-                  <SortHeader field={holdingsDefinition.fields.find(field => field.id === "unrealizedProfitLoss")!} view={holdingsView}>Unrealized P/L</SortHeader>
-                  <SortHeader field={holdingsDefinition.fields.find(field => field.id === "quote")!} view={holdingsView}>Recorded quote</SortHeader>
-                  <SortHeader field={holdingsDefinition.fields.find(field => field.id === "priceDate")!} view={holdingsView}>Price date</SortHeader>
+                  <SortHeader field={holdingsDefinition.fields.find(field => field.id === "instrumentName")!} view={holdingsView}>{appText("accountInstrument")}</SortHeader>
+                  <SortHeader field={holdingsDefinition.fields.find(field => field.id === "quantity")!} view={holdingsView}>{appText("quantityNominal")}</SortHeader>
+                  <SortHeader field={holdingsDefinition.fields.find(field => field.id === "averageCost")!} view={holdingsView}>{appText("averageCost")}</SortHeader>
+                  <SortHeader field={holdingsDefinition.fields.find(field => field.id === "remainingCost")!} view={holdingsView}>{appText("purchaseCost")}</SortHeader>
+                  <SortHeader field={holdingsDefinition.fields.find(field => field.id === "value")!} view={holdingsView}>{appText("recordedValue")}</SortHeader>
+                  <SortHeader field={holdingsDefinition.fields.find(field => field.id === "unrealizedProfitLoss")!} view={holdingsView}>{appText("unrealizedPL")}</SortHeader>
+                  <SortHeader field={holdingsDefinition.fields.find(field => field.id === "quote")!} view={holdingsView}>{appText("recordedQuote")}</SortHeader>
+                  <SortHeader field={holdingsDefinition.fields.find(field => field.id === "priceDate")!} view={holdingsView}>{appText("priceDate")}</SortHeader>
                 </tr>
               </thead>
               <tbody>
@@ -344,7 +333,7 @@ export function Reports({
                     </td>
                     <td className="numeric">
                       {formatNumber(h.quantity)}
-                      {h.quotation === "percentage" ? " nominal" : ""}
+                      {h.quotation === "percentage" ? appText("nominal") : ""}
                     </td>
                     <td className="numeric">
                       {formatNumber(h.averageCost)}
@@ -354,14 +343,14 @@ export function Reports({
                     <td className="numeric">{money(h.unrealizedProfitLoss)}</td>
                     <td className="numeric">
                       {formatNumber(h.quote)}
-                      {h.quote !== null && <small>{h.quotation === "percentage" ? "% of nominal" : "EUR per unit"}</small>}
+                      {h.quote !== null && <small>{h.quotation === "percentage" ? appText("ofNominal") : appText("eurPerUnit")}</small>}
                     </td>
                     <td>
                       {h.priceDate
                         ? displayDate(h.priceDate)
                         : h.quantity === "0"
-                          ? "Not needed"
-                          : "Missing"}
+                          ? appText("notNeeded")
+                          : appText("missing")}
                     </td>
                   </tr>
                 ))}
@@ -369,31 +358,29 @@ export function Reports({
             </table>
           </div>
           {!report.holdings.length && (
-            <p className="empty">
-              No holdings in this selection.
-            </p>
+            <p className="empty">{appText("noHoldingsInThisSelection")}</p>
           )}
-          <h3>Cash balances and source snapshots</h3>
+          <h3>{appText("cashBalancesAndSourceSnapshots")}</h3>
           <TableControls definition={cashDefinition} view={cashView} reportOnly />
-          {!report.cash.length && <p className="empty">No cash balances in this selection.</p>}
+          {!report.cash.length && <p className="empty">{appText("noCashBalancesInThisSelection")}</p>}
           {report.cash.length > 0 && (
             <>
               <div className="table-scroll">
-                <table aria-label="Cash valuations">
+                <table aria-label={appText("cashValuations")}>
                   <thead>
                     <tr>
-                      <SortHeader field={cashDefinition.fields.find(field => field.id === "accountId")!} view={cashView}>Account</SortHeader>
-                      <SortHeader field={cashDefinition.fields.find(field => field.id === "value")!} view={cashView}>Balance</SortHeader>
-                      <SortHeader field={cashDefinition.fields.find(field => field.id === "sourceDate")!} view={cashView}>Snapshot date</SortHeader>
+                      <SortHeader field={cashDefinition.fields.find(field => field.id === "accountId")!} view={cashView}>{appText("account")}</SortHeader>
+                      <SortHeader field={cashDefinition.fields.find(field => field.id === "value")!} view={cashView}>{appText("balance")}</SortHeader>
+                      <SortHeader field={cashDefinition.fields.find(field => field.id === "sourceDate")!} view={cashView}>{appText("snapshotDate")}</SortHeader>
                     </tr>
                   </thead>
                   <tbody>
                     {cashView.rows.map((c) => (
                       <tr key={c.accountId}>
                         <td>{c.accountName}</td>
-                        <td className="numeric">{c.value === null ? "Unknown" : money(c.value)}{c.calculated && <small>Calculated</small>}</td>
+                        <td className="numeric">{c.value === null ? appText("unknown") : money(c.value)}{c.calculated && <small>{appText("calculated")}</small>}</td>
                         <td>
-                          {c.sourceDate ? displayDate(c.sourceDate) : "Missing"}
+                          {c.sourceDate ? displayDate(c.sourceDate) : appText("missing")}
                         </td>
                       </tr>
                     ))}
@@ -402,17 +389,17 @@ export function Reports({
               </div>
             </>
           )}
-          <h3>Underlying observations · {series.length} dates</h3>
+          <h3>{appText("underlyingObservationsLengthDates", { length: (series.length ?? "") })}</h3>
           <TableControls definition={wealthDefinition} view={wealthView} reportOnly />
             <div className="table-scroll date-table">
-              <table aria-label="Wealth observations">
+              <table aria-label={appText("wealthObservations")}>
                 <thead>
                   <tr>
-                    <SortHeader field={wealthDefinition.fields.find(field => field.id === "date")!} view={wealthView}>Date</SortHeader>
-                    <SortHeader field={wealthDefinition.fields.find(field => field.id === "investmentValue")!} view={wealthView}>Investments</SortHeader>
-                    <SortHeader field={wealthDefinition.fields.find(field => field.id === "cashValue")!} view={wealthView}>Cash</SortHeader>
-                    <SortHeader field={wealthDefinition.fields.find(field => field.id === "total")!} view={wealthView}>Combined valuation</SortHeader>
-                    <th>Source observations</th>
+                    <SortHeader field={wealthDefinition.fields.find(field => field.id === "date")!} view={wealthView}>{appText("date")}</SortHeader>
+                    <SortHeader field={wealthDefinition.fields.find(field => field.id === "investmentValue")!} view={wealthView}>{appText("investments")}</SortHeader>
+                    <SortHeader field={wealthDefinition.fields.find(field => field.id === "cashValue")!} view={wealthView}>{appText("cash")}</SortHeader>
+                    <SortHeader field={wealthDefinition.fields.find(field => field.id === "total")!} view={wealthView}>{appText("combinedValuation")}</SortHeader>
+                    <th>{appText("sourceObservations")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -431,7 +418,7 @@ export function Reports({
                         {point.sources.map((s) => (
                           <small key={s.component}>
                             {s.component}:{" "}
-                            {s.date ? displayDate(s.date) : "Missing"}
+                            {s.date ? displayDate(s.date) : appText("missing")}
                           </small>
                         ))}
                       </td>
@@ -442,29 +429,29 @@ export function Reports({
             </div>
             </details>
           </ReportSection>
-          <ReportSection id="allocation" title="Allocation and concentration" initialOpen={initiallyOpen("allocation")}>
+          <ReportSection id="allocation" title={appText("allocationAndConcentration")} initialOpen={initiallyOpen("allocation")}>
             <AllocationReport report={report} />
           </ReportSection>
-          <ReportSection id="profit-loss" title="Unrealized profit/loss" initialOpen={initiallyOpen("profit-loss")} context={money(report.unrealizedProfitLoss)}>
+          <ReportSection id="profit-loss" title={appText("unrealizedProfitLoss")} initialOpen={initiallyOpen("profit-loss")} context={money(report.unrealizedProfitLoss)}>
             <ProfitLossReport report={report} />
           </ReportSection>
-          {returns && <ReportSection id="investment-return" title="Investment return" initialOpen={initiallyOpen("investment-return")} context={money(returns.total.gain)}>
+          {returns && <ReportSection id="investment-return" title={appText("investmentReturn")} initialOpen={initiallyOpen("investment-return")} context={money(returns.total.gain)}>
             <InvestmentReturnReport report={returns} instrumentLink={instrumentLink} />
           </ReportSection>}
-          {realized && <ReportSection id="realized-profit-loss" title="Realized profit/loss" initialOpen={initiallyOpen("realized-profit-loss")} context={money(realized.total.profitLoss)}>
+          {realized && <ReportSection id="realized-profit-loss" title={appText("realizedProfitLoss")} initialOpen={initiallyOpen("realized-profit-loss")} context={money(realized.total.profitLoss)}>
             <RealizedReport report={realized} />
           </ReportSection>}
           <details className="report-detail-disclosure">
-            <summary>How reports are calculated</summary>
+            <summary>{appText("howReportsAreCalculated")}</summary>
             <dl className="report-methodology">
-              <dt>Asset history and wealth change</dt>
-              <dd>Vault In Time uses end-of-day values. It carries forward the latest recorded prices and cash snapshots, with selected later cash adjustments. Gaps indicate missing values. Wealth change includes new savings.</dd>
-              <dt>Allocation and unrealized profit/loss</dt>
-              <dd>Both use holdings at the end of the period. Allocation uses current exposure classifications. Percentages require known values, nonnegative balances, and a positive total. Unrealized profit/loss compares value with remaining purchase cost.</dd>
-              <dt>Investment return</dt>
-              <dd>Opening value uses the day before the period. Period investment gain is closing value less opening value and purchases, plus disposal proceeds and separately recorded dividends and coupons.</dd>
-              <dt>Realized profit/loss</dt>
-              <dd>Vault In Time subtracts weighted-average purchase cost from disposal proceeds. Broker settlements can include fees, taxes, and income. When settlement is blank, Vault In Time uses the quote less the disposal fee.</dd>
+              <dt>{appText("assetHistoryAndWealthChange")}</dt>
+              <dd>{appText("vaultInTimeUsesEndOfDayValues")}</dd>
+              <dt>{appText("allocationAndUnrealizedProfitLoss")}</dt>
+              <dd>{appText("bothUseHoldingsAtTheEndOfThe")}</dd>
+              <dt>{appText("investmentReturn")}</dt>
+              <dd>{appText("openingValueUsesTheDayBeforeThePeriod")}</dd>
+              <dt>{appText("realizedProfitLoss")}</dt>
+              <dd>{appText("vaultInTimeSubtractsWeightedAveragePurchaseCost")}</dd>
             </dl>
           </details>
         </div>

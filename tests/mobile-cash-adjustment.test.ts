@@ -10,6 +10,7 @@ import { updateTaxResidence } from '@financial-life/data/portable/sale-tax';
 import { Decimal } from '@financial-life/domain/finance';
 import { seedImportDatabase } from './fixtures/imports.ts';
 import { updateForm } from '../apps/mobile/src/forms.ts';
+import { createTranslator } from '../packages/i18n/src/index.ts';
 
 const editorFile = new URL('../apps/mobile/src/screens/Editor.tsx', import.meta.url);
 const recordsFile = new URL('../apps/mobile/src/screens/Records.tsx', import.meta.url);
@@ -22,6 +23,7 @@ const { transformSync } = expoRequire('@babel/core');
 
 function loadEditor(onBack?: (handler: () => boolean) => void, fontScale = 1, file = editorFile) {
   const modules: Record<string, unknown> = {
+    '../AppLanguage': { useAppLanguage: () => ({ language: 'en', t: createTranslator('en') }) },
     'react-native': {
       BackHandler: { addEventListener: (_event: string, handler: () => boolean) => {
         onBack?.(handler);

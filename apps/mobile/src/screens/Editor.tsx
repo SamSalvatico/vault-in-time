@@ -1,3 +1,6 @@
+import { appLabel, errorText } from "@financial-life/i18n";
+import { formatMoney } from "@financial-life/i18n";
+import { useAppLanguage } from "../AppLanguage";
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {replicaStatus} from '@financial-life/sync/local';
 import {assertFinancialWrite} from '@financial-life/sync/access';
@@ -11,8 +14,8 @@ import { saleTaxEstimate } from '@financial-life/data/portable/sale-tax-estimate
 import type { TransactionInput, AssetType, Exposure, Transaction, RowError } from '@financial-life/domain/contracts';
 import { assetTypes, exposuresByAssetType, exposureLabels, DomainError } from '@financial-life/domain/contracts';
 import { parseDecimal } from '@financial-life/domain/input';
-import { sharedTaxRules, type InstrumentTaxSetting } from '@financial-life/domain/sale-tax';
-import { Field, Choice, SearchChoice, Notice, confirm, ErrorMessage, money, styles } from '../components';
+import type { InstrumentTaxSetting } from '@financial-life/domain/sale-tax';
+import { Field, Choice, SearchChoice, Notice, confirm, ErrorMessage, styles } from '../components';
 import { today } from '../storage';
 import type { EditRequest } from './Records';
 import { updateForm } from '../forms';
@@ -56,6 +59,8 @@ export function Editor({ db, request, onClose, onSaved, active = true, onCreateI
   onCreateInstrument?: () => void;
   createdInstrumentId?: string;
 }) {
+  const { language: appLanguage, t: appText } = useAppLanguage();
+  const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value, appLanguage === "it" ? "Sconosciuto" : "Unknown");
   const {kind,row}=request;
   const [taxHistory]=useState(() => kind === 'instruments' && row && 'id' in row
     ? listInstrumentsWithTaxSettings(db).find(instrument => instrument.id === row.id)?.taxHistory ?? []
@@ -89,11 +94,13 @@ export function Editor({ db, request, onClose, onSaved, active = true, onCreateI
         const transaction={...form,actualTotal:form.actualTotal||null,grossDisposalProceeds} as TransactionInput;
         cashPreview=previewTransactionCash(db,{...transaction,transactionId:row&&'id' in row?row.id:undefined});
       }catch(e){cashPreviewMessage=ErrorMessage(e);}
-    }else cashPreviewMessage='Complete the transaction fields to preview broker cash.';
+    }else cashPreviewMessage=appText("fillTransactionForCash");
   }
   const title=kind==='cash'?'cash snapshot':kind==='transactions'?'transaction':kind==='accounts'?'account':'instrument';
+  const recordName = appLanguage === "en" ? title : appText(({ cash: "cashSnapshot", transactions: "transaction", accounts: "account", instruments: "instrument" } as const)[kind]).toLowerCase();
+  const actionTitle = appLabel(appText, row ? "Edit" : "Add");
   const dirty=JSON.stringify(initial)!==JSON.stringify(form);
-  function close(){if(submitting.current)return;if(dirty)confirm('Discard changes?','Your unsaved changes will be lost.',onClose);else onClose();}
+  function close(){if(submitting.current)return;if(dirty)confirm(appText, appText("discardChanges"), appText("discardUnsaved"), onClose);else onClose();}
   function back() {
     if (reference) setReference(null);
     else close();
@@ -125,9 +132,9 @@ export function Editor({ db, request, onClose, onSaved, active = true, onCreateI
       }}>{message}</Text>}
     </View>;
   }
-  const field=(key:string,label:string,decimal=false)=>withTransactionError(key,<Field key={key} label={label} value={String(form[key]??'')} decimal={decimal} date={key==='date'||key==='taxEffectiveDate'?'required':key==='trackingStart'||key==='trackingEnd'?'optional':undefined} onChange={value=>set(key,value)}/>);
-  const choice=(key:string,label:string,options:{value:string;label:string}[])=>(key==='accountId'||key==='instrumentId')?<SearchChoice label={label} value={String(form[key])} options={options} onChange={value=>set(key,value)}/>:<Choice label={label} value={String(form[key])} options={options} onChange={value=>set(key,value)}/>;
-  const check=(key:string,label:string,disabled=false)=><Checkbox.Item label={label} status={form[key]?'checked':'unchecked'} disabled={disabled} onPress={()=>set(key,!form[key])} style={{minHeight:48}}/>;
+  const field=(key:string,label:string,decimal=false)=>withTransactionError(key,<Field key={key} label={appLabel(appText, label)} value={String(form[key]??'')} decimal={decimal} date={key==='date'||key==='taxEffectiveDate'?'required':key==='trackingStart'||key==='trackingEnd'?'optional':undefined} onChange={value=>set(key,value)}/>);
+  const choice=(key:string,label:string,options:{value:string;label:string}[])=>(key==='accountId'||key==='instrumentId')?<SearchChoice label={appLabel(appText, label)} value={String(form[key])} options={options} onChange={value=>set(key,value)}/>:<Choice label={appLabel(appText, label)} value={String(form[key])} options={key === "defaultBrokerId" ? options.map(option => option.value ? option : { ...option, label: appLabel(appText, option.label) }) : options.map(option => ({ ...option, label: appLabel(appText, option.label) }))} onChange={value=>set(key,value)}/>;
+  const check=(key:string,label:string,disabled=false)=><Checkbox.Item label={appLabel(appText, label)} status={form[key]?'checked':'unchecked'} disabled={disabled} onPress={()=>set(key,!form[key])} style={{minHeight:48}}/>;
   function apply(remove=false){
     if(submitting.current)return;submitting.current=true;setBusy(true);setError('');setFieldError(undefined);
     try {
@@ -169,22 +176,22 @@ export function Editor({ db, request, onClose, onSaved, active = true, onCreateI
         if (detail) {
           setFieldError(detail);
           if (optionalTransactionFields.includes(detail.field ?? '')) setOptionalOpen(true);
-        } else setError(e.errors[0]?.message ?? e.message);
+        } else setError(errorText(appLanguage, appText, e.errors[0] ?? { message: e.message }));
       } else setError(ErrorMessage(e));
     }finally{submitting.current=false;setBusy(false);}
   }
   if(reference) return <View style={[styles.grow,{backgroundColor:theme.colors.background}]}>
     <Appbar.Header elevated={false} style={{backgroundColor:theme.colors.background}}>
-      <Appbar.BackAction accessibilityLabel="Back to instrument" onPress={back}/>
-      <Appbar.Content title={reference === 'instrument-guide' ? 'Instrument guide' : sharedTaxRules.title}/>
+      <Appbar.BackAction accessibilityLabel={appText("backToInstrument")} onPress={back}/>
+      <Appbar.Content title={reference === 'instrument-guide' ? appText("instrumentGuide") : appText("sharedTaxRules")}/>
     </Appbar.Header>
     {reference === 'instrument-guide' ? <InstrumentGuide/> : <SharedTaxRules/>}
   </View>;
-  return <KeyboardAvoidingView style={[styles.grow,{backgroundColor:theme.colors.background}]} behavior={Platform.OS==='ios'?'padding':'height'}><Appbar.Header elevated={false} style={{backgroundColor:theme.colors.background}}><Appbar.BackAction onPress={close}/><Appbar.Content title={`${row?'Edit':'Add'} ${title}`}/></Appbar.Header><ScrollView ref={scroll} innerViewRef={scrollContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.page}>
+  return <KeyboardAvoidingView style={[styles.grow,{backgroundColor:theme.colors.background}]} behavior={Platform.OS==='ios'?'padding':'height'}><Appbar.Header elevated={false} style={{backgroundColor:theme.colors.background}}><Appbar.BackAction accessibilityLabel={appText("back")} onPress={close}/><Appbar.Content title={appText("value1Title", { value1: actionTitle, title: recordName })}/></Appbar.Header><ScrollView ref={scroll} innerViewRef={scrollContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.page}>
     {kind==='transactions'&&withTransactionError('action',stackActions
       ? choice('action','Action',transactionActions)
-      : <SegmentedButtons value={String(form.action)} onValueChange={value=>set('action',value)} buttons={transactionActions.map(action=>({...action,style:{minHeight:48}}))} style={{marginBottom:4}}/>)}
-    {row&&kind!=='transactions'&&<Text selectable variant="bodySmall">Record ID: {'id' in row?row.id:row.accountId+' / '+row.date}</Text>}
+      : <SegmentedButtons value={String(form.action)} onValueChange={value=>set('action',value)} buttons={transactionActions.map(action=>({ ...action, label: appLabel(appText, action.label), style: { minHeight: 48 } }))} style={{marginBottom:4}}/>)}
+    {row&&kind!=='transactions'&&<Text selectable variant="bodySmall">{appText("recordId")} {'id' in row?row.id:row.accountId+' / '+row.date}</Text>}
     {(kind==='accounts'||kind==='instruments')&&field('name','Name')}
     {kind==='accounts'&&<>
       {field('institution','Institution')}{choice('kind','Account kind',[{value:'bank',label:'Bank'},{value:'broker',label:'Broker'}])}
@@ -193,37 +200,37 @@ export function Editor({ db, request, onClose, onSaved, active = true, onCreateI
     {kind==='instruments'&&<>
       {field('isin','ISIN (optional)')}
       <View style={{gap:4}}>
-        <Button mode="text" icon="book-open-variant-outline" textColor={theme.colors.onSurface} onPress={()=>{Keyboard.dismiss();setReference('instrument-guide');}} style={{alignSelf:'flex-start'}} contentStyle={{minHeight:48}}>Instrument guide</Button>
-        <SearchChoice label="Asset type" value={String(form.assetType)} options={assetTypes.map(value=>({value,label:assetTypeLabels[value]}))} onChange={value=>setForm(current=>{
+        <Button mode="text" icon="book-open-variant-outline" textColor={theme.colors.onSurface} onPress={()=>{Keyboard.dismiss();setReference('instrument-guide');}} style={{alignSelf:'flex-start'}} contentStyle={{minHeight:48}}>{appText("instrumentGuide")}</Button>
+        <SearchChoice label={appText("assetType")} value={String(form.assetType)} options={assetTypes.map(value=>({value,label:assetTypeLabels[value]}))} onChange={value=>setForm(current=>{
           const exposures=exposuresByAssetType[value as AssetType];
           return {...current,assetType:value,exposure:exposures.includes(current.exposure as Exposure)?current.exposure:exposures[0]};
         })}/>
       </View>
-      <SearchChoice label="Exposure" value={String(form.exposure)} options={exposuresByAssetType[form.assetType as AssetType].map(value=>({value,label:exposureLabels[value]}))} onChange={value=>set('exposure',value)}/>
+      <SearchChoice label={appText("exposure")} value={String(form.exposure)} options={exposuresByAssetType[form.assetType as AssetType].map(value=>({value,label:exposureLabels[value]}))} onChange={value=>set('exposure',value)}/>
       <View style={styles.section}>
-        <Text variant="titleMedium" accessibilityRole="header">Disposal tax</Text>
-        <Notice>Vault In Time uses this setting to estimate tax on gains when you sell an instrument or it is redeemed. Record dividends and coupons separately as net income.</Notice>
-        <Button mode="text" icon="percent-outline" textColor={theme.colors.onSurface} onPress={()=>{Keyboard.dismiss();setReference('shared-tax-rules');}} style={{alignSelf:'flex-start'}} contentStyle={{minHeight:48}}>{sharedTaxRules.title}</Button>
+        <Text variant="titleMedium" accessibilityRole="header">{appText("disposalTax")}</Text>
+        <Notice>{appText("vaultInTimeUsesThisSettingToEstimate")}</Notice>
+        <Button mode="text" icon="percent-outline" textColor={theme.colors.onSurface} onPress={()=>{Keyboard.dismiss();setReference('shared-tax-rules');}} style={{alignSelf:'flex-start'}} contentStyle={{minHeight:48}}>{appText("sharedTaxRules")}</Button>
         {choice('taxMode','Tax treatment',[{value:'default',label:'Use default tax rules'},{value:'manual',label:'Set tax manually'}])}
         {form.taxMode==='manual'
-          ? <>{field('manualRate','Manual tax rate (%)',true)}<Notice>Leave the rate blank if it is unknown.</Notice></>
+          ? <>{field('manualRate','Manual tax rate (%)',true)}<Notice>{appText("leaveTheRateBlankIfItIsUnknown")}</Notice></>
           : <>
             {form.assetType==='bond'&&choice('bondEligibility','Bond tax eligibility',[
               {value:'',label:'Unknown'},{value:'qualifying',label:'Qualifies for the reduced rate'},{value:'standard',label:'Standard rate'},
             ])}
-            {fundTax&&<>{field('qualifyingPublicDebtShare','Qualifying public-debt share (%)',true)}<Notice>Enter the reported share if the Italian default fund rule applies. Enter 0 for a reported zero share. Leave it blank if unknown. Use manual tax for other funds.</Notice></>}
-            {['certificate','etc','etn'].includes(String(form.assetType))&&<Notice>Set tax manually to estimate tax for this asset type.</Notice>}
+            {fundTax&&<>{field('qualifyingPublicDebtShare','Qualifying public-debt share (%)',true)}<Notice>{appText("enterTheReportedShareIfTheItalianDefault")}</Notice></>}
+            {['certificate','etc','etn'].includes(String(form.assetType))&&<Notice>{appText("setTaxManuallyToEstimateTaxForThis")}</Notice>}
           </>}
         {field('taxEffectiveDate','Tax effective date')}
         {taxHistory.length>0&&<>
-          <Text variant="labelLarge">Saved tax settings</Text>
+          <Text variant="labelLarge">{appText("savedTaxSettings")}</Text>
           {taxHistory.slice().reverse().map(setting=><Button
             key={setting.effectiveDate}
             mode="outlined"
             contentStyle={{minHeight:48}}
             labelStyle={{flexShrink:1}}
             onPress={()=>setForm(current=>({...current,...taxFields(setting.effectiveDate,setting)}))}
-          >{setting.effectiveDate} · {setting.mode==='default'?'Default tax rules':setting.manualRate===null?'Manual rate missing':`Manual rate ${setting.manualRate}%`}</Button>)}
+          >{setting.effectiveDate} · {setting.mode==='default'?appText("defaultTaxRules"):setting.manualRate===null?appText("manualRateMissing"):appText("manualRateManualrate", { manualRate: setting.manualRate })}</Button>)}
         </>}
       </View>
       {choice('quotation','Quotation convention',[{value:'per-unit',label:'Money per unit'},{value:'percentage',label:'Percentage of nominal amount'}])}
@@ -235,64 +242,64 @@ export function Editor({ db, request, onClose, onSaved, active = true, onCreateI
       {choice('accountId','Account',accounts.map(a=>({value:a.id,label:a.name})))}
       {field('date','Financial date (YYYY-MM-DD)')}
     </>}
-    {kind==='cash'&&<>{field('balance','End-of-day cash balance (EUR)',true)}<Notice>Cash snapshots are independent of investment transactions.</Notice></>}
+    {kind==='cash'&&<>{field('balance','End-of-day cash balance (EUR)',true)}<Notice>{appText("cashSnapshotsAreIndependentOfInvestmentTransactions")}</Notice></>}
     {kind==='transactions'&&<>
       {withTransactionError('instrumentId',choice('instrumentId','Instrument',instruments.map(i=>({value:i.id,label:i.name}))))}
       {onCreateInstrument && <Button mode="outlined" disabled={busy || readOnly} onPress={() => {
         Keyboard.dismiss();
         onCreateInstrument();
-      }} contentStyle={{minHeight:48}}>Create instrument</Button>}
+      }} contentStyle={{minHeight:48}}>{appText("createInstrument")}</Button>}
       {field('quantity',instruments.find(i=>i.id===form.instrumentId)?.quotation==='percentage'?'Nominal amount':'Quantity',true)}
       {field('quote',instruments.find(i=>i.id===form.instrumentId)?.quotation==='percentage'?'Price (% of nominal amount)':'Unit price (EUR)',true)}
       {field('date','Transaction date (YYYY-MM-DD)')}
       {withTransactionError('accountId',choice('accountId','Account',accounts.map(a=>({value:a.id,label:a.name}))))}
       {estimate&&<View style={styles.section}>
-        <Text variant="titleMedium" accessibilityRole="header">Estimated disposal tax</Text>
+        <Text variant="titleMedium" accessibilityRole="header">{appText("estimatedDisposalTax")}</Text>
         {estimate.missingInput
           ? <Notice>{estimate.missingInput}</Notice>
           : <Text variant="titleMedium" selectable>{money(estimate.estimatedTax)}</Text>}
-        {estimate.taxableGain!==null&&<Text selectable>Taxable gain {money(estimate.taxableGain)}</Text>}
-        {estimate.grossProceeds!==null&&<Text selectable>Disposal proceeds before withholding {money(estimate.grossProceeds)}</Text>}
-        {estimate.actualSettlement!==null&&<Text selectable>Actual settlement total {money(estimate.actualSettlement)}</Text>}
+        {estimate.taxableGain!==null&&<Text selectable>{appText("taxableGainValue1", { value1: money(estimate.taxableGain) })}</Text>}
+        {estimate.grossProceeds!==null&&<Text selectable>{appText("disposalProceedsBeforeWithholdingValue1", { value1: money(estimate.grossProceeds) })}</Text>}
+        {estimate.actualSettlement!==null&&<Text selectable>{appText("actualSettlementTotalValue1", { value1: money(estimate.actualSettlement) })}</Text>}
       </View>}
       {disposal&&<View>
         {field('grossDisposalProceeds','Disposal proceeds before withholding (EUR)',true)}
-        <Notice>Enter the amount before fees and any tax withheld. Use principal proceeds for a combined bond redemption.</Notice>
+        <Notice>{appText("enterTheAmountBeforeFeesAndAnyTax")}</Notice>
       </View>}
       <View>
         {withTransactionError('cashAdjustment',check('cashAdjustment','Adjust broker cash',busy||readOnly||(!canAdjustCash&&!adjustsCash)))}
         <Text variant="bodySmall">{eligibleCash
-          ? 'Includes this trade in calculated cash. Cash snapshots remain independent.'
+          ? appText("includesThisTradeInCalculatedCashCashSnapshots")
           : retainedAdjustment
-            ? 'Cash tracking is off. You can keep or remove the saved adjustment. Reports hide this account’s cash.'
+            ? appText("cashTrackingIsOffYouCanKeepOr")
             : adjustsCash
-              ? 'Clear the adjustment or select a broker with cash tracking enabled.'
-              : 'Select a broker with cash tracking enabled to add a cash adjustment.'}</Text>
+              ? appText("clearTheAdjustmentOrSelectABrokerWith")
+              : appText("selectABrokerWithCashTrackingEnabledTo")}</Text>
         {Boolean(cashPreviewMessage)&&<Text variant="bodySmall" accessibilityLiveRegion="polite">{cashPreviewMessage}</Text>}
         {cashPreview&&<View accessibilityLiveRegion="polite">
-          <Text variant="bodySmall">Cash change on {cashPreview.effectiveDate}: {`${cashPreview.change.startsWith('-')?'':'+'}${money(cashPreview.change)}`}.</Text>
-          <Text variant="bodySmall">Calculated balance: {money(cashPreview.value)}.</Text>
-          {cashPreview.sourceDate&&<Text variant="bodySmall">Starting snapshot: {cashPreview.sourceDate}.</Text>}
-          {cashPreview.covered&&<Text variant="bodySmall">The end-of-day snapshot already covers this adjustment.</Text>}
-          {cashPreview.value===null&&<Text variant="bodySmall">Add an earlier cash snapshot to calculate the balance.</Text>}
-          {cashPreview.value?.startsWith('-')&&<Text variant="bodySmall">The calculated cash balance is negative.</Text>}
+          <Text variant="bodySmall">{appText("cashChangeOn")} {cashPreview.effectiveDate}: {appText("value1Value2", { value1: cashPreview.change.startsWith('-')?'':'+', value2: money(cashPreview.change) })}.</Text>
+          <Text variant="bodySmall">{appText("calculatedBalanceValue1", { value1: money(cashPreview.value) })}</Text>
+          {cashPreview.sourceDate&&<Text variant="bodySmall">{appText("startingSnapshotSourcedate", { sourceDate: cashPreview.sourceDate })}</Text>}
+          {cashPreview.covered&&<Text variant="bodySmall">{appText("theEndOfDaySnapshotAlreadyCoversThis_e05f3f9")}</Text>}
+          {cashPreview.value===null&&<Text variant="bodySmall">{appText("addAnEarlierCashSnapshotToCalculateThe")}</Text>}
+          {cashPreview.value?.startsWith('-')&&<Text variant="bodySmall">{appText("theCalculatedCashBalanceIsNegative")}</Text>}
         </View>}
       </View>
-      <Button mode="contained-tonal" textColor={theme.colors.onSurface} buttonColor={theme.colors.surfaceVariant} icon={optionalOpen?'chevron-up':'chevron-down'} onPress={()=>setOptionalOpen(!optionalOpen)} accessibilityState={{expanded:optionalOpen}} contentStyle={{minHeight:48}} labelStyle={{flexShrink:1}}>Optional fees and settlement details</Button>
+      <Button mode="contained-tonal" textColor={theme.colors.onSurface} buttonColor={theme.colors.surfaceVariant} icon={optionalOpen?'chevron-up':'chevron-down'} onPress={()=>setOptionalOpen(!optionalOpen)} accessibilityState={{expanded:optionalOpen}} contentStyle={{minHeight:48}} labelStyle={{flexShrink:1}}>{appText("optionalFeesAndSettlementDetails")}</Button>
       {optionalOpen&&<>
       {field('fee','Fee (EUR)',true)}{field('actualTotal','Actual settlement total (optional EUR)',true)}
       {field('transactionRef','Transaction reference (optional)')}{field('note','Note (optional)')}
-      <Notice>A purchase saves its transaction quote as a price only if that date has no saved price.</Notice>
-      {row&&<Text selectable variant="bodySmall">Record ID: {(row as Transaction).id}</Text>}
-      {row&&<Notice>Within-day order: {(row as Transaction).withinDayOrder}. Use desktop to reorder same-day transactions.</Notice>}
+      <Notice>{appText("aPurchaseSavesItsTransactionQuoteAsA")}</Notice>
+      {row&&<Text selectable variant="bodySmall">{appText("recordIdId", { id: (row as Transaction).id })}</Text>}
+      {row&&<Notice>{appText("withinDayOrderWithindayorderUseDesktopToReorder", { withinDayOrder: (row as Transaction).withinDayOrder })}</Notice>}
       </>}
-      <Notice>Recorded values stay available offline.</Notice>
+      <Notice>{appText("recordedValuesStayAvailableOffline")}</Notice>
     </>}
-    {readOnly&&<Notice>Read only. Resolve conflicts in Sync before saving or deleting records.</Notice>}
-    <Button mode="outlined" onPress={close} disabled={busy} contentStyle={{minHeight:48}}>Cancel</Button>
-    {row&&<Button textColor={theme.colors.error} onPress={()=>confirm('Delete '+title+'?','This removes the record. Financial history and dependency checks must still pass.',()=>apply(true),true)} disabled={busy||readOnly} contentStyle={{minHeight:48}}>Delete {title}</Button>}
+    {readOnly&&<Notice>{appText("readOnlyResolveConflictsInSyncBeforeSaving")}</Notice>}
+    <Button mode="outlined" onPress={close} disabled={busy} contentStyle={{minHeight:48}}>{appText("cancel")}</Button>
+    {row&&<Button textColor={theme.colors.error} onPress={()=>confirm(appText, appText("deleteNamed", { name: recordName }), appText("deleteRecordHelp"), () => apply(true), true)} disabled={busy||readOnly} contentStyle={{minHeight:48}}>{appText("deleteTitle", { title: recordName })}</Button>}
   </ScrollView><View style={{padding:16,gap:8,backgroundColor:theme.colors.surface}}>
     {error&&<Text accessibilityRole="alert" style={{color:theme.colors.error}}>{error}</Text>}
-    <Button mode="contained" buttonColor={theme.colors.primaryContainer} textColor={theme.colors.onPrimaryContainer} onPress={()=>apply()} disabled={busy||readOnly} loading={busy} contentStyle={{minHeight:48}}>Save {title}</Button>
+    <Button mode="contained" buttonColor={theme.colors.primaryContainer} textColor={theme.colors.onPrimaryContainer} onPress={()=>apply()} disabled={busy||readOnly} loading={busy} contentStyle={{minHeight:48}}>{appText("saveTitle", { title: recordName })}</Button>
   </View></KeyboardAvoidingView>;
 }

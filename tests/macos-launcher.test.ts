@@ -88,6 +88,23 @@ function launch(t: TestContext, resource: string, data: string, port: number | "
   return { child, exited, ready, quit, output: () => output, errors: () => errors };
 }
 
+test("native startup alerts use the saved language or the first supported macOS language", { skip: !supported }, t => {
+  const { data } = resources(t);
+  mkdirSync(data);
+  const path = join(data, "app-language");
+  function resolve(...languages: string[]) {
+    const result = spawnSync(executable, [join(root, "apps/desktop/localizations"), path, "language", ...languages], { encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim().split("\n");
+  }
+  assert.deepEqual(resolve("fr-FR", "it-IT"), ["it", "Impossibile avviare Vault In Time"]);
+  assert.deepEqual(resolve("de-DE"), ["en", "Vault In Time could not run"]);
+  writeFileSync(path, "it\n");
+  assert.deepEqual(resolve("en-US"), ["it", "Impossibile avviare Vault In Time"]);
+  writeFileSync(path, "corrupt");
+  assert.deepEqual(resolve("en-US"), ["en", "Vault In Time could not run"]);
+});
+
 test("the native launcher sanitizes inherited configuration and waits for graceful child exit", { skip: !supported }, async t => {
   const { resource, data } = resources(t);
   const launcher = launch(t, resource, data, 0, {
@@ -185,6 +202,9 @@ test("the delivered ZIP runs after relocation with bundled Node, persistent data
   assert.ok(existsSync(join(resource, "../MacOS/vault-in-time")));
   assert.ok(existsSync(join(resource, "bin/node")));
   assert.ok(existsSync(join(resource, "Node-LICENSE.txt")));
+  for (const language of ["en", "it"]) {
+    assert.ok(existsSync(join(resource, language + ".lproj", "Localizable.strings")));
+  }
   const packaged = JSON.parse(readFileSync(join(resource, "app/.drive/desktop-client.json"), "utf8"));
   assert.equal(packaged.refreshToken, undefined);
   function links(directory: string) {
@@ -208,6 +228,11 @@ test("the delivered ZIP runs after relocation with bundled Node, persistent data
   assert.ok(script, "The packaged page must reference built JavaScript");
   assert.equal((await fetch(new URL(script[1], address))).status, 200);
   assert.equal((await fetch(address+"/api/accounts")).status,401);
+  const languagePath = "/api/preferences/app-language";
+  assert.equal((await fetch(address + languagePath, {
+    method: "PUT", headers: { origin: address, "content-type": "application/json" }, body: JSON.stringify({ language: "it" }),
+  })).status, 204);
+  assert.equal(readFileSync(join(data, "app-language"), "utf8"), "it\n");
   const setupLinks = () => [...first.output().matchAll(/ACCESS_URL:(\S+)\n/g)];
   async function issueSetup() {
     const previousCount = setupLinks().length;
@@ -255,6 +280,11 @@ test("the delivered ZIP runs after relocation with bundled Node, persistent data
   resource = join(relocated, "Contents/Resources");
   const second = launch(t, resource, data, bound.port, { PATH: "/usr/bin:/bin" });
   const secondAddress = await second.ready();
+  const alternateHost = new URL(secondAddress);
+  alternateHost.hostname = "localhost";
+  assert.deepEqual(await (await fetch(alternateHost.href + "api/preferences/app-language")).json(), {
+    mode: "installation", language: "it",
+  });
   assert.equal((await fetch(secondAddress+"/api/accounts",{headers:{cookie,'x-app-proof':proof}})).status,401);
   async function unlock(origin:string) {
     const response=await fetch(origin+'/api/access/unlock',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({pin:'123456'})});

@@ -21,6 +21,8 @@ test('monthly review setup opens the corresponding management page', async ({pag
   await expect(page.getByRole('heading', {name:'Instruments',level:1})).toBeFocused();
 });
 test('monthly review saves evidence, compares full precision, completes exceptions and retains prior versions',async({page,request},testInfo)=>{
+ // Each confirmation recalculates the month for all accounts in the shared test database.
+ test.setTimeout(90_000);
  const {a,i}=await seed(request,'review-'+Date.now());
  await request.post('/api/cash',{data:{accountId:a.id,date:'2026-08-31',balance:'1000'}});
  await request.post('/api/transactions',{data:{accountId:a.id,instrumentId:i.id,date:'2026-09-01',action:'buy',quantity:'3.12345',quote:'20',fee:'0',actualTotal:'200',cashAdjustment:true}});
@@ -32,8 +34,8 @@ test('monthly review saves evidence, compares full precision, completes exceptio
  await expect(page.getByRole('table',{name:'Quantity comparisons',exact:true})).toContainText('0.00345');await expect(page.getByRole('table',{name:'Cash comparison',exact:true})).toContainText('800.00 EUR');await expect(page.getByRole('table',{name:'Cash comparison',exact:true})).toContainText('50.00 EUR');
  await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:testInfo.outputPath('review-desktop-comparisons.png'),fullPage:true});
  await reloadApp(page);await page.getByLabel('Review account',{exact:true}).selectOption(a.id);await page.getByRole('button',{name:'Edit statement evidence',exact:true}).click();await expect(page.getByLabel('Statement reference',{exact:true})).toHaveValue('October reference');await page.getByRole('button',{name:'Hide statement form',exact:true}).click();
- const checks=page.getByRole('region',{name:'Review checks',exact:true});for(const label of ['Statement evidence','Cash balances','Investment quantities','Price observations','Recorded income']){const region=checks.getByRole('group',{name:label,exact:true});if(await region.getByLabel('Exception reason',{exact:true}).isVisible())await region.getByLabel('Exception reason',{exact:true}).fill('Inspected; waiting for corrected statement.');await region.getByRole('button',{name:'Confirm '+label,exact:true}).click();await expect(region.getByText('Inspected',{exact:true})).toBeVisible();}
- await page.getByRole('button',{name:'Complete account review',exact:true}).click();await expect(page.getByTestId('selected-review-status')).toHaveText('Completed with exceptions');
+ const checks=page.getByRole('region',{name:'Review checks',exact:true});for(const label of ['Statement evidence','Cash balances','Investment quantities','Price observations','Recorded income']){const region=checks.getByRole('group',{name:label,exact:true});if(await region.getByLabel('Exception reason',{exact:true}).isVisible())await region.getByLabel('Exception reason',{exact:true}).fill('Inspected; waiting for corrected statement.');await region.getByRole('button',{name:'Confirm '+label,exact:true}).click();await expect(region.getByText('Inspected',{exact:true})).toBeVisible({timeout:15_000});}
+ await page.getByRole('button',{name:'Complete account review',exact:true}).click();await expect(page.getByTestId('selected-review-status')).toHaveText('Completed with exceptions',{timeout:15_000});
  await page.getByRole('button',{name:'Completion history',exact:true}).click();await expect(page.getByRole('region',{name:'Completion history',exact:true})).toContainText('October reference');await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:testInfo.outputPath('review-desktop-completed.png'),fullPage:true});
  await page.setViewportSize({width:390,height:844});await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:testInfo.outputPath('review-mobile-completed.png'),fullPage:true});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
 });

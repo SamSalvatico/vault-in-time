@@ -5,6 +5,16 @@ import Darwin
 struct ServerProcessTests {
     @MainActor static func main() {
         let arguments = CommandLine.arguments
+        if arguments[3] == "language" {
+            let language = LauncherLanguage(
+                resourcesDirectory: URL(fileURLWithPath: arguments[1]),
+                preferenceURL: URL(fileURLWithPath: arguments[2]),
+                preferredLanguages: Array(arguments.dropFirst(4))
+            )
+            print(language.resolved)
+            print(language.text("startupFailed"))
+            return
+        }
         let server = ServerProcess(
             resourcesDirectory: URL(fileURLWithPath: arguments[1]),
             dataDirectory: URL(fileURLWithPath: arguments[2]),

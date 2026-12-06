@@ -6,6 +6,7 @@ import fastifyStatic from "@fastify/static";
 import type Database from "better-sqlite3";
 import autoload from "@fastify/autoload";
 import { fileURLToPath } from "node:url";
+import type { AppLanguagePreference } from "./app-language-preference.ts";
 
 type AppOptions = {
   access: import("./access.ts").AppAccess;
@@ -15,6 +16,7 @@ type AppOptions = {
   uiDirectory?: string;
   allowedHosts?: string[];
   developmentOrigins?: string[];
+  appLanguagePreference?: AppLanguagePreference;
 };
 export function createServer() {
   return Fastify({
@@ -35,6 +37,7 @@ export function buildApp({
   uiDirectory,
   allowedHosts = ["localhost", "localhost:80", "127.0.0.1", "[::1]"],
   developmentOrigins = [],
+  appLanguagePreference,
   app = createServer(),
 }: AppOptions) {
   const base = new URL("./", import.meta.url);
@@ -48,7 +51,7 @@ export function buildApp({
     dir: fileURLToPath(new URL("routes", base)),
     dirNameRoutePrefix: false,
     forceESM: true,
-    options: { db, sync, access },
+    options: { db, sync, access, appLanguagePreference },
   });
   if (uiDirectory) app.register(fastifyStatic, { root: uiDirectory });
   return app;

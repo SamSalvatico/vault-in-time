@@ -52,7 +52,7 @@ test("three thousand prices remain queryable with keyboard sorting and narrow co
   await page.keyboard.press("Enter");
   await expect(table.getByRole("columnheader", { name: "Quote", exact: true })).toHaveAttribute("aria-sort", "ascending");
   await page.keyboard.press("Enter");
-  await expect(table.locator("tbody tr").first()).toContainText("2999.00");
+  await expect(table.locator("tbody tr").first()).toContainText("2,999.00");
   await page.keyboard.press("Enter");
   await expect(table.getByRole("columnheader", { name: "Quote", exact: true })).not.toHaveAttribute("aria-sort");
   await min.fill("invalid");

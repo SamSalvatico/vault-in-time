@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage.tsx";
 import { useId, useRef, useState, type InputHTMLAttributes } from "react";
 import { displayDate, parseDate } from "@financial-life/domain/input";
 
@@ -11,6 +12,7 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | 
 
 // Keep raw text in the owner's draft; only calendar selections are formatted here.
 export function DateInput({ label, value, onChange, allowISO = false, iso = false, min, max, ...props }: Props) {
+  const { t: appText } = useAppLanguage();
   const id = useId();
   const calendar = useRef<HTMLInputElement>(null);
   const calendarOpen = useRef(false);
@@ -25,6 +27,7 @@ export function DateInput({ label, value, onChange, allowISO = false, iso = fals
       requestAnimationFrame(() => calendar.current?.focus());
     }
   };
+  const calendarLabel = appText("openCalendarForLabel", { label });
   const format = iso ? "YYYY-MM-DD" : "DD/MM/YYYY";
   return <span className="date-control" onKeyDownCapture={event => {
     // Escape dismisses the calendar before it can cancel the enclosing editor.
@@ -47,13 +50,13 @@ export function DateInput({ label, value, onChange, allowISO = false, iso = fals
           }
         }} />
       <button type="button" className="calendar-button" tabIndex={-1} disabled={props.disabled}
-        aria-label={"Open calendar for " + label} title={"Open calendar for " + label + " (Alt+Down)"} onClick={openCalendar}>
+        aria-label={calendarLabel} title={calendarLabel + " (Alt+Down)"} onClick={openCalendar}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
           <rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 11h18" />
         </svg>
       </button>
       <input ref={calendar} type="date" className={fallback ? "date-fallback" : "date-native"}
-        aria-label={fallback ? "Calendar for " + label : undefined} aria-hidden={fallback ? undefined : true}
+        aria-label={fallback ? calendarLabel : undefined} aria-hidden={fallback ? undefined : true}
         tabIndex={fallback ? 0 : -1} value={selected} min={min} max={max} disabled={props.disabled}
         onKeyDown={event => event.stopPropagation()}
         onChange={event => {
@@ -62,6 +65,6 @@ export function DateInput({ label, value, onChange, allowISO = false, iso = fals
           setFallback(false);
         }} />
     </span>
-    <span id={id} className="date-format">{format}{allowISO && !iso ? " or YYYY-MM-DD" : ""}</span>
+    <span id={id} className="date-format">{format}{allowISO && !iso ? appText("orYyyyMmDd") : ""}</span>
   </span>;
 }

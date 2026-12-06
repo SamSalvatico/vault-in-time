@@ -27,6 +27,7 @@ export default async function requestPolicy(app: FastifyInstance) {
       statusCode?: number;
       validation?: {
         instancePath: string;
+        keyword?: string;
         message?: string;
         params?: { missingProperty?: string; additionalProperty?: string };
       }[];
@@ -44,6 +45,13 @@ export default async function requestPolicy(app: FastifyInstance) {
               match?.[2] ||
               v.instancePath.slice(1),
             message: v.message || "Invalid value",
+            messageKey: ({
+              required: "inputRequired",
+              additionalProperties: "inputUnsupportedField",
+              enum: "inputUnsupportedValue",
+              type: "inputWrongType",
+              pattern: "inputWrongFormat",
+            } as Record<string, string>)[v.keyword ?? ""],
           };
         }),
       });

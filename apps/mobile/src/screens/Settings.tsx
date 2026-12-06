@@ -3,18 +3,19 @@ import { View } from 'react-native';
 import { Button, Divider, List, Switch, Text, useTheme } from 'react-native-paper';
 import type { Database } from '@financial-life/data/database';
 import { taxResidence, updateTaxResidence } from '@financial-life/data/portable/sale-tax';
-import { sharedTaxRules, type TaxResidence as TaxResidenceValue } from '@financial-life/domain/sale-tax';
+import type { TaxResidence as TaxResidenceValue } from '@financial-life/domain/sale-tax';
 import { assertFinancialWrite } from '@financial-life/sync/access';
 import { useAppUnlock } from '../AppUnlock';
+import { AppLanguageControl, useAppLanguage } from "../AppLanguage";
 import { ErrorMessage, Notice, Page, Section } from '../components';
 
 export const settingsTitles = {
-  sync: 'Google Drive sync',
-  transfer: 'Import & export',
-  'tax-residence': 'Tax residence',
-  'instrument-guide': 'Instrument guide',
-  'shared-tax-rules': sharedTaxRules.title,
-};
+  sync: 'googleDriveSync',
+  transfer: 'importExport',
+  'tax-residence': 'taxResidence',
+  'instrument-guide': 'instrumentGuide',
+  'shared-tax-rules': 'sharedTaxRules',
+} as const;
 export type SettingsPage = keyof typeof settingsTitles;
 
 export function Settings({ syncBlocked, onOpen, samplePortfolioEnabled, onSamplePortfolioChange }: {
@@ -23,6 +24,7 @@ export function Settings({ syncBlocked, onOpen, samplePortfolioEnabled, onSample
   samplePortfolioEnabled: boolean;
   onSamplePortfolioChange: (enabled: boolean) => void;
 }) {
+  const { t: appText } = useAppLanguage();
   const theme = useTheme();
   const unlock = useAppUnlock();
   const [sampleError, setSampleError] = useState('');
@@ -35,10 +37,11 @@ export function Settings({ syncBlocked, onOpen, samplePortfolioEnabled, onSample
   return (
     <Page>
       <View style={{ width: '100%', maxWidth: 640, alignSelf: 'center', gap: 12 }}>
+        <AppLanguageControl />
         <View style={{ backgroundColor: theme.colors.surface, borderRadius: 16, overflow: 'hidden' }}>
           <List.Item
-            title={settingsTitles.sync}
-            description={syncBlocked ? 'Review a sync issue to resume editing.' : 'Sync records across your devices.'}
+            title={appText(settingsTitles.sync)}
+            description={syncBlocked ? appText("reviewASyncIssueToResumeEditing") : appText("syncRecordsAcrossYourDevices")}
             titleNumberOfLines={2}
             descriptionNumberOfLines={3}
             accessibilityRole="button"
@@ -48,8 +51,8 @@ export function Settings({ syncBlocked, onOpen, samplePortfolioEnabled, onSample
           />
           <Divider />
           <List.Item
-            title={settingsTitles.transfer}
-            description="Import or export a backup file."
+            title={appText(settingsTitles.transfer)}
+            description={appText("importOrExportABackupFile")}
             titleNumberOfLines={2}
             descriptionNumberOfLines={3}
             accessibilityRole="button"
@@ -59,8 +62,8 @@ export function Settings({ syncBlocked, onOpen, samplePortfolioEnabled, onSample
           />
           <Divider />
           <List.Item
-            title={settingsTitles['tax-residence']}
-            description="Declare a tax residence for disposal estimates."
+            title={appText(settingsTitles['tax-residence'])}
+            description={appText("declareATaxResidenceForDisposalEstimates")}
             titleNumberOfLines={2}
             descriptionNumberOfLines={3}
             accessibilityRole="button"
@@ -70,8 +73,8 @@ export function Settings({ syncBlocked, onOpen, samplePortfolioEnabled, onSample
           />
           <Divider />
           <List.Item
-            title={settingsTitles['shared-tax-rules']}
-            description="See the default disposal tax rules by asset type."
+            title={appText(settingsTitles['shared-tax-rules'])}
+            description={appText("seeTheDefaultDisposalTaxRulesByAsset")}
             titleNumberOfLines={2}
             descriptionNumberOfLines={3}
             accessibilityRole="button"
@@ -81,8 +84,8 @@ export function Settings({ syncBlocked, onOpen, samplePortfolioEnabled, onSample
           />
           <Divider />
           <List.Item
-            title={settingsTitles['instrument-guide']}
-            description="Compare asset types and exposures."
+            title={appText(settingsTitles['instrument-guide'])}
+            description={appText("compareAssetTypesAndExposures")}
             titleNumberOfLines={2}
             descriptionNumberOfLines={3}
             accessibilityRole="button"
@@ -91,18 +94,18 @@ export function Settings({ syncBlocked, onOpen, samplePortfolioEnabled, onSample
             onPress={() => onOpen('instrument-guide')}
           />
         </View>
-        <Section title="App unlock">
+        <Section title={appText("appUnlock")}>
           <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-            <Text style={{ flex: 1 }}>Verify with this phone</Text>
-            <Switch accessibilityLabel="App unlock" value={unlock.enabled} disabled={unlock.busy} onValueChange={enabled => { void unlock.setEnabled(enabled); }} />
+            <Text style={{ flex: 1 }}>{appText("verifyWithThisPhone")}</Text>
+            <Switch accessibilityLabel={appText("appUnlock")} value={unlock.enabled} disabled={unlock.busy} onValueChange={enabled => { void unlock.setEnabled(enabled); }} />
           </View>
-          <Notice>{unlock.enabled ? 'App unlock is enabled. Verification is required at startup and after 30 seconds in the background.' : 'App unlock is disabled. Screenshots and recordings are allowed.'} Changes require verification. Recent-app previews stay hidden.</Notice>
-          <Notice>This setting stays on this phone. It is not included in backups or sync.</Notice>
+          <Notice>{unlock.enabled ? appText("appUnlockIsEnabledVerificationIsRequiredAt") : appText("appUnlockIsDisabledScreenshotsAndRecordingsAre")} {appText("changesRequireVerificationRecentAppPreviewsStayHidden")}</Notice>
+          <Notice>{appText("thisSettingStaysOnThisPhoneItIs")}</Notice>
           {!!unlock.error && <Notice error>{unlock.error}</Notice>}
         </Section>
-        <Section title="Sample portfolio">
+        <Section title={appText("samplePortfolio")}>
           <Button mode="outlined" contentStyle={{ minHeight: 48 }} onPress={changeSamplePortfolio}>
-            {samplePortfolioEnabled ? 'Disable sample portfolio' : 'Enable sample portfolio'}
+            {samplePortfolioEnabled ? appText("disableSamplePortfolio") : appText("enableSamplePortfolio")}
           </Button>
           {!!sampleError && <Notice error>{sampleError}</Notice>}
         </Section>
@@ -116,6 +119,7 @@ export function TaxResidence({ db, syncBlocked, onChanged }: {
   syncBlocked: boolean;
   onChanged: () => void;
 }) {
+  const { t: appText } = useAppLanguage();
   const [error, setError] = useState('');
   const declared = taxResidence(db).country === 'IT';
   function setCountry(country: TaxResidenceValue['country']) {
@@ -132,12 +136,12 @@ export function TaxResidence({ db, syncBlocked, onChanged }: {
   return (
     <Page>
       <View style={{ width: '100%', maxWidth: 640, alignSelf: 'center', gap: 16 }}>
-        <Text variant="titleLarge" accessibilityRole="header">{declared ? 'Italy' : 'Tax residence is missing'}</Text>
-        <Notice>Disposal estimates cover Italian tax residents with ordinary taxable brokerage accounts.</Notice>
+        <Text variant="titleLarge" accessibilityRole="header">{declared ? appText("italy") : appText("taxResidenceIsMissing")}</Text>
+        <Notice>{appText("disposalEstimatesCoverItalianTaxResidentsWithOrdinary")}</Notice>
         <Button mode={declared ? 'outlined' : 'contained'} onPress={() => setCountry(declared ? null : 'IT')} disabled={syncBlocked} contentStyle={{ minHeight: 48 }}>
-          {declared ? 'Clear tax residence' : 'Declare Italy as tax residence'}
+          {declared ? appText("clearTaxResidence") : appText("declareItalyAsTaxResidence")}
         </Button>
-        {syncBlocked && <Notice>Resolve the sync issue before changing tax residence.</Notice>}
+        {syncBlocked && <Notice>{appText("resolveTheSyncIssueBeforeChangingTaxResidence")}</Notice>}
         {!!error && <Notice error>{error}</Notice>}
       </View>
     </Page>

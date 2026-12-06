@@ -3,6 +3,7 @@ import type { RouteOptions } from "../routes.ts";
 import { datasetGeneration } from "@financial-life/data/node/backups";
 import { DomainError } from "@financial-life/domain/contracts";
 import { replicaStatus } from "@financial-life/sync/local";
+import { appLanguagePath } from "../app-language-preference.ts";
 declare module "fastify" {
   interface FastifyContextConfig {
     syncControl?: boolean;
@@ -14,7 +15,7 @@ export default async function (app: FastifyInstance, { db, sync }: RouteOptions)
   const generations = new WeakMap<FastifyRequest, string>(),
     active = new Set<FastifyRequest>(),
     exchanges = new Set<FastifyRequest>();
-  const excluded = (request:FastifyRequest) => request.routeOptions.url === "/api/health" || request.routeOptions.url?.startsWith("/api/access/");
+  const excluded = (request:FastifyRequest) => request.routeOptions.url === "/api/health" || request.routeOptions.url === appLanguagePath || request.routeOptions.url?.startsWith("/api/access/");
   app.addHook("onRequest", async (request) => {
     if(excluded(request))return;
     generations.set(request, datasetGeneration(db));

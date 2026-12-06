@@ -60,8 +60,9 @@ test('only explicit device-local opt-out disables unlock', async () => {
 });
 test('credential-only device uses strong authentication with device fallback', async () => {
   const h = nativeHarness();
-  assert.deepEqual(await h.ports.authenticate(), { success: true });
+  assert.deepEqual(await h.ports.authenticate('Sblocca Vault In Time'), { success: true });
   assert.equal(h.authCalls, 1);
+  assert.equal((h.options as any).promptMessage, 'Sblocca Vault In Time');
   assert.equal((h.options as any).biometricsSecurityLevel, 'strong');
   assert.equal((h.options as any).disableDeviceFallback, false);
 });

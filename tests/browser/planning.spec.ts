@@ -28,10 +28,10 @@ test("saved targets drive before/after budgets independently of reports and surv
   await page.getByLabel("Contribution (EUR)", { exact: true }).fill("1000");
   await page.getByRole("button", { name: "Update plan" }).click();
   const table = page.getByRole("table", { name: "Allocation comparison" });
-  await expect(table.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "Government bonds", exact: true }) })).toContainText("1000.00");
+  await expect(table.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "Government bonds", exact: true }) })).toContainText("1,000.00");
   await expect(page.getByTestId("planning-scope")).toContainText(account.name);
   await expect(page.getByTestId("planning-result")).toContainText("02/01/2024");
-  await expect(page.getByTestId("planning-result")).toContainText("2000.00 EUR");
+  await expect(page.getByTestId("planning-result")).toContainText("2,000.00 EUR");
   await page.screenshot({ path: test.info().outputPath("planning-desktop.png"), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: test.info().outputPath("planning-mobile.png"), fullPage: true });
@@ -140,7 +140,7 @@ test("an unavailable saved account requires explicit scope review", async ({ pag
   await page.getByRole("checkbox", { name: /Unavailable account/ }).click();
   await expect(page.getByRole("checkbox", { name: /Unavailable account/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Save targets and accounts" }).click();
-  await expect(page.getByTestId("planning-result")).toContainText("1000.00 EUR");
+  await expect(page.getByTestId("planning-result")).toContainText("1,000.00 EUR");
   expect((await (await request.get("/api/planning")).json()).accountIds).toEqual([account.id]);
 });
 

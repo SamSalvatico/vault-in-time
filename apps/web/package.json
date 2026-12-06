@@ -13,6 +13,7 @@
   "dependencies": {
     "@financial-life/domain": "workspace:*",
     "@financial-life/data": "workspace:*",
+    "@financial-life/i18n": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-is": "19.3.1",

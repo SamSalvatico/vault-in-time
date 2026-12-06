@@ -1,5 +1,6 @@
 import type { ApiFailure, RowError } from "@financial-life/domain/contracts";
 import { Decimal } from "decimal.js";
+import { formatDecimal, type AppLanguage } from "@financial-life/i18n";
 import { appUnlock } from './app-unlock.ts';
 export class RequestError extends Error {
   errors: RowError[];
@@ -93,10 +94,10 @@ export function formatExactNumber(value: string) {
   const number = new Decimal(value);
   return number.toFixed(Math.max(2, number.decimalPlaces()));
 }
-export function displayField(field: string, value: string | boolean | null | undefined) {
+export function displayField(field: string, value: string | boolean | null | undefined, language?: AppLanguage) {
   if (typeof value === "boolean") return String(value);
   return value && ["quantity", "quote", "fee", "actualTotal", "actual_total", "balance", "amount"].includes(field) && /^-?\d+(?:\.\d+)?$/.test(value)
-    ? formatNumber(value)
+    ? language ? formatDecimal(language, value) : formatNumber(value)
     : value;
 }
 export function money(value: string | null | undefined) {

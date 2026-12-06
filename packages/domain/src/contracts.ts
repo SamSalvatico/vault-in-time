@@ -86,6 +86,8 @@ export type RowError = {
   row?: number;
   field?: string;
   message: string;
+  messageKey?: string;
+  messageValues?: Record<string, string | number>;
   conflictingTransactionId?: string;
 };
 export type ApiFailure = { code: string; errors: RowError[] };

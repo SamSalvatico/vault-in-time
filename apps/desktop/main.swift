@@ -8,6 +8,17 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     private var openItem: NSMenuItem?
     private var setupItem: NSMenuItem?
     private var resetItem: NSMenuItem?
+    private var quitItem: NSMenuItem?
+
+    private var language: LauncherLanguage {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        let data = server?.dataDirectory ?? support?.appendingPathComponent("Financial Life", isDirectory: true)
+        return LauncherLanguage(
+            resourcesDirectory: Bundle.main.resourceURL ?? Bundle.main.bundleURL,
+            preferenceURL: data?.appendingPathComponent(ServerProcess.languagePreferenceFile),
+            preferredLanguages: Locale.preferredLanguages
+        )
+    }
 
     private var canSetUpPIN: Bool {
         !quitting && server?.serverURL != nil && server?.needsSetup == true
@@ -30,24 +41,26 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu(), appItem = NSMenuItem(), appMenu = NSMenu()
-        let open = NSMenuItem(title: "Open Vault In Time", action: #selector(openBrowser), keyEquivalent: "o")
+        let open = NSMenuItem(title: language.text("openVault"), action: #selector(openBrowser), keyEquivalent: "o")
         open.target = self
         open.isEnabled = false
         appMenu.autoenablesItems = false
         appMenu.delegate = self
         appMenu.addItem(open)
-        let setup = NSMenuItem(title: "Set up app PIN…", action: #selector(setUpPIN), keyEquivalent: "")
+        let setup = NSMenuItem(title: language.text("setUpAppPin"), action: #selector(setUpPIN), keyEquivalent: "")
         setup.target = self
         setup.isHidden = true
         setupItem = setup
         appMenu.addItem(setup)
-        let reset = NSMenuItem(title: "Reset app PIN…", action: #selector(resetPIN), keyEquivalent: "")
+        let reset = NSMenuItem(title: language.text("resetAppPin"), action: #selector(resetPIN), keyEquivalent: "")
         reset.target = self
         reset.isEnabled = false
         resetItem = reset
         appMenu.addItem(reset)
         appMenu.addItem(.separator())
-        appMenu.addItem(NSMenuItem(title: "Quit Vault In Time", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        let quit = NSMenuItem(title: language.text("quitVault"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quitItem = quit
+        appMenu.addItem(quit)
         appItem.submenu = appMenu
         menu.addItem(appItem)
         NSApp.mainMenu = menu
@@ -73,7 +86,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
                 guard let self else { return }
                 if self.quitting { NSApp.reply(toApplicationShouldTerminate: true) }
                 else {
-                    self.fail("The local server stopped. Quit other copies and reopen Vault In Time. Details are in Library/Application Support/Financial Life/server.log.")
+                    self.fail(self.language.text("serverStopped"))
                 }
             }
             if try !owner.start() {
@@ -81,11 +94,15 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
                 NSApp.terminate(nil)
             }
         } catch {
-            fail("Vault In Time could not start. Check that the app is fully extracted and that your user folder is writable.\n\n" + error.localizedDescription)
+            fail(language.text("startupHelp") + "\n\n" + error.localizedDescription)
         }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        openItem?.title = language.text(quitting ? "stoppingVault" : "openVault")
+        setupItem?.title = language.text("setUpAppPin")
+        resetItem?.title = language.text("resetAppPin")
+        quitItem?.title = language.text("quitVault")
         setupItem?.isHidden = !canSetUpPIN
     }
 
@@ -103,19 +120,20 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
             if purpose == "setup" && !canSetUpPIN { return }
         }
         let alert = NSAlert()
-        alert.messageText = purpose == "setup" ? "Could not open PIN setup" : "Could not open PIN recovery"
-        let action = purpose == "setup" ? "Set up app PIN…" : "Reset app PIN…"
-        alert.informativeText = "Choose \(action) from the Vault In Time menu to try again."
+        alert.messageText = language.text(purpose == "setup" ? "pinSetupFailed" : "pinRecoveryFailed")
+        let action = language.text(purpose == "setup" ? "setUpAppPin" : "resetAppPin")
+        alert.informativeText = String(format: language.text("retryAccess"), action)
+        alert.addButton(withTitle: language.text("ok"))
         alert.runModal()
     }
 
     @objc private func resetPIN() {
         guard !quitting, server?.serverURL != nil else { return }
         let alert = NSAlert()
-        alert.messageText = "Reset the app PIN on this device?"
-        alert.informativeText = "This locks every browser session and opens local PIN recovery. Your financial data is preserved."
-        alert.addButton(withTitle: "Reset app PIN")
-        alert.addButton(withTitle: "Cancel")
+        alert.messageText = language.text("resetPinQuestion")
+        alert.informativeText = language.text("resetPinHelp")
+        alert.addButton(withTitle: language.text("confirmResetPin"))
+        alert.addButton(withTitle: language.text("cancel"))
         if alert.runModal() == .alertFirstButtonReturn { openAccess(purpose: "recover") }
     }
 
@@ -123,8 +141,9 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         guard !quitting, let url = server?.serverURL else { return }
         if !NSWorkspace.shared.open(url) {
             let alert = NSAlert()
-            alert.messageText = "Could not open the browser"
-            alert.informativeText = "Choose Open Vault In Time from the app menu to try again."
+            alert.messageText = language.text("browserFailed")
+            alert.informativeText = language.text("browserHelp")
+            alert.addButton(withTitle: language.text("ok"))
             alert.runModal()
         }
     }
@@ -139,15 +158,16 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         quitting = true
         openItem?.isEnabled = false
         resetItem?.isEnabled = false
-        openItem?.title = "Stopping Vault In Time…"
+        openItem?.title = language.text("stoppingVault")
         server.stop()
         return .terminateLater
     }
 
     private func fail(_ message: String) {
         let alert = NSAlert()
-        alert.messageText = "Vault In Time could not run"
+        alert.messageText = language.text("startupFailed")
         alert.informativeText = message
+        alert.addButton(withTitle: language.text("ok"))
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()
         NSApp.terminate(nil)

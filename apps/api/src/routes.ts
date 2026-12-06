@@ -6,7 +6,7 @@ import { createMetadata, listInstrumentsWithTaxSettings, listRecords, mutateReco
 import { saleTaxRateOverrides } from "@financial-life/data/portable/sale-tax";
 import type { Collection } from "@financial-life/data/node/records";
 import { rowSchema } from "./route-schemas.ts";
-export type RouteOptions = { access: import("./access.ts").AppAccess; db: Database.Database; sync?: import("./sync/desktop.ts").DesktopSync };
+export type RouteOptions = { access: import("./access.ts").AppAccess; db: Database.Database; sync?: import("./sync/desktop.ts").DesktopSync; appLanguagePreference?: import("./app-language-preference.ts").AppLanguagePreference };
 
 export function reportQuery(url: string): { params: URLSearchParams; filter: ReportFilter } {
   const params = new URLSearchParams(url.split("?")[1] || "");

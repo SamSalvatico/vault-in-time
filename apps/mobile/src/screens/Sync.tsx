@@ -1,3 +1,6 @@
+import { appLabel, dataRecordLabel, syncStatusText } from "@financial-life/i18n";
+import { formatTimestamp } from "@financial-life/i18n";
+import { useAppLanguage } from "../AppLanguage";
 import { useEffect, useRef, useState } from "react";
 import { setStringAsync } from "expo-clipboard";
 import { AppState, View } from "react-native";
@@ -11,7 +14,6 @@ import {
   isApprovalActive,
   googleSignInMessage,
   replacementSources,
-  syncPhaseLabel,
 } from "@financial-life/sync/presentation";
 import type {
   Resolution,
@@ -33,6 +35,7 @@ export function Sync({
   onChanged: () => void;
   active: boolean;
 }) {
+  const { language: appLanguage, t: appText } = useAppLanguage();
   const sync = mobileSync(db),
     status = sync.status();
   const [busy, setBusy] = useState(false),
@@ -132,15 +135,9 @@ export function Sync({
     <>
     <AndroidPairingHost pairing={sync.pairing} />
     <Page>
-      <Notice>
-        Sign in to Google, then choose Sync now to set up this phone or check for
-        incoming changes.
-      </Notice>
-      <Section title="Google account">
-        <Notice>
-          Devices signed in to the same Google account find the shared dataset
-          automatically. Approve a new device from a connected device or use your recovery secret.
-        </Notice>
+      <Notice>{appText("signInToGoogleThenChooseSyncNow")}</Notice>
+      <Section title={appText("googleAccount")}>
+        <Notice>{appText("devicesSignedInToTheSameGoogleAccount")}</Notice>
         <Button
           mode={signedIn ? "outlined" : "contained"}
           disabled={busy}
@@ -153,7 +150,7 @@ export function Sync({
           }
           contentStyle={{ minHeight: 48 }}
         >
-          {signedIn ? "Change Google account" : "Sign in to Google"}
+          {signedIn ? appText("changeGoogleAccount") : appText("signInToGoogle")}
         </Button>
         {signedIn && (
           <Button
@@ -171,44 +168,37 @@ export function Sync({
               })
             }
             contentStyle={{ minHeight: 48 }}
-          >
-            Sign out of Google
-          </Button>
+          >{appText("signOutOfGoogle")}</Button>
         )}
       </Section>
-      <Section title="Sync settings">
+      <Section title={appText("syncSettings")}>
         <List.Item
-          title="Automatic sync"
-          description="Sync saved changes while the app is open and unlocked. When you open or return to the app, sync if the last exchange was more than 30 minutes ago."
+          title={appText("automaticSync")}
+          description={appText("syncSavedChangesWhileTheAppIsOpen")}
           descriptionNumberOfLines={0}
           right={() => <Switch
-            accessibilityLabel="Automatic sync"
+            accessibilityLabel={appText("automaticSync")}
             disabled={busy}
             value={status.automaticSync}
             onValueChange={(enabled) => void run(() => { sync.setAutomaticSync(enabled); })}
           />}
         />
         {status.automaticSync && status.automaticSyncError && status.automaticSyncError !== status.message && (
-          <Notice>{status.automaticSyncError}</Notice>
+          <Notice>{appLabel(appText, status.automaticSyncError)}</Notice>
         )}
       </Section>
-      <Section title={syncPhaseLabel(status.phase)}>
-        <Text accessibilityLiveRegion="polite">{status.message}</Text>
+      <Section title={syncStatusText(appText, status.phase)}>
+        <Text accessibilityLiveRegion="polite">{appLanguage === "en" ? status.message : appLabel(appText, status.message) === status.message ? syncStatusText(appText, status.phase) : appLabel(appText, status.message)}</Text>
         {status.reason && <Notice>{status.reason}</Notice>}
-        <Text>
-          Pending records: {status.pendingChanges} · Pending batches:{" "}
+        <Text>{appText("pendingRecords_1146998")}{status.pendingChanges} {appText("pendingBatches_f87c7aa")}{" "}
           {status.pendingUploads}
         </Text>
-        <Text>
-          Last exchange:{" "}
+        <Text>{appText("lastExchange_6d3fbde")}{" "}
           {status.lastSyncAt
-            ? new Date(status.lastSyncAt).toLocaleString()
-            : "None"}
+            ? formatTimestamp(appLanguage, new Date(status.lastSyncAt))
+            : appText("none")}
         </Text>
-        <Notice>
-          Status covers observed changes. An offline device can still have
-          pending changes.
-        </Notice>
+        <Notice>{appText("statusCoversObservedChangesAnOfflineDeviceCan")}</Notice>
         <Button
           mode="contained"
           icon="sync"
@@ -227,52 +217,41 @@ export function Sync({
             })
           }
           contentStyle={{ minHeight: 48 }}
-        >
-          Sync now
-        </Button>
+        >{appText("syncNow")}</Button>
         <Button
           disabled={busy}
           onPress={() => run(() => {})}
           contentStyle={{ minHeight: 48 }}
-        >
-          Refresh status
-        </Button>
+        >{appText("refreshStatus")}</Button>
       </Section>
       {error && <Notice error>{error}</Notice>}
-      {message && <Text accessibilityLiveRegion="polite">{message}</Text>}
+      {message && <Text accessibilityLiveRegion="polite">{appLabel(appText, message)}</Text>}
       {status.blocked && status.phase === "conflict" && (
-        <Section title="Resolve conflicting records">
-          <Notice>
-            Financial views remain readable. Ordinary edits, imports and quote
-            saves are disabled until all linked records pass validation.
-          </Notice>
+        <Section title={appText("resolveConflictingRecords")}>
+          <Notice>{appText("financialViewsRemainReadableOrdinaryEditsImportsAnd")}</Notice>
           <Button
             mode="outlined"
             disabled={busy}
             onPress={() => run(() => setResolution(sync.resolution()))}
             contentStyle={{ minHeight: 48 }}
-          >
-            Review current conflicts
-          </Button>
+          >{appText("reviewCurrentConflicts")}</Button>
           {resolution && (
             <>
-              <Text>{resolution.message}</Text>
+              <Text>{appLabel(appText, resolution.message ?? "")}</Text>
               {resolution.conflicts.map((c, i) => (
                 <Section
                   key={i}
-                  title={`${c.record.table} · ${c.record.key.join(" / ")}`}
+                  title={appText("tableValue2", { table: dataRecordLabel(appText, c.record.table), value2: c.record.key.join(" / ") })}
                 >
                   {c.versions.map((v, j) => (
                     <Row
                       key={v.batchId}
-                      title={`Version ${j + 1}`}
-                      detail={`Batch ${v.batchId}`}
+                      title={appText("versionValue1", { value1: j + 1 })}
+                      detail={appText("syncBatch", { id: v.batchId })}
                     >
                       <Text selectable>{JSON.stringify(v.rows, null, 2)}</Text>
                       {v.rows === null && (
-                        <Notice>
-                          This version deletes the complete record.
-                        </Notice>
+                        <Notice>{appText("thisVersionDeletesTheCompleteRecord")}</Notice>
                       )}
                       <Button
                         mode="outlined"
@@ -283,26 +262,20 @@ export function Sync({
                           )
                         }
                         contentStyle={{ minHeight: 48 }}
-                      >
-                        Use version {j + 1} for record {i + 1}
+                      >{appText("useVersionValue1ForRecordValue2", { value1: j + 1, value2: i + 1 })}
                       </Button>
                     </Row>
                   ))}
                 </Section>
               ))}
-              <List.Accordion title="Linked records and local data">
+              <List.Accordion title={appText("linkedRecordsAndLocalData")}>
                 <Text selectable>
                   {JSON.stringify(resolution.records, null, 2)}
                 </Text>
               </List.Accordion>
-              <Notice>
-                Corrections are a JSON array. Each entry contains table, key and
-                complete rows, or null to delete. Include linked corrections
-                together. The full dataset must pass validation. An empty array
-                can confirm valid concurrent resolutions.
-              </Notice>
+              <Notice>{appText("correctionsAreAJsonArrayEachEntryContains")}</Notice>
               <Field
-                label="Complete record corrections (JSON)"
+                label={appText("completeRecordCorrectionsJson")}
                 multiline
                 value={draft}
                 onChange={setDraft}
@@ -318,9 +291,7 @@ export function Sync({
                   })
                 }
                 contentStyle={{ minHeight: 48 }}
-              >
-                Validate and save resolution
-              </Button>
+              >{appText("validateAndSaveResolution")}</Button>
               <Button
                 mode="outlined"
                 disabled={busy}
@@ -333,19 +304,14 @@ export function Sync({
                   )
                 }
                 contentStyle={{ minHeight: 48 }}
-              >
-                Export correction draft
-              </Button>
+              >{appText("exportCorrectionDraft")}</Button>
             </>
           )}
         </Section>
       )}
       {setup?.action === "create" && (
-        <Section title="Save your recovery secret">
-          <Notice>
-            Save the complete secret in a password manager. You can use it
-            to unlock your dataset on another device.
-          </Notice>
+        <Section title={appText("saveYourRecoverySecret")}>
+          <Notice>{appText("saveTheCompleteSecretInAPasswordManager")}</Notice>
           <Text selectable>{setup.secret}</Text>
           <Button
             disabled={busy}
@@ -363,9 +329,7 @@ export function Sync({
               setError("Could not copy the recovery secret. Select and copy it manually.");
             }}
             contentStyle={{ minHeight: 48 }}
-          >
-            Copy recovery secret
-          </Button>
+          >{appText("copyRecoverySecret")}</Button>
           <Button
             mode="contained"
             disabled={busy}
@@ -379,9 +343,7 @@ export function Sync({
               })
             }
             contentStyle={{ minHeight: 48 }}
-          >
-            I saved my recovery secret
-          </Button>
+          >{appText("iSavedMyRecoverySecret")}</Button>
           <Button
             disabled={busy}
             onPress={() =>
@@ -391,26 +353,22 @@ export function Sync({
               })
             }
             contentStyle={{ minHeight: 48 }}
-          >
-            Cancel setup
-          </Button>
+          >{appText("cancelSetup")}</Button>
         </Section>
       )}
       {status.enrolled && !setupPending && !approval && requests.length > 0 && (
-        <Section title="Device approval requests">
+        <Section title={appText("deviceApprovalRequests")}>
           {requests.map((item) => (
-            <Row key={item.requestId} title="New device" detail={`Expires at ${new Date(item.expiresAt).toLocaleTimeString()}`}>
+            <Row key={item.requestId} title={appText("newDevice")} detail={appText("expiresAtValue1", { value1: formatTimestamp(appLanguage, new Date(item.expiresAt), true) })}>
               <Button mode="outlined" disabled={busy} contentStyle={{ minHeight: 48 }}
-                onPress={() => run(() => approvalAction({ type: "inspect", requestId: item.requestId }))}>
-                Review request
-              </Button>
+                onPress={() => run(() => approvalAction({ type: "inspect", requestId: item.requestId }))}>{appText("reviewRequest")}</Button>
             </Row>
           ))}
         </Section>
       )}
       {(adding || approval) && (
-        <Section title={adding ? "Approve this device" : "Approve a new device"}>
-          <Text accessibilityLiveRegion="polite">{approvalMessage(approval, adding)}</Text>
+        <Section title={adding ? appText("approveThisDevice") : appText("approveANewDevice")}>
+          <Text accessibilityLiveRegion="polite">{appLabel(appText, approvalMessage(approval, adding))}</Text>
           {approval?.phase === "compare" && (
             <Text variant="headlineSmall" selectable accessibilityLiveRegion="polite" style={{ fontVariant: ["tabular-nums"] }}>
               {approval.code}
@@ -419,17 +377,17 @@ export function Sync({
           {approval?.phase === "compare" && (
             <Button mode="contained" disabled={busy} contentStyle={{ minHeight: 48 }} onPress={() => run(() => approvalAction({
               type: "approve", requestId: approval.requestId, code: approval.code,
-            }))}>{adding ? "Codes match" : "Approve"}</Button>
+            }))}>{adding ? appText("codesMatch") : appText("approve")}</Button>
           )}
           {requestId && (
             <Button mode="outlined" disabled={busy} contentStyle={{ minHeight: 48 }}
               onPress={() => run(() => approvalAction({ type: "cancel", requestId }))}>
-              {approval?.phase === "compare" ? "Codes do not match" : "Cancel approval"}
+              {approval?.phase === "compare" ? appText("codesDoNotMatch") : appText("cancelApproval")}
             </Button>
           )}
           {adding && !requestId && (
             <Button mode="contained" disabled={busy} contentStyle={{ minHeight: 48 }}
-              onPress={() => run(() => approvalAction({ type: "begin" }))}>Try again</Button>
+              onPress={() => run(() => approvalAction({ type: "begin" }))}>{appText("tryAgain")}</Button>
           )}
           {adding && (
             <Button disabled={busy} contentStyle={{ minHeight: 48 }} onPress={() => run(async () => {
@@ -443,24 +401,22 @@ export function Sync({
               setAdding(false);
               setApproval(null);
               setSetup({ action: "unlock" });
-            })}>Use recovery secret</Button>
+            })}>{appText("useRecoverySecret")}</Button>
           )}
           {adding && !requestId && (
             <Button disabled={busy} contentStyle={{ minHeight: 48 }}
-              onPress={() => run(async () => { await sync.cancelSetup(); clearPreview(); })}>Cancel setup</Button>
+              onPress={() => run(async () => { await sync.cancelSetup(); clearPreview(); })}>{appText("cancelSetup")}</Button>
           )}
           {!adding && !requestId && (
-            <Button contentStyle={{ minHeight: 48 }} onPress={() => setApproval(null)}>Back to requests</Button>
+            <Button contentStyle={{ minHeight: 48 }} onPress={() => setApproval(null)}>{appText("backToRequests")}</Button>
           )}
         </Section>
       )}
       {setup?.action === "unlock" && (
-        <Section title="Unlock shared dataset">
-          <Notice>
-            Enter the recovery secret saved when the shared dataset was created.
-          </Notice>
+        <Section title={appText("unlockSharedDataset")}>
+          <Notice>{appText("enterTheRecoverySecretSavedWhenTheShared")}</Notice>
           <Field
-            label="Recovery secret"
+            label={appText("recoverySecret")}
             value={secret}
             secret
             onChange={setSecret}
@@ -486,9 +442,7 @@ export function Sync({
               })
             }
             contentStyle={{ minHeight: 48 }}
-          >
-            Unlock and sync
-          </Button>
+          >{appText("unlockAndSync")}</Button>
           <Button
             disabled={busy}
             onPress={() =>
@@ -498,15 +452,13 @@ export function Sync({
               })
             }
             contentStyle={{ minHeight: 48 }}
-          >
-            Cancel setup
-          </Button>
+          >{appText("cancelSetup")}</Button>
         </Section>
       )}
       {status.enrolled && !setupPending && (
-        <List.Accordion title="Restore local encryption key">
+        <List.Accordion title={appText("restoreLocalEncryptionKey")}>
           <Field
-            label="Recovery secret"
+            label={appText("recoverySecret")}
             value={secret}
             secret
             onChange={setSecret}
@@ -524,17 +476,12 @@ export function Sync({
               })
             }
             contentStyle={{ minHeight: 48 }}
-          >
-            Restore local encryption key
-          </Button>
+          >{appText("restoreLocalEncryptionKey")}</Button>
         </List.Accordion>
       )}
       {status.enrolled && status.phase !== "conflict" && (
-        <Section title="Replacement generation">
-          <Notice>
-            Use after a restore or shared replacement. Publishing starts a new
-            generation. Other devices must explicitly join it.
-          </Notice>
+        <Section title={appText("replacementGeneration")}>
+          <Notice>{appText("useAfterARestoreOrSharedReplacementPublishing")}</Notice>
           <Button
             mode="outlined"
             disabled={busy || !signedIn || setupPending}
@@ -545,9 +492,7 @@ export function Sync({
               })
             }
             contentStyle={{ minHeight: 48 }}
-          >
-            Preview publishing local dataset
-          </Button>
+          >{appText("previewPublishingLocalDataset")}</Button>
           {replacementSources(status.details).map((id) => (
             <View key={id}>
               <Text selectable>{id}</Text>
@@ -561,29 +506,23 @@ export function Sync({
                   })
                 }
                 contentStyle={{ minHeight: 48 }}
-              >
-                Preview this shared generation
-              </Button>
+              >{appText("previewThisSharedGeneration")}</Button>
             </View>
           ))}
         </Section>
       )}
       {counts && (
-        <Section title="Confirm dataset replacement">
+        <Section title={appText("confirmDatasetReplacement")}>
           {Object.entries(counts).map(([table, n]) => (
             <Row
               key={table}
-              title={table.replaceAll("_", " ")}
-              detail={`${n} incoming rows`}
+              title={dataRecordLabel(appText, table)}
+              detail={appText("syncIncomingRows", { count: n })}
             />
           ))}
-          <Notice>
-            The current dataset and pending replica state will be retained in a
-            recovery copy before replacement. Pending changes will not be
-            replayed into the new dataset.
-          </Notice>
+          <Notice>{appText("theCurrentDatasetAndPendingReplicaStateWill")}</Notice>
           <Checkbox.Item
-            label="Retain a recovery copy and replace this phone's dataset"
+            label={appText("retainARecoveryCopyAndReplaceThisPhone")}
             status={confirmed ? "checked" : "unchecked"}
             disabled={busy}
             onPress={() => setConfirmed(!confirmed)}
@@ -604,9 +543,7 @@ export function Sync({
               })
             }
             contentStyle={{ minHeight: 48 }}
-          >
-            Confirm replacement
-          </Button>
+          >{appText("confirmReplacement")}</Button>
           <Button
             mode="outlined"
             disabled={busy}
@@ -617,24 +554,19 @@ export function Sync({
               })
             }
             contentStyle={{ minHeight: 48 }}
-          >
-            Cancel replacement
-          </Button>
+          >{appText("cancelReplacement")}</Button>
         </Section>
       )}
-      <Section title="Sync recovery copies">
-        <Notice>
-          Local recovery copies from connection and generation changes. Export
-          contains unencrypted financial records. Store it privately.
-        </Notice>
+      <Section title={appText("syncRecoveryCopies")}>
+        <Notice>{appText("localRecoveryCopiesFromConnectionAndGenerationChanges")}</Notice>
         {sync.recoveryCopies().length === 0 && (
-          <Text>No sync recovery copies yet.</Text>
+          <Text>{appText("noSyncRecoveryCopiesYet")}</Text>
         )}
         {sync.recoveryCopies().map((r) => (
           <Row
             key={r.id}
-            title={new Date(r.createdAt).toLocaleString()}
-            detail={`${Object.values(r.counts).reduce((a, b) => a + b, 0)} retained rows`}
+            title={formatTimestamp(appLanguage, new Date(r.createdAt))}
+            detail={appText("syncRetainedRows", { count: Object.values(r.counts).reduce((a, b) => a + b, 0) })}
           >
             <Button
               mode="outlined"
@@ -643,9 +575,7 @@ export function Sync({
                 run(() => shareJson(sync.exportRecovery(r.id), "sync-recovery"))
               }
               contentStyle={{ minHeight: 48 }}
-            >
-              Export recovery copy
-            </Button>
+            >{appText("exportRecoveryCopy")}</Button>
           </Row>
         ))}
       </Section>

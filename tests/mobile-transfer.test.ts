@@ -6,6 +6,14 @@ import {join} from 'node:path';
 import type {TestContext} from 'node:test';
 import {parseBackupDocument} from '../apps/mobile/src/backup-document.ts';
 import {createExportStaging} from '../apps/mobile/src/export-staging.ts';
+import { createTranslator, restoreResultText, syncStatusText } from '../packages/i18n/src/index.ts';
+
+test('active restore and sync text comes from stable status in Italian', () => {
+  const t = createTranslator('it');
+  assert.match(restoreResultText(t, 'succeeded'), /^Set di dati sostituito/);
+  assert.match(restoreResultText(t, 'not-applied'), /^La sostituzione non è stata applicata/);
+  assert.equal(syncStatusText(t, 'pending'), 'Modifiche in attesa');
+});
 test('selected JSON documents cannot invoke the private recovery action or cancellation sentinel',()=>{
   for(const json of ['"recovery"','null','[]','1','true','"backup"'])assert.throws(()=>parseBackupDocument(json),/backup object/i);
   assert.deepEqual(parseBackupDocument('{"application":"Financial Life"}'),{application:'Financial Life'});

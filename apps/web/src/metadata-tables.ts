@@ -12,8 +12,8 @@ export function accountTable(accounts: readonly Account[], observations: Observa
   return { id: "accounts", label: "Accounts", search: row => [row.id, row.name, row.institution], fields: [
     { id: "name", label: "Name", type: "text", filterable: false, value: row => row.name },
     { id: "institution", label: "Institution", type: "text", filterable: false, value: row => row.institution },
-    { id: "kind", label: "Kind", type: "choice", value: row => row.kind, options: ["bank", "broker"].map(value => ({ value, label: value })) },
-    { id: "holdsCash", label: "Holds cash", type: "choice", value: row => row.holdsCash, options: [{ value: "true", label: "Yes" }, { value: "false", label: "No" }] },
+    { id: "kind", label: "Kind", type: "choice", value: row => row.kind, options: ["bank", "broker"].map(value => ({ value, label: value, localize: true })) },
+    { id: "holdsCash", label: "Holds cash", type: "choice", value: row => row.holdsCash, options: [{ value: "true", label: "Yes", localize: true }, { value: "false", label: "No", localize: true }] },
     { id: "trackingStart", label: "Tracking start", type: "date", nullable: true, value: row => row.trackingStart },
     { id: "trackingEnd", label: "Tracking end", type: "date", nullable: true, value: row => row.trackingEnd },
     { id: "latestSnapshot", label: "Latest snapshot", type: "date", nullable: true,
@@ -27,11 +27,11 @@ export function instrumentTable(instruments: readonly Instrument[], accounts: re
     { id: "isin", label: "ISIN", type: "text", nullable: true, value: row => row.isin },
     { id: "eodhdTicker", label: "Ticker", type: "text", nullable: true, value: row => row.eodhdTicker },
     { id: "eodhdExchange", label: "Exchange", type: "text", nullable: true, value: row => row.eodhdExchange },
-    { id: "assetType", label: "Type", type: "choice", value: row => row.assetType, options: assetTypes.map(value => ({ value, label: value.toUpperCase() })) },
-    { id: "exposure", label: "Exposure", type: "choice", value: row => row.exposure, sortValue: row => exposureLabels[row.exposure], options: Object.entries(exposureLabels).map(([value, label]) => ({ value, label })) },
+    { id: "assetType", label: "Type", type: "choice", value: row => row.assetType, options: assetTypes.map(value => ({ value, label: value.toUpperCase(), localize: true })) },
+    { id: "exposure", label: "Exposure", type: "choice", value: row => row.exposure, sortValue: row => exposureLabels[row.exposure], options: Object.entries(exposureLabels).map(([value, label]) => ({ value, label, localize: true })) },
     { id: "defaultBrokerId", label: "Default broker", type: "choice", nullable: true, value: row => row.defaultBrokerId,
       sortValue: row => accounts.find(a => a.id === row.defaultBrokerId)?.name ?? null, options: brokers.map(a => ({ value: a.id, label: a.name })) },
-    { id: "quotation", label: "Quotation", type: "choice", value: row => row.quotation, options: [{ value: "per-unit", label: "EUR per unit" }, { value: "percentage", label: "Percentage of nominal" }] },
+    { id: "quotation", label: "Quotation", type: "choice", value: row => row.quotation, options: [{ value: "per-unit", label: "EUR per unit", localize: true }, { value: "percentage", label: "Percentage of nominal", localize: true }] },
     { id: "latestPrice", label: "Latest price", type: "date", nullable: true, value: row => observations.loading || observations.failed ? UNAVAILABLE : observations.prices[row.id] ?? null },
   ] };
 }

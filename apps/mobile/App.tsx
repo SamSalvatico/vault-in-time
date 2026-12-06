@@ -1,3 +1,4 @@
+import { appLabel } from "@financial-life/i18n";
 import { useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, Image, Keyboard, StatusBar, useColorScheme, useWindowDimensions, View } from 'react-native';
 import { Appbar, BottomNavigation, Drawer, PaperProvider, Text, Button, useTheme } from 'react-native-paper';
@@ -22,6 +23,7 @@ import { InstrumentGuide } from './src/screens/InstrumentGuide';
 import { SharedTaxRules } from './src/screens/SharedTaxRules';
 import { ErrorMessage, styles } from './src/components';
 import { AppUnlock, useAppUnlock } from './src/AppUnlock';
+import { AppLanguageProvider, useAppLanguage } from "./src/AppLanguage";
 import { pruneStagedExports } from './src/transfer';
 type Tab = 'overview' | 'records' | 'prices' | 'settings';
 type Screen = Tab | SettingsPage;
@@ -44,6 +46,7 @@ function openRecords(): Startup {
 }
 
 function Companion(){
+  const { t: appText } = useAppLanguage();
   const theme=useTheme();
   const brandSymbol=theme.dark?require('./assets/brand/vault-in-time-symbol-white.png'):require('./assets/brand/vault-in-time-symbol-graphite.png');
   const [startup,setStartup]=useState<Startup>({}),[revision,setRevision]=useState(0),[edit,setEdit]=useState<EditRequest|null>(null);
@@ -89,7 +92,7 @@ function Companion(){
     });
     return () => { mounted = false; stop(); };
   }, [db]);
-  if(!db)return <View style={[styles.page,styles.grow,{paddingTop:insets.top+24,backgroundColor:theme.colors.background}]}><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Image source={brandSymbol} accessible={false} style={{width:32,height:32}} resizeMode="contain"/><Text variant="headlineMedium" accessibilityRole="header">Vault In Time</Text></View><Text accessibilityRole="alert">{startup.error??'Opening local records…'}</Text>{startup.error&&<Button onPress={() => setStartup(openRecords())}>Retry opening database</Button>}</View>;
+  if(!db)return <View style={[styles.page,styles.grow,{paddingTop:insets.top+24,backgroundColor:theme.colors.background}]}><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Image source={brandSymbol} accessible={false} style={{width:32,height:32}} resizeMode="contain"/><Text variant="headlineMedium" accessibilityRole="header">Vault In Time</Text></View><Text accessibilityRole="alert">{startup.error??appText("openingLocalRecords")}</Text>{startup.error&&<Button onPress={() => setStartup(openRecords())}>{appText("retryOpeningDatabase")}</Button>}</View>;
   const changed=()=>setRevision(v=>v+1),config=readConfiguration(db);
   const { samplePortfolioEnabled } = startup;
   const changeSamplePortfolio = (enabled: boolean) => {
@@ -132,11 +135,11 @@ function Companion(){
     </View>}
     <View style={[styles.grow,isSettingsPage?undefined:{paddingTop:insets.top},editorHidden?{display:'none'}:undefined]}>
     {isSettingsPage && <Appbar.Header elevated={false} style={{backgroundColor:theme.colors.background}}>
-      <Appbar.BackAction accessibilityLabel="Back to Settings" onPress={() => navigate('settings')} />
-      <Appbar.Content title={settingsTitles[screen as SettingsPage]} />
+      <Appbar.BackAction accessibilityLabel={appText("backToSettings")} onPress={() => navigate('settings')} />
+      <Appbar.Content title={appText(settingsTitles[screen as SettingsPage])} />
     </Appbar.Header>}
     <View style={{flex:1,flexDirection:'row'}}>
-      {expanded&&<View style={{width:200,paddingTop:16}}>{routes.map(route=><Drawer.Item key={route.key} label={route.title} icon={route.focusedIcon} active={activeTab===route.key} onPress={()=>navigate(route.key)}/>)}</View>}
+      {expanded&&<View style={{width:200,paddingTop:16}}>{routes.map(route=><Drawer.Item key={route.key} label={appLabel(appText, route.title)} icon={route.focusedIcon} active={activeTab===route.key} onPress={()=>navigate(route.key)}/>)}</View>}
       <View style={styles.grow}>
         <View style={[styles.grow,screen!=='overview'?{display:'none'}:undefined]}>
           <Overview db={db} revision={revision} active={screen==='overview'&&!editorHidden} syncBlocked={syncBlocked}
@@ -166,10 +169,10 @@ function Companion(){
         activeIndicatorStyle={{backgroundColor:theme.colors.primaryContainer,borderRadius:10}}
         renderLabel={({route,focused}) => (
           <Text variant="labelMedium" style={{color:focused?theme.colors.primaryContainer:signal.navigationText,textAlign:'center'}}>
-            {route.title}
+            {appLabel(appText, route.title)}
           </Text>
         )}
-        navigationState={{index,routes}}
+        navigationState={{index,routes:routes.map(route => ({ ...route, title: appLabel(appText, route.title) }))}}
         onTabPress={({route}) => navigate(route.key)}
         safeAreaInsets={{bottom:insets.bottom}}
         renderIcon={({route,color}) => <MaterialCommunityIcons name={route.focusedIcon as any} size={24} color={color}/>}
@@ -181,5 +184,5 @@ function Companion(){
 export default function App(){
   const dark=useColorScheme()==='dark';
   useEffect(pruneStagedExports,[]);
-  return <GestureHandlerRootView style={{flex:1}}><SafeAreaProvider><PaperProvider theme={ledgerTheme(dark)} settings={{icon:props=><MaterialCommunityIcons {...props} name={props.name as any}/>}}><StatusBar barStyle={dark?'light-content':'dark-content'}/><AppUnlock><Companion/></AppUnlock></PaperProvider></SafeAreaProvider></GestureHandlerRootView>;
+  return <GestureHandlerRootView style={{flex:1}}><SafeAreaProvider><PaperProvider theme={ledgerTheme(dark)} settings={{icon:props=><MaterialCommunityIcons {...props} name={props.name as any}/>}}><StatusBar barStyle={dark?'light-content':'dark-content'}/><AppLanguageProvider><AppUnlock><Companion/></AppUnlock></AppLanguageProvider></PaperProvider></SafeAreaProvider></GestureHandlerRootView>;
 }

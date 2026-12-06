@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { copyApplication } from "./lib/macos-package.mjs";
+import { copyApplication, copyLauncherLocalizations } from "./lib/macos-package.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const arguments_ = process.argv.slice(2);
@@ -50,6 +50,7 @@ try {
   chmodSync(join(resources, "bin/node"), 0o755);
   copyFileSync(license, join(resources, "Node-LICENSE.txt"));
   copyFileSync(join(root, "docs/brand/vault-in-time/icons/macos/vault-in-time.icns"), join(resources, "vault-in-time.icns"));
+  await copyLauncherLocalizations(root, resources);
   copyFileSync(join(root, "apps/desktop/Info.plist"), join(contents, "Info.plist"));
   execFileSync("/usr/bin/plutil", ["-replace", "CFBundleShortVersionString", "-string", version, join(contents, "Info.plist")]);
   copyFileSync(join(root, "apps/desktop/Read Me.txt"), join(payload, "Read Me.txt"));

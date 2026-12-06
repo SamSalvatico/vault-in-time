@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage.tsx";
 import type { AssetType } from "@financial-life/domain/contracts";
 import { displayDate, parseDate, parseDecimal } from "@financial-life/domain/input";
 import type { InstrumentTaxSetting } from "@financial-life/domain/sale-tax";
@@ -39,52 +40,45 @@ export function InstrumentTaxFields({ assetType, draft, history, onChange, onOpe
   onChange: (draft: TaxDraft) => void;
   onOpenTaxRules: () => void;
 }) {
+  const { t: appText } = useAppLanguage();
   const manual = draft.mode === "manual";
   return <fieldset className="form-group">
-    <legend>Disposal tax</legend>
-    <p className="field-help">Vault In Time uses this setting to estimate tax on gains when you sell an instrument or it is redeemed. Record dividends and coupons separately as net income.</p>
-    <div><button id="instrument-shared-tax-rules-link" className="text-button guide-link" type="button" onClick={onOpenTaxRules}>Shared tax rules</button></div>
-    <label>Disposal tax treatment
-      <select value={draft.mode} onChange={event => onChange({ ...draft, mode: event.target.value as TaxDraft["mode"] })}>
-        <option value="default">Use shared tax defaults</option>
-        <option value="manual">Set tax manually</option>
+    <legend>{appText("disposalTax")}</legend>
+    <p className="field-help">{appText("vaultInTimeUsesThisSettingToEstimate")}</p>
+    <div><button id="instrument-shared-tax-rules-link" className="text-button guide-link" type="button" onClick={onOpenTaxRules}>{appText("sharedTaxRules")}</button></div>
+    <label>{appText("disposalTaxTreatment")}<select value={draft.mode} onChange={event => onChange({ ...draft, mode: event.target.value as TaxDraft["mode"] })}>
+        <option value="default">{appText("useSharedTaxDefaults")}</option>
+        <option value="manual">{appText("setTaxManually")}</option>
       </select>
     </label>
-    {!manual && ["certificate", "etc", "etn"].includes(assetType) && <p className="field-help">
-      This asset type needs a manual rate to estimate disposal tax.
-    </p>}
+    {!manual && ["certificate", "etc", "etn"].includes(assetType) && <p className="field-help">{appText("thisAssetTypeNeedsAManualRateTo")}</p>}
     {manual && <>
-      <label>Manual tax rate (%)
-        <input inputMode="decimal" aria-describedby="manual-rate-help" value={draft.rate} onChange={event => onChange({ ...draft, rate: event.target.value })} />
+      <label>{appText("manualTaxRate")}<input inputMode="decimal" aria-describedby="manual-rate-help" value={draft.rate} onChange={event => onChange({ ...draft, rate: event.target.value })} />
       </label>
-      <p className="field-help" id="manual-rate-help">Enter a rate from 0% through 100%. Leave it blank if you do not know the rate.</p>
+      <p className="field-help" id="manual-rate-help">{appText("enterARateFrom0Through100Leave")}</p>
     </>}
-    {!manual && assetType === "bond" && <label>Bond tax eligibility
-      <select value={draft.bondEligibility ?? ""} onChange={event => onChange({ ...draft, bondEligibility: (event.target.value || null) as TaxDraft["bondEligibility"] })}>
-        <option value="">Unknown</option>
-        <option value="qualifying">Qualifying public debt</option>
-        <option value="standard">Standard bond rate</option>
+    {!manual && assetType === "bond" && <label>{appText("bondTaxEligibility")}<select value={draft.bondEligibility ?? ""} onChange={event => onChange({ ...draft, bondEligibility: (event.target.value || null) as TaxDraft["bondEligibility"] })}>
+        <option value="">{appText("unknown")}</option>
+        <option value="qualifying">{appText("qualifyingPublicDebt")}</option>
+        <option value="standard">{appText("standardBondRate")}</option>
       </select>
     </label>}
     {!manual && (assetType === "etf" || assetType === "fund") && <>
-      <label>Qualifying public-debt share (%)
-        <input inputMode="decimal" aria-describedby="public-debt-share-help" value={draft.share} onChange={event => onChange({ ...draft, share: event.target.value })} />
+      <label>{appText("qualifyingPublicDebtShare")}<input inputMode="decimal" aria-describedby="public-debt-share-help" value={draft.share} onChange={event => onChange({ ...draft, share: event.target.value })} />
       </label>
-      <p className="field-help" id="public-debt-share-help">Enter a share only if this fund qualifies for the Italian default fund rule. Use the share reported for this period. Enter 0 for a reported zero share or leave it blank if it is unknown.</p>
+      <p className="field-help" id="public-debt-share-help">{appText("enterAShareOnlyIfThisFundQualifies")}</p>
     </>}
-    <label>Effective date
-      <DateInput label="Effective date" value={draft.date} onChange={date => onChange({ ...draft, date })} allowISO aria-describedby="tax-effective-date-help" />
+    <label>{appText("effectiveDate")}<DateInput label={appText("effectiveDate")} value={draft.date} onChange={date => onChange({ ...draft, date })} allowISO aria-describedby="tax-effective-date-help" />
     </label>
-    <p className="field-help" id="tax-effective-date-help">Choose the first date this tax treatment applies.</p>
+    <p className="field-help" id="tax-effective-date-help">{appText("chooseTheFirstDateThisTaxTreatmentApplies")}</p>
     {history.length > 0 && <details>
-      <summary>Tax treatment history</summary>
+      <summary>{appText("taxTreatmentHistory")}</summary>
       <ul className="tax-history">{[...history].reverse().map(setting => <li key={setting.effectiveDate}>
-        <button className="text-button" type="button" onClick={() => onChange(taxDraft(setting.effectiveDate, setting))}>
-          Edit {displayDate(setting.effectiveDate)}
+        <button className="text-button" type="button" onClick={() => onChange(taxDraft(setting.effectiveDate, setting))}>{appText("editValue1", { value1: displayDate(setting.effectiveDate) })}
         </button>
-        <span>{setting.mode === "default" ? "Shared tax defaults" : setting.manualRate === null ? "Manual rate missing" : `Manual rate ${setting.manualRate}%`}</span>
-        {setting.qualifyingPublicDebtShare !== null && <span>{setting.qualifyingPublicDebtShare}% qualifying public debt</span>}
-        {setting.bondEligibility && <span>{setting.bondEligibility === "qualifying" ? "Qualifying public debt" : "Standard bond rate"}</span>}
+        <span>{setting.mode === "default" ? appText("sharedTaxDefaults_ca15653") : setting.manualRate === null ? appText("manualRateMissing") : appText("manualRateManualrate", { manualRate: setting.manualRate })}</span>
+        {setting.qualifyingPublicDebtShare !== null && <span>{appText("qualifyingpublicdebtshareQualifyingPublicDebt", { qualifyingPublicDebtShare: setting.qualifyingPublicDebtShare })}</span>}
+        {setting.bondEligibility && <span>{setting.bondEligibility === "qualifying" ? appText("qualifyingPublicDebt") : appText("standardBondRate")}</span>}
       </li>)}</ul>
     </details>}
   </fieldset>;

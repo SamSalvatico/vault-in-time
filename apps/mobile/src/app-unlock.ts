@@ -2,7 +2,7 @@ export type UnlockResult = { success: true } | { success: false; needsDeviceSecu
 export type UnlockPorts = {
   readEnabled(): Promise<boolean>;
   writeEnabled(enabled: boolean): Promise<void>;
-  authenticate(): Promise<UnlockResult>;
+  authenticate(promptMessage?: string): Promise<UnlockResult>;
   setCaptureBlocked(blocked: boolean): Promise<void>;
   now(): number;
 };
@@ -18,7 +18,7 @@ export type UnlockSnapshot = {
 export type AppUnlock = ReturnType<typeof createAppUnlock>;
 
 /** Device-local access policy. Financial screens stay mounted behind the cover. */
-export function createAppUnlock(ports: UnlockPorts) {
+export function createAppUnlock(ports: UnlockPorts, prompt?: () => string) {
   let state: UnlockSnapshot = {
     ready: false, enabled: true, locked: true, covered: true,
     busy: false, needsDeviceSecurity: false, error: '',
@@ -39,7 +39,7 @@ export function createAppUnlock(ports: UnlockPorts) {
     authenticating = true;
     update({ locked: true, error: '', needsDeviceSecurity: false });
     try {
-      const result = await ports.authenticate();
+      const result = await ports.authenticate(prompt?.());
       if (disposed) return false;
       if (!result.success) {
         update({ needsDeviceSecurity: result.needsDeviceSecurity, error: result.needsDeviceSecurity

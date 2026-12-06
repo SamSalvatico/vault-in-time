@@ -88,6 +88,9 @@ _Avoid_: Financial backup, report export, sync file
 **Automatic sync**:
 A device setting that exchanges the synchronized dataset when the device has saved changes to share. It also checks for changes when the user opens or returns to Vault In Time and the last successful sync is more than 30 minutes old.
 
+**App language**:
+A device preference for the language of Vault In Time's interface and the display format of financial values.
+
 **Google account**:
 The Google identity used to authorize access to the synchronized dataset in Google Drive. It is separate from a tracked bank or broker account.
 

@@ -25,7 +25,7 @@ export function entryTable(kind: EntryKind, accounts: readonly Account[], instru
     options: instruments.map(i => ({ value: i.id, label: i.name })) });
   if (kind === "transactions") fields.push(
     { id: "withinDayOrder", label: "Order", type: "decimal", filterable: false, value: row => "withinDayOrder" in row ? row.withinDayOrder : null },
-    { id: "action", label: "Action", type: "choice", value: row => "action" in row ? row.action : null, options: ["buy", "sell", "redemption"].map(value => ({ value, label: value })) },
+    { id: "action", label: "Action", type: "choice", value: row => "action" in row ? row.action : null, options: ["buy", "sell", "redemption"].map(value => ({ value, label: value, localize: true })) },
     { id: "quantity", label: "Quantity / nominal", type: "decimal", value: row => "quantity" in row ? row.quantity : null },
   );
   fields.push(kind === "cash"

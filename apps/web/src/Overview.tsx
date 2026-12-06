@@ -1,8 +1,11 @@
+import { appLabel } from "@financial-life/i18n";
+import { formatMoney } from "@financial-life/i18n";
+import { useAppLanguage } from "./AppLanguage.tsx";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { Account, EntryKind, PortfolioOverview, WealthPoint } from "@financial-life/domain/contracts";
 import { displayDate, parseDate } from "@financial-life/domain/input";
 import { samplePortfolio } from "@financial-life/domain/sample-portfolio";
-import { money, request } from "./api.ts";
+import { request } from "./api.ts";
 import { useFinancialReadOnly } from "./financial-access.tsx";
 import { DateInput } from "./DateInput.tsx";
 import { reportRange } from "./report-data.ts";
@@ -35,6 +38,8 @@ export function Overview({
   onConnectDevice: () => void;
   onOpen: (view: EntryKind | "reports") => void;
 }) {
+  const { language: appLanguage, t: appText } = useAppLanguage();
+  const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value);
   const [date, setDate] = useState(today);
   const [draftDate, setDraftDate] = useState(() => displayDate(date));
   const [result, setResult] = useState<PortfolioOverview>();
@@ -98,121 +103,117 @@ export function Overview({
   const latest = today();
   const incomplete = state === "incomplete";
   const holdings = report?.holdings.filter(holding => holding.quantity !== "0") ?? [];
-  const sampleAction = samplePortfolioEnabled && <button ref={sampleTrigger} type="button" onClick={() => setSampleOpen(true)}>Try sample portfolio</button>;
+  const sampleAction = samplePortfolioEnabled && <button ref={sampleTrigger} type="button" onClick={() => setSampleOpen(true)}>{appText("trySamplePortfolio")}</button>;
 
   return <>
-    <h1>Overview</h1>
+    <h1>{appText("overview")}</h1>
     <form className="overview-date" onSubmit={event => {
       event.preventDefault();
       try { applyDate(parseDate(draftDate)); }
       catch (error) { setDateError((error as Error).message); }
     }}>
-      <label className="field">
-        Valuation date
-        <DateInput label="Valuation date" value={draftDate} onChange={setDraftDate}
+      <label className="field">{appText("valuationDate")}<DateInput label={appText("valuationDate")} value={draftDate} onChange={setDraftDate}
           aria-invalid={!!dateError} aria-describedby={dateError ? "overview-date-error" : undefined} />
       </label>
-      <button type="submit">Update valuation</button>
+      <button type="submit">{appText("updateValuation")}</button>
     </form>
     {dateError && <p id="overview-date-error" role="alert" className="error-list">{dateError}</p>}
     {loadError ? <>
       <p role="alert" className="error-list">{loadError}</p>
-      <button type="button" onClick={() => setRetry(previous => previous + 1)}>Retry valuation</button>
-    </> : !report ? <p role="status" className="loading">Loading valuation…</p>
+      <button type="button" onClick={() => setRetry(previous => previous + 1)}>{appText("retryValuation")}</button>
+    </> : !report ? <p role="status" className="loading">{appText("loadingValuation")}</p>
       : state === "setup" ? <section className="overview-valuation">
         {setupOpen
-          ? <h2 ref={setupHeading} tabIndex={-1}>Set up your portfolio</h2>
-          : <h2>No portfolio records yet</h2>}
+          ? <h2 ref={setupHeading} tabIndex={-1}>{appText("setUpYourPortfolio")}</h2>
+          : <h2>{appText("noPortfolioRecordsYet")}</h2>}
         {setupOpen ? <>
-          {accounts.length > 0 && <label className="field overview-setup-account">
-            Setup account
-            <select value={setupAccount?.id ?? ""} onChange={event => onSelectAccount(event.target.value)}>
-              <option value="" disabled>Select a bank or broker</option>
+          {accounts.length > 0 && <label className="field overview-setup-account">{appText("setupAccount")}<select value={setupAccount?.id ?? ""} onChange={event => onSelectAccount(event.target.value)}>
+              <option value="" disabled>{appText("selectABankOrBroker")}</option>
               {accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
             </select>
           </label>}
-          {setupAccount && !accountTracked && <p className="field-help">Choose a valuation date within this account’s tracking period.</p>}
+          {setupAccount && !accountTracked && <p className="field-help">{appText("chooseAValuationDateWithinThisAccountS")}</p>}
           <div className="report-shortcuts">
             {accountTracked && setupAccount.holdsCash && <button type="button" className="primary" disabled={readOnly}
-              onClick={() => onEntry({ kind: "cash", accountId: setupAccount.id, date })}>Record cash balance</button>}
+              onClick={() => onEntry({ kind: "cash", accountId: setupAccount.id, date })}>{appText("recordCashBalance")}</button>}
             {accountTracked && <button type="button" className={setupAccount.holdsCash ? undefined : "primary"} disabled={readOnly}
-              onClick={() => onEntry({ kind: "transactions", accountId: setupAccount.id, date })}>Record investment purchase</button>}
-            <button type="button" className={accounts.length ? undefined : "primary"} disabled={readOnly} onClick={onCreateAccount}>Create account</button>
+              onClick={() => onEntry({ kind: "transactions", accountId: setupAccount.id, date })}>{appText("recordInvestmentPurchase")}</button>}
+            <button type="button" className={accounts.length ? undefined : "primary"} disabled={readOnly} onClick={onCreateAccount}>{appText("createAccount")}</button>
           </div>
           <p><button type="button" onClick={() => {
             setSetupOpen(false);
             requestAnimationFrame(() => setupTrigger.current?.focus());
-          }}>Back to start options</button></p>
+          }}>{appText("backToStartOptions")}</button></p>
         </> : <>
-          <p>Start with one bank or broker, or open a portfolio you already have.</p>
+          <p>{appText("startWithOneBankOrBrokerOrOpen")}</p>
           <div className="report-shortcuts">
             <button ref={setupTrigger} type="button" className="primary" disabled={readOnly} onClick={() => {
               setSetupOpen(true);
               requestAnimationFrame(() => setupHeading.current?.focus());
-            }}>Start with my data</button>
+            }}>{appText("startWithMyData")}</button>
             {sampleAction}
-            <button type="button" onClick={onRestoreBackup}>Restore a backup</button>
-            <button type="button" onClick={onConnectDevice}>Connect another device</button>
+            <button type="button" onClick={onRestoreBackup}>{appText("restoreABackup")}</button>
+            <button type="button" onClick={onConnectDevice}>{appText("connectAnotherDevice")}</button>
           </div>
           <div className="report-shortcuts overview-actions">
-            {canStartWithCash && <button type="button" onClick={() => onOpen("cash")}>Open Cash snapshots</button>}
-            <button type="button" onClick={() => onOpen("transactions")}>Open Transactions</button>
+            {canStartWithCash && <button type="button" onClick={() => onOpen("cash")}>{appText("openCashSnapshots")}</button>}
+            <button type="button" onClick={() => onOpen("transactions")}>{appText("openTransactions")}</button>
           </div>
         </>}
       </section> : state === "before-history" && firstRecordedDate ? <section className="overview-valuation">
-        <h2>No records for this date</h2>
-        <p>The selected valuation date is {displayDate(report.date)}. Your valuation history starts on {displayDate(firstRecordedDate)}.</p>
+        <h2>{appText("noRecordsForThisDate")}</h2>
+        <p>{appText("theSelectedValuationDateIsValue1YourValuation", { value1: displayDate(report.date), value2: displayDate(firstRecordedDate) })}</p>
         <button type="button" onClick={() => applyDate(latest < firstRecordedDate ? firstRecordedDate : latest)}>
-          {latest < firstRecordedDate ? "Use first valuation date" : "Return to latest valuation"}
+          {latest < firstRecordedDate ? appText("useFirstValuationDate") : appText("returnToLatestValuation")}
         </button>
       </section> : <section className="overview-valuation" aria-labelledby="overview-value">
-        <h2 id="overview-value">Tracked financial assets</h2>
-        <p className="report-intro">As of <time dateTime={report.date}>{displayDate(report.date)}</time></p>
-        {incomplete && <p className="overview-incomplete">Valuation incomplete</p>}
+        <h2 id="overview-value">{appText("trackedFinancialAssets")}</h2>
+        <p className="report-intro">{appText("asOf")} <time dateTime={report.date}>{displayDate(report.date)}</time></p>
+        {incomplete && <p className="overview-incomplete">{appText("valuationIncomplete")}</p>}
         <dl className="overview-amount">
-          <dt>{incomplete ? "Known subtotal" : "Total value"}</dt>
+          <dt>{incomplete ? appText("knownSubtotal") : appText("totalValue")}</dt>
           <dd>{money(incomplete ? report.knownSubtotal : report.total)}</dd>
         </dl>
         <div className="overview-breakdown">
           <section aria-labelledby="overview-cash">
-            <h3 id="overview-cash">Cash</h3>
+            <h3 id="overview-cash">{appText("cash")}</h3>
             <p className="overview-component-value">{money(report.cashValue)}</p>
             {report.cash.length > 0 && <ul id="overview-cash-accounts">
               {(showAllCash ? report.cash : report.cash.slice(0, assetPreviewLimit)).map(account => <li key={account.accountId}>
                 <strong>{account.accountName}</strong>
-                <span>{account.sourceDate ? "Snapshot " + displayDate(account.sourceDate) : "Missing cash snapshot"}</span>
+                <span>{account.sourceDate ? "Snapshot " + displayDate(account.sourceDate) : appText("missingCashSnapshot")}</span>
                 {account.value === null && <button type="button" disabled={readOnly}
-                  aria-label={`Add cash snapshot for ${account.accountName}`}
-                  onClick={() => onEntry({ kind: "cash", accountId: account.accountId, date: report.date })}>Add cash snapshot</button>}
+                  aria-label={appText("addCashSnapshotForAccountname", { accountName: account.accountName })}
+                  onClick={() => onEntry({ kind: "cash", accountId: account.accountId, date: report.date })}>{appText("addCashSnapshot")}</button>}
               </li>)}
             </ul>}
             {report.cash.length > assetPreviewLimit && <p>
               <button type="button" aria-expanded={showAllCash} aria-controls="overview-cash-accounts" aria-describedby="overview-cash"
                 onClick={() => setShowAllCash(open => !open)}>
-                {showAllCash ? "Show fewer" : `Show ${report.cash.length - assetPreviewLimit} more`}
+                {showAllCash ? appText("showFewer") : appText("showValue1More", { value1: report.cash.length - assetPreviewLimit })}
               </button>
             </p>}
-            <button type="button" onClick={() => onOpen("cash")}>Open Cash snapshots</button>
+            <button type="button" onClick={() => onOpen("cash")}>{appText("openCashSnapshots")}</button>
           </section>
           <section aria-labelledby="overview-investments">
-            <h3 id="overview-investments">Investments</h3>
+            <h3 id="overview-investments">{appText("investments")}</h3>
             <p className="overview-component-value">{money(report.investmentValue)}</p>
             {holdings.length > 0 && <ul id="overview-investment-holdings">
               {(showAllInvestments ? holdings : holdings.slice(0, assetPreviewLimit)).map(holding => <li key={holding.accountId + "/" + holding.instrumentId}>
                 <strong>{holding.instrumentName} · {holding.accountName}</strong>
-                <span>{holding.priceDate ? "Price " + displayDate(holding.priceDate) : "Missing price"}</span>
+                <span>{holding.priceDate ? "Price " + displayDate(holding.priceDate) : appText("missingPrice")}</span>
                 {holding.value === null && <button type="button" disabled={readOnly}
-                  aria-label={`Add price for ${holding.instrumentName} in ${holding.accountName}`}
-                  onClick={() => onEntry({ kind: "prices", instrumentId: holding.instrumentId, date: report.date })}>Add price observation</button>}
+                  aria-label={appText("addPriceForInstrumentnameInAccountname", { instrumentName: holding.instrumentName, accountName: holding.accountName })}
+                  onClick={() => onEntry({ kind: "prices", instrumentId: holding.instrumentId, date: report.date })}>{appText("addPriceObservation")}</button>}
               </li>)}
             </ul>}
             {holdings.length > assetPreviewLimit && <p>
               <button type="button" aria-expanded={showAllInvestments} aria-controls="overview-investment-holdings" aria-describedby="overview-investments"
                 onClick={() => setShowAllInvestments(open => !open)}>
-                {showAllInvestments ? "Show fewer" : `Show ${holdings.length - assetPreviewLimit} more`}
+                {showAllInvestments ? appText("showFewer") : appText("showValue1More", { value1: holdings.length - assetPreviewLimit })}
               </button>
             </p>}
-            <button type="button" onClick={() => onOpen("prices")}>Open Price history</button>
+            <button type="button" onClick={() => onOpen("prices")}>{appText("openPriceHistory")}</button>
           </section>
         </div>
       </section>}
@@ -220,14 +221,13 @@ export function Overview({
       {draftEntries.map(entry => {
         const label = entry.kind === "transactions" ? "transaction" : entry.kind === "cash" ? "cash snapshot" : "price";
         const accountName = accounts.find(account => account.id === entry.accountId)?.name;
-        return <button key={JSON.stringify(entry)} type="button" onClick={() => onEntry(entry)}>
-          Resume {label} draft · {accountName && accountName + " · "}{displayDate(entry.date)}
+        return <button key={JSON.stringify(entry)} type="button" onClick={() => onEntry(entry)}>{appText("resumeGuidedDraft", { record: appLabel(appText, label), account: accountName ? accountName + " · " : "", date: displayDate(entry.date) })}
         </button>;
       })}
     </div>}
     <div className="report-shortcuts overview-actions">
       {state !== "setup" && sampleAction}
-      <button type="button" onClick={() => onOpen("reports")}>Open detailed reports</button>
+      <button type="button" onClick={() => onOpen("reports")}>{appText("openDetailedReports")}</button>
     </div>
     {firstRecordedDate && report && state !== "before-history" && firstRecordedDate < report.date &&
       <OverviewHistory key={report.date + "/" + revision} date={report.date} firstRecordedDate={firstRecordedDate} />}
@@ -235,33 +235,35 @@ export function Overview({
 }
 
 function SamplePortfolio({ onExit }: { onExit: () => void }) {
+  const { language: appLanguage, t: appText } = useAppLanguage();
+  const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value);
   const { date, accountName, total, cash, investment } = samplePortfolio;
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
 
   return <>
-    <h1 ref={heading} tabIndex={-1}>Sample portfolio</h1>
-    <p className="report-intro">This valuation uses fictional records.</p>
-    <p><button type="button" onClick={onExit}>Exit sample</button></p>
+    <h1 ref={heading} tabIndex={-1}>{appText("samplePortfolio")}</h1>
+    <p className="report-intro">{appText("thisValuationUsesFictionalRecords")}</p>
+    <p><button type="button" onClick={onExit}>{appText("exitSample")}</button></p>
     <section className="overview-valuation" aria-labelledby="sample-valuation">
-      <h2 id="sample-valuation">Sample valuation</h2>
-      <p>Valuation date <time dateTime={date}>{displayDate(date)}</time></p>
-      <p className="report-intro"><strong>{accountName}</strong></p>
+      <h2 id="sample-valuation">{appText("sampleValuation")}</h2>
+      <p>{appText("valuationDate")} <time dateTime={date}>{displayDate(date)}</time></p>
+      <p className="report-intro"><strong>{appLabel(appText, accountName)}</strong></p>
       <dl className="overview-amount">
-        <dt>Total value</dt>
+        <dt>{appText("totalValue")}</dt>
         <dd>{money(total)}</dd>
       </dl>
       <div className="overview-breakdown">
         <section aria-labelledby="sample-cash">
-          <h3 id="sample-cash">Cash</h3>
+          <h3 id="sample-cash">{appText("cash")}</h3>
           <p className="overview-component-value">{money(cash.balance)}</p>
-          <p>Snapshot <time dateTime={cash.date}>{displayDate(cash.date)}</time></p>
+          <p>{appText("snapshot")} <time dateTime={cash.date}>{displayDate(cash.date)}</time></p>
         </section>
         <section aria-labelledby="sample-investments">
-          <h3 id="sample-investments">Investments</h3>
+          <h3 id="sample-investments">{appText("investments")}</h3>
           <p className="overview-component-value">{money(investment.value)}</p>
-          <p>{investment.name} · {investment.quantity} units at {money(investment.quote)} each</p>
-          <p>Price <time dateTime={investment.priceDate}>{displayDate(investment.priceDate)}</time></p>
+          <p>{appText("nameQuantityUnitsAtValue3Each", { name: appLabel(appText, investment.name), quantity: investment.quantity, value3: money(investment.quote) })}</p>
+          <p>{appText("price")} <time dateTime={investment.priceDate}>{displayDate(investment.priceDate)}</time></p>
         </section>
       </div>
     </section>
@@ -269,6 +271,7 @@ function SamplePortfolio({ onExit }: { onExit: () => void }) {
 }
 
 function OverviewHistory({ date, firstRecordedDate }: { date: string; firstRecordedDate: string }) {
+  const { t: appText } = useAppLanguage();
   const [series, setSeries] = useState<WealthPoint[]>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -285,10 +288,10 @@ function OverviewHistory({ date, firstRecordedDate }: { date: string; firstRecor
   }, [date, firstRecordedDate]);
 
   return <section aria-labelledby="overview-history">
-    <h2 id="overview-history">Assets over time</h2>
+    <h2 id="overview-history">{appText("assetsOverTime")}</h2>
     {error ? <p role="alert" className="error-list">{error}</p>
-      : series ? <Suspense fallback={<p role="status">Loading asset history…</p>}>
+      : series ? <Suspense fallback={<p role="status">{appText("loadingAssetHistory")}</p>}>
         <HistoryChart series={series} />
-      </Suspense> : <p role="status">Loading asset history…</p>}
+      </Suspense> : <p role="status">{appText("loadingAssetHistory")}</p>}
   </section>;
 }

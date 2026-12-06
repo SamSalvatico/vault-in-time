@@ -39,7 +39,7 @@ async function retryUntilLocked(page:Page) {
 }
 test('direct unauthenticated API rejection and reload session reuse',async({page,playwright,baseURL})=>{
  const raw=await playwright.request.newContext({baseURL});try{for(const path of ['/api/accounts','/api/sync/status','/api/sync/recoveries/one'])expect((await raw.get(path)).status()).toBe(401);}finally{await raw.dispose();}
- const financial:string[]=[];page.on('request',r=>{const path=new URL(r.url()).pathname;if(path.startsWith('/api/')&&!path.startsWith('/api/access/'))financial.push(path);});
+ const financial:string[]=[];page.on('request',r=>{const path=new URL(r.url()).pathname;if(path.startsWith('/api/')&&!path.startsWith('/api/access/')&&path!=='/api/preferences/app-language')financial.push(path);});
  await page.goto('/');await expect(page.getByRole('heading',{name:'Unlock Vault In Time',exact:true})).toBeVisible();expect(financial).toEqual([]);
  await unlockApp(page);await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();
  await page.reload();await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();await expect(page.getByLabel('PIN',{exact:true})).toHaveCount(0);

@@ -6,6 +6,7 @@ import { openDatabase } from '@financial-life/data/node/db';
 import * as disposalTax from '@financial-life/data/portable/sale-tax';
 import { scheduleAutomaticSync } from '../packages/sync/src/automatic.ts';
 import * as syncPresentation from '../packages/sync/src/presentation.ts';
+import * as localization from '../packages/i18n/src/index.ts';
 
 const appFile = new URL('../apps/mobile/App.tsx', import.meta.url);
 const mobileRequire = createRequire(appFile);
@@ -77,6 +78,11 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
     './src/components': { Page: 'Page', Section: 'Section', Notice: 'Notice', Field: 'Field', styles: { grow: { flex: 1 } } },
     './src/theme': { ledgerTheme: () => ({}), signal: { graphite: '#20232B', navigationText: '#CDD1DA' } },
     './src/AppUnlock': { AppUnlock: 'AppUnlock', useAppUnlock: () => ({ enabled: true, covered: false }) },
+    '@financial-life/i18n': localization,
+    './src/AppLanguage': {
+      AppLanguageProvider: ({ children }: any) => children, AppLanguageControl: () => null,
+      useAppLanguage: () => ({ language: 'en', t: localization.createTranslator('en') }),
+    },
     './src/transfer': { pruneStagedExports() {} },
     './src/screens/Overview': { Overview: 'Overview' },
     './src/screens/Records': {}, './src/screens/Prices': {},
@@ -95,6 +101,7 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
       if (['./src/screens/Settings', './src/screens/InstrumentGuide', './src/screens/SharedTaxRules'].includes(name)) return load(new URL(name + '.tsx', appFile));
       const aliases: Record<string, string> = {
         '../components': './src/components', '../AppUnlock': './src/AppUnlock',
+        '../AppLanguage': './src/AppLanguage',
         '../sync/runtime': './src/sync/runtime', '../transfer': './src/transfer',
       };
       const dependency = aliases[name] ?? name;

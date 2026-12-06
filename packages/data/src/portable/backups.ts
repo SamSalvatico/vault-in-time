@@ -3,7 +3,7 @@ import { validateSavedEvidence } from './backup-evidence.ts';
 import type { Database } from "../database.ts";
 import { randomUUID, sha256 } from "./crypto.ts";
 import { assetTypes, DomainError } from '@financial-life/domain/contracts';
-import type { BackupConfiguration, BackupRow, BackupSummary, BackupStatus, PortableBackup, RestoreOperation, RestorePreview } from '../backups.ts';
+import type { BackupConfiguration, BackupRow, BackupSummary, BackupStatus, PortableBackup, RestoreOperation, RestorePreview, RestoreWarning } from '../backups.ts';
 import { parseDate } from '@financial-life/domain/input';
 import { checkHistories, listRecords, normalizeEntryRow, normalizeMetadata } from './records.ts';
 import { listIncome, normalizeIncome } from './income.ts';
@@ -127,7 +127,47 @@ function recovery(db:Database):PortableBackup|null {const row=db.prepare('SELECT
 function incoming(db:Database,b:unknown){return b==='recovery'?recovery(db)??fail('no recovery copy is available'):validateBackup(b);}
 function previewToken(db:Database,b:PortableBackup,c:BackupConfiguration){return hash([b.checksum,rows(db),datasetGeneration(db),c]);}
 function previewRestore(db:Database,raw:unknown,c:BackupConfiguration):RestorePreview {
- return db.transaction(()=>{c=configuration(c);const b=incoming(db,raw),current=capture(db,c);const warnings:string[]=[];const inspection=openMemory();try{insertRows(inspection,b.data);for(const item of bondCalendar(inspection).quality)warnings.push(`${b.data.instruments.find(i=>i.id===item.instrumentId)?.name??item.instrumentId}: ${item.reason}.`);}finally{inspection.close();}if(b.data.bond_payments.some(p=>p.amount===null))warnings.push('Some scheduled bond amounts are unknown.');if(b.data.review_accounts.some(a=>{const e=json(a.evidence_json);return !e.balanceDate||!e.positionsComplete||e.positions.some((p:any)=>p.instrumentId===null||!b.data.instruments.some(i=>i.id===p.instrumentId));}))warnings.push('Some statement evidence is incomplete or references removed instruments.');if(b.data.allocation_configuration.some(r=>json(r.account_ids).some((id:string)=>!b.data.accounts.some(a=>a.id===id))))warnings.push('The saved allocation scope includes an unavailable account. Review the scope before planning.');if(b.data.transactions.some(t=>!b.data.prices.some(p=>p.instrument_id===t.instrument_id&&String(p.date)<=String(t.date))))warnings.push('Some financial dates have no price observation. Reports may be incomplete.');return {token:previewToken(db,b,c),incoming:summary(b),current:summary(current),empty:portableTables.every(t=>b.data[t].length===0),compatibility:'Format 1 is supported',conversion:'No conversion required',warnings,configurationDifferences:Object.keys(c).filter(k=>c[k as keyof BackupConfiguration]!==b.configuration[k as keyof BackupConfiguration]).map(k=>`${k}: backup ${b.configuration[k as keyof BackupConfiguration]}; destination ${c[k as keyof BackupConfiguration]}. Destination configuration stays unchanged.`)};}).immediate();
+ return db.transaction(() => {
+  const destination = configuration(c);
+  const backup = incoming(db, raw);
+  const current = capture(db, destination);
+  const warningDetails: RestoreWarning[] = [];
+  const inspection = openMemory();
+  try {
+   insertRows(inspection, backup.data);
+   for (const { instrumentId, reason } of bondCalendar(inspection).quality) {
+    const instrument = String(backup.data.instruments.find(row => row.id === instrumentId)?.name ?? instrumentId);
+    warningDetails.push({ message: `${instrument}: ${reason}.`, messageKey: 'backupBondWarning', messageValues: { instrument, reason } });
+   }
+  } finally { inspection.close(); }
+  if (backup.data.bond_payments.some(payment => payment.amount === null))
+   warningDetails.push({ message: 'Some scheduled bond amounts are unknown.', messageKey: 'backupUnknownBondAmounts' });
+  if (backup.data.review_accounts.some(account => {
+   const evidence = json(account.evidence_json);
+   return !evidence.balanceDate || !evidence.positionsComplete || evidence.positions.some((position: any) =>
+    position.instrumentId === null || !backup.data.instruments.some(instrument => instrument.id === position.instrumentId));
+  })) warningDetails.push({ message: 'Some statement evidence is incomplete or references removed instruments.', messageKey: 'backupIncompleteStatement' });
+  if (backup.data.allocation_configuration.some(row => json(row.account_ids).some((id: string) => !backup.data.accounts.some(account => account.id === id))))
+   warningDetails.push({ message: 'The saved allocation scope includes an unavailable account. Review the scope before planning.', messageKey: 'backupUnavailableAllocationAccount' });
+  if (backup.data.transactions.some(transaction => !backup.data.prices.some(price => price.instrument_id === transaction.instrument_id && String(price.date) <= String(transaction.date))))
+   warningDetails.push({ message: 'Some financial dates have no price observation. Reports may be incomplete.', messageKey: 'backupMissingPrices' });
+  const configurationDetails = (Object.keys(destination) as (keyof BackupConfiguration)[])
+   .filter(key => destination[key] !== backup.configuration[key])
+   .map(key => ({ key, backup: backup.configuration[key], destination: destination[key] }));
+  return {
+   token: previewToken(db, backup, destination),
+   incoming: summary(backup),
+   current: summary(current),
+   empty: portableTables.every(table => backup.data[table].length === 0),
+   compatibility: 'Format 1 is supported',
+   conversion: 'No conversion required',
+   warnings: warningDetails.map(warning => warning.message),
+   warningDetails,
+   configurationDifferences: configurationDetails.map(({ key, backup, destination }) =>
+    `${key}: backup ${backup}; destination ${destination}. Destination configuration stays unchanged.`),
+   configurationDetails,
+  };
+ }).immediate();
 }
 function backupStatus(db:Database,id?:string):BackupStatus {const row=id?db.prepare('SELECT result_json FROM restore_operations WHERE id=?').get(id) as {result_json:string}|undefined:undefined;const copy=recovery(db);return {generation:datasetGeneration(db),recovery:copy?summary(copy):null,operation:row?json(row.result_json):null};}
 function restoreBackup(db:Database,raw:unknown,c:BackupConfiguration,token:string,id:string):RestoreOperation {

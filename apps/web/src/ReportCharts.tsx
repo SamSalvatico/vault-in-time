@@ -1,3 +1,5 @@
+import { formatDecimal, formatMoney } from "@financial-life/i18n";
+import { useAppLanguage } from "./AppLanguage.tsx";
 import { useState, type PointerEvent } from "react";
 import { useDesktop } from "./useDesktop.ts";
 import {
@@ -7,7 +9,7 @@ import {
 } from "recharts";
 import type { HoldingsReport, WealthPoint } from "@financial-life/domain/contracts";
 import { displayDate } from "@financial-life/domain/input";
-import { formatNumber, money } from "./api.ts";
+
 import { allocationGroups, instrumentProfitLoss } from "./report-data.ts";
 import { allocationTable, profitLossTable } from "./report-tables.ts";
 import { TableControls, SortHeader, useTableView } from "./TableControls.tsx";
@@ -59,13 +61,16 @@ function HistoryRangeSelection({ onSelect }: { onSelect: SelectPeriod }) {
 }
 
 export function HistoryChart({ series, onSelect }: { series: WealthPoint[]; onSelect?: SelectPeriod }) {
+  const { language: appLanguage, t: appText } = useAppLanguage();
+  const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value);
+  const formatNumber = (value: string | number | null | undefined) => formatDecimal(appLanguage, value);
   const chart = series.map(point => ({
     ...point,
     totalPlot: point.total === null ? null : Number(point.total),
     investmentPlot: point.investmentValue === null ? null : Number(point.investmentValue),
     cashPlot: point.cashValue === null ? null : Number(point.cashValue),
   }));
-  return <div className="chart" role="img" aria-label="Financial assets over time: total, investments, and cash, with gaps for unknown values">
+  return <div className="chart" role="img" aria-label={appText("financialAssetsOverTimeTotalInvestmentsAndCash")}>
     <ResponsiveContainer width="100%" height={300} minWidth={0}>
       <LineChart data={chart} margin={{ top: 12, right: 24, left: 8, bottom: 8 }}>
         <CartesianGrid vertical={false} stroke="var(--border)" />
@@ -75,10 +80,10 @@ export function HistoryChart({ series, onSelect }: { series: WealthPoint[]; onSe
           const point = chart.find(point => point.date === label);
           return active && point ? <div className="chart-tooltip">
             <strong>{displayDate(point.date)}</strong>
-            <p>Total: {money(point.total)}</p>
-            <p>Investments: {money(point.investmentValue)}</p>
-            <p>Cash: {money(point.cashValue)}</p>
-            {point.sources.map(source => <small key={source.component}>{source.component}: {source.date ? displayDate(source.date) : "Missing"}</small>)}
+            <p>{appText("totalValue1", { value1: money(point.total) })}</p>
+            <p>{appText("investmentsValue1", { value1: money(point.investmentValue) })}</p>
+            <p>{appText("cashValue1", { value1: money(point.cashValue) })}</p>
+            {point.sources.map(source => <small key={source.component}>{source.component}: {source.date ? displayDate(source.date) : appText("missing")}</small>)}
           </div> : null;
         }} />
         <Legend />
@@ -96,6 +101,9 @@ function SignedBars({ rows, profitLoss = false }: {
   rows: { id: string; label: string; amount: string | null; partial: boolean }[];
   profitLoss?: boolean;
 }) {
+  const { language: appLanguage, t: appText } = useAppLanguage();
+  const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value);
+  const formatNumber = (value: string | number | null | undefined) => formatDecimal(appLanguage, value);
   const desktop = useDesktop();
   const labelWidth = desktop ? 220 : 150;
   const rowHeight = desktop ? Math.max(44, ...rows.map(row => Math.ceil(row.label.length / 24) * 16 + 16)) : 38;
@@ -111,7 +119,7 @@ function SignedBars({ rows, profitLoss = false }: {
             : { fontSize: 12 }} interval={desktop ? 0 : undefined} />
           <Tooltip content={({ active, payload }) => {
             const row = payload?.[0]?.payload as (typeof data)[number] | undefined;
-            return active && row ? <div className="chart-tooltip"><strong>{row.label}</strong><p>{money(row.amount)}{row.partial ? " · known subtotal, incomplete" : ""}</p></div> : null;
+            return active && row ? <div className="chart-tooltip"><strong>{row.label}</strong><p>{money(row.amount)}{row.partial ? appText("knownSubtotalIncomplete") : ""}</p></div> : null;
           }} />
           <ReferenceLine x={0} stroke="var(--muted)" />
           <Bar dataKey="plot" name="EUR" isAnimationActive={false} maxBarSize={22}>
@@ -124,43 +132,48 @@ function SignedBars({ rows, profitLoss = false }: {
 }
 
 export function AllocationReport({ report }: { report: HoldingsReport }) {
+  const { language: appLanguage, t: appText } = useAppLanguage();
+  const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value);
+  const formatNumber = (value: string | number | null | undefined) => formatDecimal(appLanguage, value);
   const groups = allocationGroups(report, "exposure");
   const definition = allocationTable(groups);
   const view = useTableView(definition, groups);
   const percentages = groups.length > 0 && groups.every(group => group.percentage !== null);
   return <>
     {groups.length ? <>
-      {!percentages && <p className="field-help">Allocation percentages are unavailable.</p>}
+      {!percentages && <p className="field-help">{appText("allocationPercentagesAreUnavailable")}</p>}
       <SignedBars rows={groups.map(group => ({ id: group.id, label: group.label, amount: group.value ?? group.knownSubtotal, partial: group.value === null }))} />
-      <div className="table-scroll"><table aria-label="Allocation values">
+      <div className="table-scroll"><table aria-label={appText("allocationValues")}>
         <thead><tr>{definition.fields.map((field, index) => <SortHeader key={field.id} field={field} view={view} className={index ? "numeric" : undefined}>{field.label}</SortHeader>)}</tr></thead>
         <tbody>{view.rows.map(group => <tr key={group.id}>
           <td>{group.label}</td>
-          <td className="numeric">{money(group.value)}{group.value === null && <small>Known subtotal: {money(group.knownSubtotal)} · incomplete</small>}</td>
-          <td className="numeric">{group.percentage === null ? "Unavailable" : formatNumber(group.percentage) + "%"}</td>
+          <td className="numeric">{money(group.value)}{group.value === null && <small>{appText("knownSubtotalValue1Incomplete", { value1: money(group.knownSubtotal) })}</small>}</td>
+          <td className="numeric">{group.percentage === null ? appText("unavailable") : formatNumber(group.percentage) + "%"}</td>
         </tr>)}</tbody>
       </table></div>
-    </> : <p className="empty">No assets in this selection.</p>}
+    </> : <p className="empty">{appText("noAssetsInThisSelection")}</p>}
   </>;
 }
 
 export function ProfitLossReport({ report }: { report: HoldingsReport }) {
+  const { language: appLanguage, t: appText } = useAppLanguage();
+  const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value);
   const groups = instrumentProfitLoss(report);
   const definition = profitLossTable(groups);
   const view = useTableView(definition, groups);
   return <>
-    <p className="field-help">Before sale fees and taxes.</p>
+    <p className="field-help">{appText("beforeSaleFeesAndTaxes")}</p>
     {groups.length ? <>
-      {groups.some(group => group.unrealizedProfitLoss === null) && <p className="incomplete">Some holdings are missing prices.</p>}
+      {groups.some(group => group.unrealizedProfitLoss === null) && <p className="incomplete">{appText("someHoldingsAreMissingPrices")}</p>}
       <SignedBars profitLoss rows={groups.map(group => ({ id: group.instrumentId, label: group.instrumentName, amount: group.unrealizedProfitLoss ?? group.knownProfitLoss, partial: group.unrealizedProfitLoss === null }))} />
       <TableControls definition={definition} view={view} reportOnly />
-      <div className="table-scroll"><table aria-label="Instrument unrealized profit/loss">
+      <div className="table-scroll"><table aria-label={appText("instrumentUnrealizedProfitLoss")}>
         <thead><tr>{definition.fields.map((field, index) => <SortHeader key={field.id} field={field} view={view} className={index ? "numeric" : undefined}>{field.label}</SortHeader>)}</tr></thead>
         <tbody>{view.rows.map(group => <tr key={group.instrumentId}>
           <td>{group.instrumentName}</td><td className="numeric">{money(group.remainingCost)}</td>
-          <td className="numeric">{money(group.unrealizedProfitLoss)}{group.unrealizedProfitLoss === null && <small>Known profit/loss: {money(group.knownProfitLoss)} · incomplete</small>}</td>
+          <td className="numeric">{money(group.unrealizedProfitLoss)}{group.unrealizedProfitLoss === null && <small>{appText("knownProfitLossValue1Incomplete", { value1: money(group.knownProfitLoss) })}</small>}</td>
         </tr>)}</tbody>
       </table></div>
-    </> : <p className="empty">No open holdings at this date.</p>}
+    </> : <p className="empty">{appText("noOpenHoldingsAtThisDate")}</p>}
   </>;
 }

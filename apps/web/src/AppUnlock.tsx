@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { flushSync } from 'react-dom';
 import { appUnlock } from './app-unlock.ts';
 import './styles.css';
+import { AppLanguageControl, useAppLanguage } from './AppLanguage.tsx';
 
 const useUnlock = () => useSyncExternalStore(appUnlock.subscribe, appUnlock.snapshot);
 
 function PinForm({ kind, onCancel }: { kind: 'setup' | 'unlock' | 'change'; onCancel?: () => void }) {
+  const { t, language } = useAppLanguage();
   const state = useUnlock();
   const [pin, setPin] = useState(''), [next, setNext] = useState(''), [confirmation, setConfirmation] = useState('');
   const [now, setNow] = useState(Date.now);
@@ -31,23 +33,25 @@ function PinForm({ kind, onCancel }: { kind: 'setup' | 'unlock' | 'change'; onCa
     <label className="field">{label}<input type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
       autoComplete={current ? 'current-password' : 'new-password'} value={value} required autoFocus={focus}
       aria-describedby={`${kind}-pin-help`} onChange={event => set(event.target.value)} /></label>;
-  return <form className="app-pin-form" aria-label="App PIN" onSubmit={event => void submit(event)}>
+  return <form className="app-pin-form" aria-label={t("appPin")} onSubmit={event => void submit(event)}>
     <fieldset disabled={state.busy}>
-      {field(kind === 'setup' ? 'New PIN' : kind === 'change' ? 'Current PIN' : 'PIN', pin, setPin, kind !== 'setup', true)}
-      {kind === 'change' && field('New PIN', next, setNext, false)}
-      {kind !== 'unlock' && field('Confirm new PIN', confirmation, setConfirmation, false)}
-      <p className="field-help" id={`${kind}-pin-help`}>{kind === 'unlock' ? 'Enter your six-digit PIN.' : 'Use six digits. This PIN stays on this device.'}</p>
-      {state.error && <p className="error-list" role="alert">{state.error}</p>}
-      {remaining > 0 && <p role="status">Try again in {remaining} seconds.</p>}
+      {field(kind === 'setup' ? t("newPin") : kind === 'change' ? t("currentPin") : t("pin"), pin, setPin, kind !== 'setup', true)}
+      {kind === 'change' && field(t("newPin"), next, setNext, false)}
+      {kind !== 'unlock' && field(t("confirmNewPin"), confirmation, setConfirmation, false)}
+      <p className="field-help" id={`${kind}-pin-help`}>{kind === 'unlock' ? t("enterSixDigitPin") : t("chooseSixDigitPin")}</p>
+      {state.error && <p className="error-list" role="alert">{language === "en" ? state.error : t("unlockFailure")}</p>}
+      {remaining > 0 && <p role="status">{t("retryIn", { count: remaining })}</p>}
       <div className="form-actions">
-        <button className="primary" disabled={remaining > 0} type="submit">{state.busy ? 'Verifying…' : kind === 'setup' ? 'Create PIN' : kind === 'change' ? 'Save PIN' : 'Unlock'}</button>
-        {onCancel && <button type="button" onClick={onCancel}>Cancel PIN change</button>}
+        <button className="primary" disabled={remaining > 0} type="submit">{state.busy ? t("verifying") : kind === 'setup' ? t("createPin") : kind === 'change' ? t("savePin") : t("unlock")}</button>
+        {onCancel && <button type="button" onClick={onCancel}>{t("cancelPinChange")}</button>}
       </div>
     </fieldset>
   </form>;
 }
 
 export function AppUnlock({ children }: { children: ReactNode }) {
+  const { t, language } = useAppLanguage();
+  const [menuInstructionStart, menuInstructionEnd] = t("openMacPinMenu").split("{action}");
   const state = useUnlock();
   const opened = useRef(false);
   if (!state.covered) opened.current = true;
@@ -83,36 +87,38 @@ export function AppUnlock({ children }: { children: ReactNode }) {
     {state.covered && <main className="app-unlock-shell">
       <div className="app-unlock-panel">
         <img className="brand-logo" src="/brand/vault-in-time-horizontal-graphite.svg" width="192" height="27" alt="Vault In Time" />
-        <h1>{state.mode === 'setup' ? state.recoveryRequired ? 'Reset your PIN' : 'Create your PIN' : state.mode === 'error' ? 'App protection unavailable' : state.mode === 'unlocked' ? 'Vault In Time is hidden' : 'Unlock Vault In Time'}</h1>
-        {state.lockPending ? <><p className="error-list" role="alert">{state.error || 'Confirming session lock…'}</p><button onClick={() => void appUnlock.initialize()}>Retry lock</button></> : state.mode === 'loading' ? <p role="status">Loading app protection…</p>
-          : state.mode === 'error' ? <><p className="error-list" role="alert">{state.error}</p><button onClick={() => appUnlock.initialize()}>Retry app protection</button></>
-          : state.mode === 'unlocked' ? <p>Return to this page to continue. Your drafts are retained.</p>
+        <h1>{state.mode === 'setup' ? state.recoveryRequired ? t("resetYourPin") : t("createYourPin") : state.mode === 'error' ? t("appProtectionUnavailable") : state.mode === 'unlocked' ? t("vaultHidden") : t("unlockVault")}</h1>
+        {state.lockPending ? <><p className="error-list" role="alert">{state.error && language === "en" ? state.error : t("confirmingLock")}</p><button onClick={() => void appUnlock.initialize()}>{t("retryLock")}</button></> : state.mode === 'loading' ? <p role="status">{t("loadingProtection")}</p>
+          : state.mode === 'error' ? <><p className="error-list" role="alert">{language === "en" ? state.error : t("unlockFailure")}</p><button onClick={() => appUnlock.initialize()}>{t("retryProtection")}</button></>
+          : state.mode === 'unlocked' ? <p>{t("returnToTab")}</p>
           : <>
-            <p>{state.mode === 'setup' ? 'Set a PIN before opening your local financial records.' : 'Your local records are locked. Enter your PIN to continue.'}</p>
+            <p>{state.mode === 'setup' ? t("setPinBeforeOpening") : t("localRecordsLocked")}</p>
             {state.mode !== 'setup' || state.setupAuthorized
               ? <PinForm key={state.mode} kind={state.mode === 'setup' ? 'setup' : 'unlock'} />
               : <>
-                {state.error && <p className="error-list" role="alert">This PIN setup link is no longer valid.</p>}
-                <p>Open the macOS app and choose <strong>{state.recoveryRequired ? 'Reset app PIN…' : 'Set up app PIN…'}</strong> from the Vault In Time menu.</p>
+                {state.error && <p className="error-list" role="alert">{t("invalidSetupLink")}</p>}
+                <p>{menuInstructionStart}<strong>{t(state.recoveryRequired ? "resetAppPin" : "setUpAppPin")}</strong>{menuInstructionEnd}</p>
               </>}
           </>}
-        <p className="field-help app-unlock-help">{state.mode === 'setup' ? 'The API verifies the device PIN. Your OS account and disk encryption protect stored files.' : 'Forgot your PIN? Choose Reset app PIN… in the local launcher, or use the local recovery command.'}</p>
+        <AppLanguageControl />
+        <p className="field-help app-unlock-help">{state.mode === 'setup' ? t("devicePinProtection") : t("forgotPin")}</p>
       </div>
     </main>}
   </>;
 }
 
 export function AppUnlockSettings() {
+  const { t } = useAppLanguage();
   const state = useUnlock();
   const [changing, setChanging] = useState(false);
   useEffect(() => { if (state.covered) setChanging(false); }, [state.covered]);
   return <section aria-labelledby="app-unlock-heading">
-    <h2 id="app-unlock-heading">App unlock</h2>
-    <p>One PIN protects this device. Tabs share a session. Data hides when you leave a tab. All tabs hidden for 30 seconds locks the session.</p>
+    <h2 id="app-unlock-heading">{t("appUnlock")}</h2>
+    <p>{t("pinTabPolicy")}</p>
     {changing ? <PinForm kind="change" onCancel={() => setChanging(false)} /> : <div className="form-actions">
-      <button onClick={() => void appUnlock.lockAll()}>Lock now</button>
-      <button onClick={() => setChanging(true)}>Change PIN</button>
+      <button onClick={() => void appUnlock.lockAll()}>{t("lockNow")}</button>
+      <button onClick={() => setChanging(true)}>{t("changePin")}</button>
     </div>}
-    <p className="field-help">Lock now locks all shared tabs. Five minutes without activity or 12 hours total also locks the session. PIN changes lock every browser profile.</p>
+    <p className="field-help">{t("sessionLockPolicy")}</p>
   </section>;
 }

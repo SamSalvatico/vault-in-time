@@ -21,7 +21,7 @@ test('Signal preserves table context, record details, and narrow navigation', as
   await expect(currentDestination).toHaveCSS('background-color', 'rgb(229, 198, 44)');
   await page.getByRole('searchbox',{name:'Search saved transactions'}).fill(i.name);
   const table=page.getByRole('table',{name:'Saved transactions'});
-  const row=table.locator('tbody tr').first();
+  const row=table.getByRole('row').filter({hasText:'signal-2026-11-29'});
   await row.getByRole('button',{name:'Edit',exact:true}).click();
   await expect(page.getByLabel('Quantity or nominal amount')).toHaveValue('12.125');
   await expect(row).toHaveClass('selected-record');

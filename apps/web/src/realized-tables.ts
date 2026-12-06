@@ -15,7 +15,7 @@ export function realizedDisposalsTable(rows: readonly RealizedDisposal[]): Table
       { id: "date", label: "Date", type: "date", value: row => row.date },
       { id: "account", label: "Account", type: "choice", value: row => row.accountId, sortValue: row => row.accountName, options: choices("account") },
       { id: "instrument", label: "Instrument", type: "choice", value: row => row.instrumentId, sortValue: row => row.instrumentName, options: choices("instrument") },
-      { id: "action", label: "Action", type: "choice", value: row => row.action, options: [{ value: "sell", label: "Sale" }, { value: "redemption", label: "Redemption" }] },
+      { id: "action", label: "Action", type: "choice", value: row => row.action, options: [{ value: "sell", label: "Sale", localize: true }, { value: "redemption", label: "Redemption", localize: true }] },
       { id: "quantity", label: "Quantity / nominal", type: "decimal", value: row => row.quantity },
       ...realizedAmountFields<RealizedDisposal>(),
       { id: "actualTotal", label: "Actual settlement", type: "decimal", unit: "EUR", nullable: true, value: row => row.actualTotal },

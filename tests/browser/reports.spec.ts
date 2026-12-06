@@ -27,7 +27,7 @@ test("Reports opens a sold-out instrument in the applied account and period", as
 
   const investmentReturn = page.locator('details[data-report="investment-return"]');
   await investmentReturn.locator(":scope > summary").click();
-  await expect(investmentReturn.locator(".positive-proceeds")).toHaveText("5420.00 EUR");
+  await expect(investmentReturn.locator(".positive-proceeds")).toHaveText("5,420.00 EUR");
   await investmentReturn.getByRole("link", { name: i.name, exact: true }).click();
   await expect(page.getByRole("heading", { name: i.name, exact: true })).toBeVisible();
   const sale = page.getByRole("table", { name: "Instrument sales and redemptions" }).getByRole("row").filter({ hasText: a.name });
@@ -42,7 +42,7 @@ test("Reports opens a sold-out instrument in the applied account and period", as
   await expect(afterTax).toBeInViewport({ ratio: 1 });
   await sale.getByText("Trade details", { exact: true }).click();
   await expect(sale.getByText("Actual settlement", { exact: true })).toBeVisible();
-  await expect(sale.getByText("5500.00 EUR", { exact: true })).toBeVisible();
+  await expect(sale.getByText("5,500.00 EUR", { exact: true })).toBeVisible();
   await sale.getByText("Trade details", { exact: true }).click();
   await page.screenshot({ path: test.info().outputPath("instrument-wide.png"), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });

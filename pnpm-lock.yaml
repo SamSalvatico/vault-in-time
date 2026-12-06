@@ -257,6 +257,9 @@ importers:
       '@financial-life/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@financial-life/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@financial-life/sync':
         specifier: workspace:*
         version: link:../../packages/sync
@@ -357,6 +360,9 @@ importers:
       '@financial-life/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@financial-life/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@financial-life/sync':
         specifier: workspace:*
         version: link:../../packages/sync
@@ -406,6 +412,12 @@ importers:
         version: 9.6.0
 
   packages/domain:
+    dependencies:
+      decimal.js:
+        specifier: 10.6.0
+        version: 10.6.0
+
+  packages/i18n:
     dependencies:
       decimal.js:
         specifier: 10.6.0

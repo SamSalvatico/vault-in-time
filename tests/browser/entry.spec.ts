@@ -8,10 +8,10 @@ test("the transaction ledger shows exact inputs and identifies where the amount 
   const bond = await bondResponse.json();
   const cases = [
     { ref: "fractional-value", instrumentId: i.id, quantity: "0.1", quote: "0.2", actualTotal: null, expected: "0.02" },
-    { ref: "percentage-value", instrumentId: bond.id, quantity: "10000", quote: "98.5", actualTotal: null, expected: "9850.00" },
+    { ref: "percentage-value", instrumentId: bond.id, quantity: "10000", quote: "98.5", actualTotal: null, expected: "9,850.00" },
     { ref: "explicit-value", instrumentId: i.id, quantity: "10", quote: "5", actualTotal: "123.4500", expected: "123.45" },
     { ref: "explicit-zero", instrumentId: i.id, quantity: "10", quote: "5", actualTotal: "0", expected: "0.00" },
-    { ref: "precise-value", instrumentId: i.id, quantity: "100000000000000000000.01", quote: "1", actualTotal: null, expected: "100000000000000000000.01" },
+    { ref: "precise-value", instrumentId: i.id, quantity: "100000000000000000000.01", quote: "1", actualTotal: null, expected: "100,000,000,000,000,000,000.01" },
     { ref: "fractional-inputs", instrumentId: i.id, quantity: "12.125", quote: "10.1234", actualTotal: null, expected: "122.75" },
   ];
   for (const sample of cases) {

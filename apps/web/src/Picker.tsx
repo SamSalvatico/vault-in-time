@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage.tsx";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 export type PickerOption = {
@@ -25,6 +26,7 @@ export function Picker({
   initialText?: string;
   onQueryChange?: (text: string) => void;
 }) {
+  const { t: appText } = useAppLanguage();
   const listId = useId(),
     input = useRef<HTMLInputElement>(null);
   const selected = options.find((o) => o.id === valueId);
@@ -98,7 +100,7 @@ export function Picker({
         aria-invalid={invalid}
         value={text}
         autoComplete="off"
-        placeholder={`Search ${label.toLowerCase()}`}
+        placeholder={appText("searchValue1", { value1: label.toLowerCase() })}
         onChange={(e) => {
           setEditingText(true);
           setText(e.target.value);
@@ -140,7 +142,7 @@ export function Picker({
           <div
             id={listId}
             role="listbox"
-            aria-label={`${label} matches`}
+            aria-label={appText("labelMatches", { label: label })}
             className="picker-list"
             style={{ position: "fixed", ...position }}
           >
@@ -165,9 +167,7 @@ export function Picker({
                 </div>
               ))
             ) : (
-              <p>
-                No match. Check {destination} under Manage.
-              </p>
+              <p>{appText("noMatchCheckDestinationUnderManage", { destination: destination })}</p>
             )}
           </div>,
           document.body,

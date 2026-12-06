@@ -1,3 +1,5 @@
+import { appLabel, formatDate, formatDecimal, formatMoney } from "@financial-life/i18n";
+import { useAppLanguage } from "./AppLanguage";
 import { Fragment, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { IconButton, Text, TouchableRipple, useTheme } from 'react-native-paper';
@@ -10,7 +12,7 @@ import type { WealthPoint } from '@financial-life/domain/contracts';
 import type { AllocationGroup } from '@financial-life/domain/allocation';
 import { Decimal } from '@financial-life/domain/finance';
 import { allocationDonut, donutExposureAt, historyFields, historyPlot, type HistoryField } from './overview-data';
-import { money, Notice, styles } from './components';
+import { Notice, styles } from './components';
 
 const exposureColors: Record<string, [string, string]> = {
   equity: ['#0057B8', '#7DA8FF'],
@@ -28,11 +30,13 @@ const chartAnimation = { type: 'timing', duration: 180, reduceMotion: ReduceMoti
 export function AllocationChart({ groups, complete, onSelect }: {
   groups: AllocationGroup[]; complete: boolean; onSelect: (exposure: string) => void;
 }) {
+  const { language: appLanguage, t: appText } = useAppLanguage();
+  const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value, appText("unknown"));
   const theme = useTheme();
   const drawable = groups.length > 0 && groups.every(group => group.percentage !== null);
   const slices = useMemo(() => groups.filter(group => group.percentage !== null && Number(group.percentage) > 0).map(group => ({
-    id: group.id, label: group.label, value: Number(group.percentage), color: exposureColor(group.id, theme.dark),
-  })), [groups, theme.dark]);
+    id: group.id, label: appLabel(appText, group.label), value: Number(group.percentage), color: exposureColor(group.id, theme.dark),
+  })), [groups, theme.dark, appText]);
   const tap = Gesture.Tap().maxDistance(8).runOnJS(true).onEnd((event, success) => {
     if (!success) return;
     const exposure = donutExposureAt(slices, event.x, event.y);
@@ -55,18 +59,22 @@ export function AllocationChart({ groups, complete, onSelect }: {
           </PolarChart>
         </View>
       </GestureDetector>
-    </View> : <Notice>{!complete ? 'Allocation percentages are unavailable until every value is known.' : 'A donut requires a positive total and no negative balances. Group values remain available below.'}</Notice>}
+    </View> : <Notice>{!complete ? appText("allocationPercentagesAreUnavailableUntilEveryValueIs") : appText("aDonutRequiresAPositiveTotalAndNo")}</Notice>}
     <View>
-      {groups.map(group => <TouchableRipple key={group.id} onPress={() => onSelect(group.id)} accessibilityRole="button" accessibilityLabel={`${group.label}: ${money(group.value)}${group.value === null ? ', known subtotal ' + money(group.knownSubtotal) : ''}${group.percentage === null ? ', percentage unavailable' : ', ' + new Decimal(group.percentage).toFixed(1) + ' percent'}. Open portfolio details`}>
+      {groups.map(group => <TouchableRipple key={group.id} onPress={() => onSelect(group.id)} accessibilityRole="button" accessibilityLabel={appText("allocationAccessibleGroup", {
+        label: appLabel(appText, group.label),
+        amount: group.value === null ? appText("knownSubtotalValue1", { value1: money(group.knownSubtotal) }) : money(group.value),
+        share: group.percentage === null ? appText("allocationPercentageUnavailable") : appText("allocationSpokenPercentage", { value: formatDecimal(appLanguage, group.percentage, 1) }),
+      })}>
         <View style={{ minHeight: 52, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: exposureColor(group.id, theme.dark) }} />
           <View style={{ flex: 1, gap: 2 }}>
-            <Text variant="bodyLarge">{group.label}</Text>
-            {group.value === null && <Text variant="bodySmall">Known subtotal: {money(group.knownSubtotal)}</Text>}
+            <Text variant="bodyLarge">{appLabel(appText, group.label)}</Text>
+            {group.value === null && <Text variant="bodySmall">{appText("knownSubtotalValue1", { value1: money(group.knownSubtotal) })}</Text>}
           </View>
           <View style={{ alignItems: 'flex-end', flexShrink: 1, gap: 2 }}>
             <Text style={styles.amount}>{money(group.value)}</Text>
-            {group.percentage !== null && <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{new Decimal(group.percentage).toFixed(1)}%</Text>}
+            {group.percentage !== null && <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{formatDecimal(appLanguage, group.percentage, 1)}%</Text>}
           </View>
         </View>
       </TouchableRipple>)}
@@ -75,7 +83,6 @@ export function AllocationChart({ groups, complete, onSelect }: {
 }
 
 const labels: Record<HistoryField, string> = { total: 'Total', investmentValue: 'Investments', cashValue: 'Cash' };
-const compact = (value: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 const historyDashes: Record<HistoryField, number[] | undefined> = { total: undefined, investmentValue: [7, 4], cashValue: [2, 4] };
 const historyYKeys: HistoryField[] = [...historyFields];
 const historyAxis = [{ lineWidth: 0 }];
@@ -88,6 +95,8 @@ function HistoryCursor({ press, x, top, bottom, color }: { press: HistoryPress; 
 }
 
 export function HistoryChart({ points }: { points: WealthPoint[] }) {
+  const { language: appLanguage, t: appText } = useAppLanguage();
+  const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value, appText("unknown"));
   const theme = useTheme();
   const [selection, setSelection] = useState(points.length - 1);
   const plot = useMemo(() => historyPlot(points), [points]);
@@ -105,13 +114,13 @@ export function HistoryChart({ points }: { points: WealthPoint[] }) {
   const tap = Gesture.Tap().maxDistance(8).runOnJS(true).onEnd((event, success) => {
     if (success) setSelection(indexAt.current(event.x));
   });
-  if (!selected) return <Notice>No recorded history on or before this valuation date.</Notice>;
+  if (!selected) return <Notice>{appText("noRecordedHistoryOnOrBeforeThisValuation")}</Notice>;
   const available = historyFields.some(field => plot.series[field].length > 0);
   return <View style={{ gap: 12 }}>
     {available ? <>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <View style={{ justifyContent: 'space-between', paddingVertical: 8, minWidth: 42 }}>
-          {[plot.max, (plot.max + plot.min) / 2, plot.min].map((value, i) => <Text key={i} variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>{compact(value)}</Text>)}
+          {[plot.max, (plot.max + plot.min) / 2, plot.min].map((value, i) => <Text key={i} variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>{new Intl.NumberFormat(appLanguage === "it" ? "it-IT" : "en-GB", { notation: "compact", maximumFractionDigits: 1 }).format(value)}</Text>)}
         </View>
         <View style={{ flex: 1 }}>
           <View style={{ height: 184 }} accessible={false} importantForAccessibility="no-hide-descendants">
@@ -134,24 +143,24 @@ export function HistoryChart({ points }: { points: WealthPoint[] }) {
             </CartesianChart>
           </View>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <Text variant="labelSmall">{points[0].date}</Text><Text variant="labelSmall">{points[points.length - 1].date}</Text>
+            <Text variant="labelSmall">{formatDate(appLanguage, points[0].date)}</Text><Text variant="labelSmall">{formatDate(appLanguage, points[points.length - 1].date)}</Text>
           </View>
         </View>
       </View>
-      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>EUR · Changes include deposits and withdrawals.</Text>
-    </> : <Notice>No values can be plotted for this period. Review missing data to complete the history.</Notice>}
+      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{appText("eurChangesIncludeDepositsAndWithdrawals")}</Text>
+    </> : <Notice>{appText("noValuesCanBePlottedForThisPeriod")}</Notice>}
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-      <IconButton icon="chevron-left" accessibilityLabel="Inspect previous day" disabled={index === 0} onPress={() => setSelection(index - 1)} size={24} style={{ margin: 0, width: 48, height: 48 }} />
-      <Text variant="labelLarge" accessibilityLiveRegion="polite">{selected.date}</Text>
-      <IconButton icon="chevron-right" accessibilityLabel="Inspect next day" disabled={index === points.length - 1} onPress={() => setSelection(index + 1)} size={24} style={{ margin: 0, width: 48, height: 48 }} />
+      <IconButton icon="chevron-left" accessibilityLabel={appText("inspectPreviousDay")} disabled={index === 0} onPress={() => setSelection(index - 1)} size={24} style={{ margin: 0, width: 48, height: 48 }} />
+      <Text variant="labelLarge" accessibilityLiveRegion="polite">{formatDate(appLanguage, selected.date)}</Text>
+      <IconButton icon="chevron-right" accessibilityLabel={appText("inspectNextDay")} disabled={index === points.length - 1} onPress={() => setSelection(index + 1)} size={24} style={{ margin: 0, width: 48, height: 48 }} />
     </View>
     {historyFields.map(field => <View key={field} style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Svg width={22} height={10} accessible={false}><SvgLine x1={0} x2={22} y1={5} y2={5} stroke={colors[field]} strokeWidth={3} strokeDasharray={historyDashes[field]?.join(' ')} /></Svg>
-        <Text>{labels[field]}</Text>
+        <Text>{appLabel(appText, labels[field])}</Text>
       </View>
       <Text selectable style={[styles.amount, { flexGrow: 1, textAlign: 'right' }]}>{money(selected[field])}</Text>
     </View>)}
-    {points.some(point => !point.complete) && <Notice>Gaps mark unknown values. Saved observations carry forward until the next observation.</Notice>}
+    {points.some(point => !point.complete) && <Notice>{appText("gapsMarkUnknownValuesSavedObservationsCarryForward")}</Notice>}
   </View>;
 }

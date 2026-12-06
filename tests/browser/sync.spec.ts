@@ -365,7 +365,7 @@ test("discovered joining requires a preview and explicit recovery-copy confirmat
   await page.getByRole("button", { name: "Connect shared dataset", exact: true }).click();
   if(await page.getByRole("dialog",{name:"Confirm with your PIN"}).isVisible())await confirmPin(page);
   await expect(page.getByRole("heading", { name: "Confirm dataset replacement" })).toBeVisible();
-  await expect(page.getByText("review dependencies", { exact: true })).toBeVisible();
+  await expect(page.getByText("Review dependencies", { exact: true })).toBeVisible();
   const apply = page.getByRole("button", { name: "Confirm replacement", exact: true });
   await expect(apply).toBeDisabled();
   expect(applies).toBe(0);

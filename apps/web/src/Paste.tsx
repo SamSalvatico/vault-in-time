@@ -1,3 +1,5 @@
+import { appLabel } from "@financial-life/i18n";
+import { useAppLanguage } from "./AppLanguage.tsx";
 import { useFinancialReadOnly } from "./financial-access.tsx";
 import { DateInput } from "./DateInput.tsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -14,7 +16,7 @@ import type {
 import { parsePaste, resolvePaste, pasteFields } from "@financial-life/domain/paste";
 import type { RawPasteRow } from "@financial-life/domain/paste";
 import { Picker } from "./Picker.tsx";
-import { write, RequestError, displayField } from "./api.ts";
+import { write, RequestError, displayField as formatPreviewField } from "./api.ts";
 export function Paste({
   kind,
   context,
@@ -32,6 +34,8 @@ export function Paste({
   onPendingChange?: (pending: boolean) => void;
   onClose: () => void;
 }) {
+ const { language: appLanguage, t: appText } = useAppLanguage();
+ const displayField = (field: string, value: string | boolean | null | undefined) => formatPreviewField(field, value, appLanguage);
  const readOnly=useFinancialReadOnly();
   const [text, setText] = useState(""),
     [raw, setRaw] = useState<RawPasteRow[]>([]),
@@ -102,11 +106,9 @@ export function Paste({
     const row = panel.current?.querySelector<HTMLElement>(
       `[data-paste-row="${focusTarget.row}"]`,
     );
-    const field = focusTarget.field
-      ? row?.querySelector<HTMLElement>(
-          `[aria-label="Row ${focusTarget.row} ${labels[focusTarget.field]}"]`,
-        )
-      : null;
+    const cell = Array.from(row?.querySelectorAll<HTMLElement>("[data-paste-field]") ?? [])
+      .find(element => element.dataset.pasteField === focusTarget.field);
+    const field = cell?.querySelector<HTMLElement>("input,select");
     (
       field ??
       row?.querySelector<HTMLElement>("input,select") ??
@@ -203,14 +205,11 @@ export function Paste({
     }
   }
   return (
-    <section ref={panel} className="paste-panel" aria-label="Spreadsheet paste">
+    <section ref={panel} className="paste-panel" aria-label={appText("spreadsheetPaste")}>
       <div className="section-heading">
         <div>
-          <h2>Paste {kind === "cash" ? "cash snapshots" : kind}</h2>
-          <p>
-            Review every normalized row before saving. One invalid row saves
-            none.
-          </p>
+          <h2>{appText("paste")} {kind === "cash" ? appText("cashSnapshots_9a40ec4") : kind}</h2>
+          <p>{appText("reviewEveryNormalizedRowBeforeSavingOneInvalid")}</p>
         </div>
         <button
           onClick={() => {
@@ -221,17 +220,13 @@ export function Paste({
               onClose();
           }}
           disabled={busy}
-        >
-          Close paste preview
-        </button>
+        >{appText("closePastePreview")}</button>
       </div>
-      <label className="paste-source">
-        Spreadsheet rows
-        <textarea
+      <label className="paste-source">{appText("spreadsheetRows")}<textarea
           ref={textarea}
           rows={4}
           value={text}
-          placeholder="Paste tab-separated rows from your spreadsheet"
+          placeholder={appText("pasteTabSeparatedRowsFromYourSpreadsheet")}
           onChange={(e) => {
             setText(e.target.value);
             setRaw([]);
@@ -239,31 +234,20 @@ export function Paste({
           }}
         />
       </label>
-      <p className="field-help">
-        Columns: {pasteFields[kind].map((field) => labels[field]).join(" · ")}.
-        Dates accept DD/MM/YYYY or ISO; use comma or dot decimals without
-        thousands separators. Blank account/instrument cells inherit the
-        selected context or preceding resolved row.
-      </p>
-      <button onClick={parse} disabled={readOnly || busy}>
-        Preview rows
-      </button>
+      <p className="field-help">{appText("columnsValue1DatesAcceptDdMmYyyyOr", { value1: pasteFields[kind].map((field) => appLabel(appText, labels[field])).join(" · ") })}</p>
+      <button onClick={parse} disabled={readOnly || busy}>{appText("previewRows")}</button>
       {raw.length > 0 && (
         <>
-          <p className="field-help">
-            Correct cells below, then Review changes. For a wrong column count,
-            correct the pasted text and Preview rows again. Enter in a cell
-            reviews the batch; Enter in a picker selects a match.
-          </p>
+          <p className="field-help">{appText("correctCellsBelowThenReviewChangesForA")}</p>
           <div className="table-scroll">
-            <table aria-label="Paste preview">
+            <table aria-label={appText("pastePreview")}>
               <thead>
                 <tr>
-                  <th>Row</th>
+                  <th>{appText("row")}</th>
                   {pasteFields[kind].map((field) => (
-                    <th key={field}>{labels[field]}</th>
+                    <th key={field}>{appLabel(appText, labels[field])}</th>
                   ))}
-                  <th>Normalized values / order</th>
+                  <th>{appText("normalizedValuesOrder")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -271,11 +255,11 @@ export function Paste({
                   <tr key={row.row} data-paste-row={row.row}>
                     <td>{row.row}</td>
                     {pasteFields[kind].map((field) => (
-                      <td key={field}>
+                      <td key={field} data-paste-field={field}>
                         {field === "accountId" || field === "instrumentId" ? (
                           <Picker
                             key={reset + "-" + field}
-                            label={`Row ${row.row} ${labels[field]}`}
+                            label={appText("rowRowField", { row: row.row, field: appLabel(appText, labels[field]) })}
                             destination={field === "accountId" ? "Accounts" : "Instruments"}
                             initialText={row.cells[field]}
                             valueId={resolved.rows[index]?.draft[field] ?? ""}
@@ -301,13 +285,13 @@ export function Paste({
                             )}
                           />
                         ) : field === "date" ? (
-                          <DateInput label={`Row ${row.row} Date`} value={row.cells.date} allowISO
+                          <DateInput label={appText("rowRowDate", { row: row.row })} value={row.cells.date} allowISO
                             aria-invalid={errors.some(error => error.row === row.row && error.field === "date")}
                             onChange={value => editCell(index, "date", value)}
                             onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void review(); } }} />
                         ) : (
                           <input
-                            aria-label={`Row ${row.row} ${labels[field]}`}
+                            aria-label={appText("rowRowField", { row: row.row, field: appLabel(appText, labels[field]) })}
                             aria-invalid={errors.some(
                               (e) => e.row === row.row && e.field === field,
                             )}
@@ -337,12 +321,11 @@ export function Paste({
                             )
                             .map(([key, value]) => (
                               <small key={key}>
-                                {labels[key]}: {displayField(key, value) ?? "—"}
+                                {appLabel(appText, labels[key] ?? key)}: {displayField(key, value) ?? "—"}
                               </small>
                             ))}
                           {kind === "transactions" && preview && (
-                            <small>
-                              Within-day order:{" "}
+                            <small>{appText("withinDayOrder")}{" "}
                               {
                                 (preview.rows[index] as Transaction)
                                   ?.withinDayOrder
@@ -351,7 +334,7 @@ export function Paste({
                           )}
                         </>
                       ) : (
-                        <small>Resolve the highlighted row errors.</small>
+                        <small>{appText("resolveTheHighlightedRowErrors")}</small>
                       )}
                     </td>
                   </tr>
@@ -361,11 +344,8 @@ export function Paste({
           </div>
           {duplicates.length > 0 && (
             <div className="duplicate-review">
-              <h3>Potential duplicate transactions</h3>
-              <p>
-                Retain each legitimate duplicate explicitly. Changing a row
-                requires another review.
-              </p>
+              <h3>{appText("potentialDuplicateTransactions")}</h3>
+              <p>{appText("retainEachLegitimateDuplicateExplicitlyChangingARow")}</p>
               {duplicates.map((d) => (
                 <label className="checkbox" key={d.key}>
                   <input
@@ -378,8 +358,7 @@ export function Paste({
                           : keys.filter((key) => key !== d.key),
                       )
                     }
-                  />
-                  Keep duplicate involving rows {d.rows.join(", ")}
+                  />{appText("keepDuplicateInvolvingRows")}{d.rows.join(", ")}
                   {d.existingIds.length
                     ? " and existing records " + d.existingIds.join(", ")
                     : ""}
@@ -388,20 +367,18 @@ export function Paste({
             </div>
           )}
           <div className="form-actions">
-            <button onClick={() => void review()} disabled={readOnly || busy}>
-              Review changes
-            </button>
+            <button onClick={() => void review()} disabled={readOnly || busy}>{appText("reviewChanges")}</button>
             <button
               className="primary"
               onClick={() => void save()}
               disabled={readOnly || busy || !canSave}
             >
-              {busy ? "Working…" : "Save batch"}
+              {busy ? appText("working") : appText("saveBatch")}
             </button>
             <span>
               {reviewed === fingerprint && !errors.length
-                ? "Validated against current records. Saving revalidates again."
-                : "Review required before saving."}
+                ? appText("validatedAgainstCurrentRecordsSavingRevalidatesAgain")
+                : appText("reviewRequiredBeforeSaving")}
             </span>
           </div>
         </>
@@ -412,7 +389,7 @@ export function Paste({
             <p key={index}>
               <button className="text-button" onClick={() => focusError(error)}>
                 {error.row ? "Row " + error.row + " · " : ""}
-                {error.field ? labels[error.field] + ": " : ""}
+                {error.field ? appLabel(appText, labels[error.field] ?? error.field) + ": " : ""}
                 {error.message}
               </button>
             </p>

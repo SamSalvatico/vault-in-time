@@ -1,7 +1,9 @@
+import { formatMoney } from "@financial-life/i18n";
+import { useAppLanguage } from "./AppLanguage.tsx";
 import type { ReturnFlow, ReturnGroup, ReturnReport } from "@financial-life/domain/returns";
 import { Decimal } from "@financial-life/domain/finance";
 import { displayDate } from "@financial-life/domain/input";
-import { money } from "./api.ts";
+
 import { TableControls, SortHeader, useTableView } from "./TableControls.tsx";
 import type { TableDefinition, TableField } from "./table-query.ts";
 import type { ReactNode } from "react";
@@ -44,9 +46,11 @@ export function InvestmentReturnReport({ report, instrumentLink }: {
   report: ReturnReport;
   instrumentLink: (id: string, name: string) => ReactNode;
 }) {
+  const { language: appLanguage, t: appText } = useAppLanguage();
+  const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value);
   const instrumentView = useTableView(instruments, report.byInstrument);
   const auditView = useTableView(audit, report.flows);
-  if (report.empty) return <p className="empty">No investment activity or holdings in this period.</p>;
+  if (report.empty) return <p className="empty">{appText("noInvestmentActivityOrHoldingsInThisPeriod")}</p>;
 
   return <>
     <TableControls definition={instruments} view={instrumentView} reportOnly />
@@ -60,15 +64,15 @@ export function InvestmentReturnReport({ report, instrumentLink }: {
       </tr>)}</tbody>
     </table></div>
     <details className="record-details report-detail-disclosure">
-      <summary>Cash-flow audit</summary>
+      <summary>{appText("cashFlowAudit")}</summary>
       <TableControls definition={audit} view={auditView} reportOnly />
       <div className="table-scroll"><table aria-label={audit.label}>
         <thead><tr>{audit.fields.map(field => <SortHeader key={field.id} field={field} view={auditView}>{field.label}</SortHeader>)}</tr></thead>
         <tbody>{auditView.rows.map((row, index) => <tr key={index}>
-          <td>{displayDate(row.date)}{row.sourceId && <details className="record-details"><summary>Record details</summary><p>Source ID: {row.sourceId}</p></details>}</td>
+          <td>{displayDate(row.date)}{row.sourceId && <details className="record-details"><summary>{appText("recordDetails")}</summary><p>{appText("sourceIdSourceid", { sourceId: row.sourceId })}</p></details>}</td>
           <td>{row.accountName}</td><td>{row.instrumentName}</td><td>{row.source}</td>
-          <td className="numeric">{row.amount === null ? "Missing price" : money(row.amount)}</td>
-          <td>{row.priceDate ? displayDate(row.priceDate) : row.amount === null ? "Missing" : "—"}</td>
+          <td className="numeric">{row.amount === null ? appText("missingPrice") : money(row.amount)}</td>
+          <td>{row.priceDate ? displayDate(row.priceDate) : row.amount === null ? appText("missing") : "—"}</td>
         </tr>)}</tbody>
       </table></div>
     </details>
