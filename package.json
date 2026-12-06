@@ -21,7 +21,8 @@
     "mobile:bundle": "pnpm --filter @financial-life/mobile bundle",
     "mobile:apk": "pnpm --filter @financial-life/mobile apk",
     "drive:probe": "node scripts/drive-probe.mjs",
-    "drive:probe:apk": "pnpm --filter @financial-life/mobile drive:probe:apk"
+    "drive:probe:apk": "pnpm --filter @financial-life/mobile drive:probe:apk",
+    "docs:package": "pnpm --filter @financial-life/docs build && node scripts/package-pages.mjs"
   },
   "devDependencies": {
     "@financial-life/domain": "workspace:*",

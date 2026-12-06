@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+const artifact = new URL('../dist/github-pages/', import.meta.url);
+const base = '/vault-in-time/';
+const guideRoutes = [
+  'docs/', 'docs/download-and-install/', 'docs/get-started/',
+  'docs/record-a-transaction/', 'docs/read-a-report/', 'docs/backup-and-restore/',
+];
+
+test('the Pages artifact serves the showcase and guide under the project base', () => {
+  for (const file of ['index.html', 'showcase.css', ...guideRoutes.map(route => route + 'index.html')]) {
+    assert.ok(existsSync(new URL(file, artifact)), `Missing ${file}`);
+  }
+  for (const route of guideRoutes) {
+    const html = readFileSync(new URL(route + 'index.html', artifact), 'utf8');
+    assert.match(html, /\/vault-in-time\/docs\/_astro\//);
+    for (const [, reference] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
+      if (/^(?:https?:|data:|mailto:|#)/.test(reference)) continue;
+      const { pathname } = new URL(reference, 'https://example.test' + base + route);
+      assert.ok(pathname.startsWith(base), `Outside project base: ${reference}`);
+      const file = pathname.endsWith('/') ? pathname + 'index.html' : pathname;
+      assert.ok(existsSync(new URL(file.slice(base.length), artifact)), `Missing target: ${reference}`);
+    }
+  }
+  assert.ok(existsSync(new URL('docs/pagefind/pagefind.js', artifact)));
+});
+
+test('staging removes files from an earlier artifact', () => {
+  const marker = new URL('docs/old-guide.html', artifact);
+  writeFileSync(marker, 'obsolete');
+  execFileSync(process.execPath, ['scripts/package-pages.mjs'], { cwd: new URL('../', import.meta.url) });
+  assert.equal(existsSync(marker), false);
+});

@@ -1,0 +1,22 @@
+import { defineConfig } from 'astro/config';
+import starlight from '@astrojs/starlight';
+
+export default defineConfig({
+  site: 'https://samsalvatico.github.io',
+  base: '/vault-in-time/docs',
+  trailingSlash: 'always',
+  devToolbar: { enabled: false },
+  integrations: [
+    starlight({
+      title: 'Vault In Time User Guide',
+      sidebar: [
+        { label: 'User Guide', slug: '' },
+        { slug: 'download-and-install' },
+        { slug: 'get-started' },
+        { slug: 'record-a-transaction' },
+        { slug: 'read-a-report' },
+        { slug: 'backup-and-restore' },
+      ],
+    }),
+  ],
+});
