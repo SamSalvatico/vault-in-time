@@ -3,7 +3,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve, sep } from "node:path";
+import { basename, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { test } from "node:test";
 
@@ -40,10 +40,10 @@ test("the relocatable desktop payload boots its bundled API and SQLite outside t
       const resolved = relative(realpathSync(moved), realpathSync(path));
       assert.ok(resolved !== ".." && !resolved.startsWith(".." + sep), path);
     }
-    const sqliteBindings = entries
+    const sqliteBindings = new Set(entries
       .filter(entry => entry.isFile() && entry.name.endsWith(".node") && entry.parentPath.endsWith(sep + "prebuilds"))
-      .map(entry => entry.name);
-    assert.deepEqual(sqliteBindings, [`${process.platform}-${process.arch}.node`]);
+      .map(entry => realpathSync(join(entry.parentPath, entry.name))));
+    assert.deepEqual([...sqliteBindings].map(path => basename(path)), [`${process.platform}-${process.arch}.node`]);
     assert.ok(existsSync(join(moved, "Node-LICENSE.txt")));
     const node = join(moved, "bin", executable);
     const api = join(moved, "app", "apps", "api");
