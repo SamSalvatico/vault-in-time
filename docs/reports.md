@@ -2,10 +2,7 @@
 
 ## Choose a report period
 
-1. Open **Reports**.
-2. Set **From date** and **To date**.
-3. Select the accounts and asset types to include.
-4. Select **Update reports**.
+Follow the [desktop report steps](https://samsalvatico.github.io/vault-in-time/docs/read-a-report/#desktop) to select dates and filters and apply them.
 
 The default period is the last 12 months. Select **Last 6 months** or another shortcut to apply its dates and the selected report settings immediately. **All recorded history** starts at the first matching record. It ends today or on the last recorded date if that date is later.
 

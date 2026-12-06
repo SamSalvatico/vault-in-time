@@ -27,10 +27,9 @@ Desktop direct dependencies remain unchanged. Mobile owns its separate React ver
 2. Set `ANDROID_HOME` if the SDK is not at `~/Library/Android/sdk`. Use Java 17 for this build.
 3. Run `pnpm mobile:apk`.
 4. Find `apps/mobile/artifacts/vault-in-time.apk` and its `.sha256` file.
-5. Copy the APK to the phone. Open it in Files and permit installation from that source when Android asks.
-6. Open **Vault In Time** from the Android launcher. On a first install, the app starts with an empty local dataset. To import a complete desktop JSON backup, open **Settings** and choose **Import & export**. To enter records, open **Records**.
+5. Follow [Download and install](https://samsalvatico.github.io/vault-in-time/docs/download-and-install/#android) for device installation and updates.
 
-To upgrade an existing install, open the newly built `vault-in-time.apk` on the phone and select **Update**. The update keeps local records and credentials. With USB debugging enabled, run `adb install -r apps/mobile/artifacts/vault-in-time.apk`. Choose a device with `adb -s SERIAL` if more than one is connected. Uninstalling removes local records and credentials.
+For USB testing, run `adb install -r apps/mobile/artifacts/vault-in-time.apk`. Choose a device with `adb -s SERIAL` if more than one is connected.
 
 The build script generates a personal signing key once. Keep both `apps/mobile/financial-life.keystore` and `apps/mobile/.android-signing.json` in a private backup. These files are ignored by git. Future APK upgrades need the same signing identity. The JSON file contains the signing password. Do not publish either file.
 
@@ -38,10 +37,9 @@ The build script generates a personal signing key once. Keep both `apps/mobile/f
 
 ## Using the app
 
-- **Overview:** choose a valuation date. Read total tracked assets, an exposure donut, asset history, and unrealized profit/loss. History defaults to 3M; choose 1M, 3M, 6M, 1Y, or All. Tap a slice or label to open filtered Portfolio details. Details retain all holdings, cash accounts, and observation dates. Missing inputs show a known subtotal and a Review missing data action. Repair actions open the relevant price or cash-entry task.
-- **Records:** create, edit and delete accounts, instruments, cash snapshots and investment transactions. Search by visible fields or record ID. Transaction history and dependency checks apply before a write commits.
-- **Prices:** configure the device-local EODHD key, pricing listing and quotation convention. Select instruments and a price date. Fetch, inspect the existing and incoming quotes, then save explicitly. Cached quotes can be reviewed offline. Manual price observations are also available.
-- **Settings** gives access to Google Drive sync, backup files, and App unlock. Open **Import & export** to export the complete dataset through Android sharing or select a JSON backup. Review all counts and warnings before you confirm replacement. The previous dataset becomes the recovery copy.
+Follow the User Guide to [record a transaction](https://samsalvatico.github.io/vault-in-time/docs/record-a-transaction/#android), [read the portfolio overview](https://samsalvatico.github.io/vault-in-time/docs/read-a-report/#android), or [back up and restore](https://samsalvatico.github.io/vault-in-time/docs/backup-and-restore/#android).
+
+**Prices** supports manual price observations and fetching from EODHD. Select instruments and a date. Inspect the existing and incoming quotes before saving. Cached quotes remain available offline.
 
 Date fields support typed YYYY-MM-DD entry and a calendar button. Set date applies the selected day; Cancel keeps the current value.
 Today beside each date field applies the device's current local calendar date as YYYY-MM-DD.

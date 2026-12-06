@@ -4,7 +4,7 @@ Follow the [first-report tutorial](first-report.md) to try these tasks with fict
 
 ## Add accounts and instruments
 
-On web, open **Accounts** under **Manage** to add or edit bank and broker accounts. Give each account a unique name.
+Follow the [account, instrument, and transaction steps](https://samsalvatico.github.io/vault-in-time/docs/record-a-transaction/). Give each account a unique name.
 
 Set tracking dates to control when an account appears in reports. Leave a date blank to keep that boundary open.
 
@@ -18,9 +18,7 @@ Set **Default broker** to select a broker automatically when you enter a new tra
 
 ## Record trades, prices, and cash
 
-Open **Transactions**, **Price history**, or **Cash snapshots**. Use **Add** to open a closed form.
-
-If a required list is empty, use **Open Accounts** or **Open Instruments** to set up the missing record.
+Follow the [transaction and cash snapshot steps](https://samsalvatico.github.io/vault-in-time/docs/record-a-transaction/). Open **Price history** to enter a quote. Use **Add** to open a closed form.
 
 - Enter dates as `DD/MM/YYYY`. Use a comma or a dot as the decimal separator. Omit thousands separators.
 - Use Tab and Shift+Tab to move between fields. Search for accounts or instruments by name, ID, or ISIN where applicable. Use the arrow keys to highlight a match. Press Enter to select it.

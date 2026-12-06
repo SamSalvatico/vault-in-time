@@ -34,3 +34,12 @@ test('staging removes files from an earlier artifact', () => {
   execFileSync(process.execPath, ['scripts/package-pages.mjs'], { cwd: new URL('../', import.meta.url) });
   assert.equal(existsSync(marker), false);
 });
+
+test('the showcase and repository documentation lead readers to the public guide', () => {
+  const showcase = readFileSync(new URL('index.html', artifact), 'utf8');
+  assert.match(showcase, /href="docs\/"/);
+  assert.match(showcase, /href="docs\/download-and-install\/"/);
+  const docs = readFileSync(new URL('../docs/README.md', import.meta.url), 'utf8');
+  assert.match(docs, /\]\(https:\/\/samsalvatico\.github\.io\/vault-in-time\/docs\/\)/);
+  assert.match(docs, /\]\(https:\/\/samsalvatico\.github\.io\/vault-in-time\/docs\/download-and-install\/\)/);
+});

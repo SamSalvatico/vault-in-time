@@ -2,9 +2,11 @@
 
 ## Get started
 
+- [User Guide](https://samsalvatico.github.io/vault-in-time/docs/)
+- [Download and install](https://samsalvatico.github.io/vault-in-time/docs/download-and-install/)
 - [Run Vault In Time locally](run-locally.md)
 - [Create your first report with fictional data](first-report.md)
-- [Build the macOS pilot](macos-distribution.md) or [install the Android companion](android-offline.md)
+- [Build the macOS pilot](macos-distribution.md) or [build the Android companion](android-offline.md)
 
 ## Use Vault In Time
 
@@ -28,7 +30,7 @@ The web and macOS menu groups tasks under **Portfolio**, **Records**, and **Mana
 - [Fetch prices from EODHD](fetch-prices.md)
 - [Back up or restore records](backup-and-restore.md)
 - [Manage or recover your app PIN](desktop-app-unlock.md)
-- [Set up optional Google Drive sync](google-drive-product-setup.md)
+- [Set up Google Drive sync for the pilot](google-drive-product-setup.md)
 
 For direct access, see [Review a month](reviews.md#review-a-month) and [Plan a contribution](reports.md#plan-a-contribution).
 
