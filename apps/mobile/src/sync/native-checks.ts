@@ -3,6 +3,7 @@ import { reviewPrices } from "@financial-life/data/portable/prices";
 import { createCoordinator } from "@financial-life/sync/coordinator";
 import { createSecureKeys } from "@financial-life/sync/secure-keys";
 import { replicaStatus } from "@financial-life/sync/local";
+import { canonical } from "@financial-life/sync/protocol";
 import { holdingsAt } from "@financial-life/data/portable/reports";
 import { nativeCrypto } from "../drive-crypto";
 import { backups, openLocalDatabase } from "../storage";
@@ -11,7 +12,7 @@ import fixture from "../native-fixture.json";
 export async function nativeSyncChecks(log: (line: string) => void) {
   const config = { staleDays: 7, priceDateGapDays: 7 };
   const equal = (a: unknown, b: unknown) => {
-    if (JSON.stringify(a) !== JSON.stringify(b))
+    if (canonical(a) !== canonical(b))
       throw new Error("Native sync parity mismatch");
   };
   const files = new Map<
@@ -112,10 +113,7 @@ export async function nativeSyncChecks(log: (line: string) => void) {
       enrollment = await desktop.startSync();
     if (enrollment.action !== "create")
       throw new Error("Native first sync did not start creation");
-    await desktop.confirmEnrollment(
-      enrollment.token,
-      enrollment.secret.slice(-8),
-    );
+    await desktop.confirmEnrollment(enrollment.token, true);
     const discovered = await phone.startSync();
     if (discovered.action !== "unlock")
       throw new Error("Native phone did not discover the shared dataset");

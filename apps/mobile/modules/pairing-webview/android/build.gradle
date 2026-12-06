@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+version = '0.1.0'
+
+android {
+  namespace 'app.financiallife.pairing'
+  sourceSets.main.assets.srcDir layout.buildDirectory.dir('pairing-assets').get().asFile
+}
+
+dependencies {
+  implementation 'androidx.webkit:webkit:1.14.0'
+}
+
+def buildPairingAssets = tasks.register('buildPairingAssets', Exec) {
+  workingDir file('../../..')
+  commandLine 'node', 'scripts/build-pairing-webview.mjs',
+    layout.buildDirectory.dir('pairing-assets/pairing').get().asFile.absolutePath
+}
+tasks.named('preBuild').configure { dependsOn buildPairingAssets }

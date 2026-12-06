@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { openDatabase } from "@financial-life/data/node/db";
 import { createBackup } from "@financial-life/data/node/backups";
 import { createAuthenticatedApi } from "./helpers/authenticated-api.ts";
+import { createDesktopSync } from "../apps/api/src/sync/desktop.ts";
 import {
   initializeReplica,
   enrollReplica,
@@ -163,6 +164,86 @@ test("sync status works offline and control routes enforce local origin, schema 
     await app.close();
     db.close();
   }
+});
+
+test("enrollment requires explicit confirmation before calling sync", async () => {
+  const db = openDatabase(":memory:");
+  const sync = createDesktopSync(db);
+  const calls: unknown[][] = [];
+  const { app, inject } = await createAuthenticatedApi({
+    db,
+    sync: {
+      ...sync,
+      async confirmEnrollment(...args) {
+        calls.push(args);
+        return sync.status();
+      },
+    },
+  });
+  const confirm = (payload: object) =>
+    inject({ method: "POST", url: "/api/sync/enroll/confirm", payload });
+  try {
+    for (const payload of [
+      { token: "preview" },
+      { token: "preview", confirmed: false },
+      { token: "preview", confirmed: "true" },
+      { token: "preview", suffix: "12345678" },
+    ]) {
+      const result = await confirm(payload);
+      assert.equal(result.statusCode, 400, result.body);
+    }
+    assert.deepEqual(calls, []);
+    const result = await confirm({ token: "preview", confirmed: true });
+    assert.equal(result.statusCode, 200, result.body);
+    assert.deepEqual(calls, [["preview", true]]);
+  } finally {
+    await app.close();
+    db.close();
+  }
+});
+
+test("device approval validates commands and requires an unlocked session and fresh confirmation", async () => {
+  const db = openDatabase(":memory:"), sync = createDesktopSync(db);
+  const requestId = "a".repeat(32), expiresAt = Date.now() + 60_000;
+  const calls: unknown[] = [];
+  const { app, inject } = await createAuthenticatedApi({
+    db,
+    sync: {
+      ...sync,
+      async deviceApproval(command) {
+        calls.push(command);
+        if (command.type === "list") throw new Error("Sign in to Google Drive before synchronizing");
+        return { phase: "waiting", requestId, expiresAt };
+      },
+    },
+  });
+  const url = "/api/sync/device-approval";
+  const post = (payload: object, headers?: Record<string, string>) => inject({ method: "POST", url, payload, headers });
+  try {
+    const locked = await app.inject({ method: "POST", url, headers: { host: "localhost" }, payload: { type: "begin" } });
+    assert.equal(locked.statusCode, 401, locked.body);
+    const wrongOrigin = await post({ type: "begin" }, { origin: "https://example.invalid" });
+    assert.equal(wrongOrigin.statusCode, 403, wrongOrigin.body);
+    for (const payload of [
+      {}, { type: "unexpected" }, { type: "poll" }, { type: "poll", requestId: "invalid" },
+      { type: "begin", requestId }, { type: "approve", requestId, code: "1000 2000 3000", secret: "fake" },
+    ]) {
+      const response = await post(payload);
+      assert.equal(response.statusCode, 400, response.body);
+    }
+    const approve = { type: "approve", requestId, code: "1000 2000 3000" };
+    const pinRequired = await post(approve);
+    assert.equal(pinRequired.json().code, "pin_required");
+    assert.deepEqual(calls, []);
+    const approved = await post(approve, { "x-app-pin": "123456" });
+    assert.equal(approved.statusCode, 200, approved.body);
+    assert.equal(approved.headers["cache-control"], "no-store");
+    assert.deepEqual(approved.json(), { phase: "waiting", requestId, expiresAt });
+    assert.deepEqual(calls, [approve]);
+    const signedOut = await post({ type: "list" });
+    assert.equal(signedOut.statusCode, 409, signedOut.body);
+    assert.match(signedOut.body, /Sign in to Google Drive/);
+  } finally { await app.close(); db.close(); }
 });
 
 test("the automatic sync setting is local and an automatic request cannot start first setup", async () => {

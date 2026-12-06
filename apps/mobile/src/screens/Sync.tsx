@@ -1,10 +1,14 @@
-import { useState } from "react";
-import { View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { setStringAsync } from "expo-clipboard";
+import { AppState, View } from "react-native";
 import { Button, Checkbox, Text, List, Switch } from "react-native-paper";
 import type { Database } from "@financial-life/data/database";
 import { mobileSync } from "../sync/runtime";
+import { AndroidPairingHost } from "../sync/android-device-pairing";
 import {
   chooseVersion,
+  approvalMessage,
+  isApprovalActive,
   googleSignInMessage,
   replacementSources,
   syncPhaseLabel,
@@ -14,15 +18,20 @@ import type {
   JoinPreview,
   ReplacementPreview,
   SyncStart,
+  DeviceApprovalState,
+  DeviceApprovalProgress,
+  DeviceApprovalCommand,
 } from "@financial-life/sync/presentation";
 import { Page, Section, Notice, Field, Row, ErrorMessage } from "../components";
 import { shareJson } from "../transfer";
 export function Sync({
   db,
   onChanged,
+  active,
 }: {
   db: Database;
   onChanged: () => void;
+  active: boolean;
 }) {
   const sync = mobileSync(db),
     status = sync.status();
@@ -30,13 +39,15 @@ export function Sync({
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
   const signedIn = sync.isSignedIn();
+  const [adding, setAdding] = useState(false);
+  const [approval, setApproval] = useState<DeviceApprovalProgress | null>(null);
+  const [requests, setRequests] = useState<Extract<DeviceApprovalState, { phase: "list" }>["requests"]>([]);
+  const polling = useRef<Promise<void> | null>(null);
   const [secret, setSecret] = useState(""),
     [setup, setSetup] = useState<Exclude<
       SyncStart,
       { action: "synced" }
     > | null>(null),
-    [saved, setSaved] = useState(false),
-    [suffix, setSuffix] = useState(""),
     [join, setJoin] = useState<JoinPreview | null>(null),
     [replacement, setReplacement] = useState<ReplacementPreview | null>(null),
     [confirmed, setConfirmed] = useState(false);
@@ -48,6 +59,7 @@ export function Sync({
     setError("");
     setMessage("");
     try {
+      await polling.current;
       await action();
     } catch (e) {
       setError(ErrorMessage(e));
@@ -60,16 +72,65 @@ export function Sync({
   }
   const clearPreview = () => {
     setSetup(null);
-    setSaved(false);
-    setSuffix("");
     setSecret("");
     setJoin(null);
     setReplacement(null);
     setConfirmed(false);
+    setAdding(false);
+    setApproval(null);
+    setRequests([]);
   };
+  function showApproval(result: DeviceApprovalState) {
+    if (result.phase === "list") {
+      setRequests(result.requests);
+    } else if (result.phase === "preview") {
+      setJoin(result.preview);
+      setAdding(false);
+      setApproval(null);
+      setConfirmed(false);
+    } else if (result.phase === "complete") {
+      setAdding(false);
+      setApproval(null);
+      setRequests((current) => current.filter((value) => value.requestId !== result.requestId));
+      setMessage(adding ? "Shared dataset connected." : "New device approved.");
+      if (adding) onChanged();
+    } else {
+      setApproval(result);
+    }
+  }
+  const approvalAction = async (command: DeviceApprovalCommand) => showApproval(await sync.deviceApproval(command));
+  const requestId = isApprovalActive(approval) ? approval?.requestId : undefined;
+  useEffect(() => {
+    if (!active || busy || !signedIn || (!requestId && (!status.enrolled || setup || join || replacement || approval))) return;
+    const command: DeviceApprovalCommand = requestId ? { type: "poll", requestId } : { type: "list" };
+    let pollingEnabled = true;
+    let timer: ReturnType<typeof setTimeout>;
+    function tick() {
+      if (AppState.currentState !== "active") {
+        timer = setTimeout(tick, 1000);
+        return;
+      }
+      const current = sync.deviceApproval(command).then((result) => {
+        if (pollingEnabled) showApproval(result);
+      }).catch((failure: unknown) => {
+        if (pollingEnabled && requestId && !/wait for it to finish|operation is already running/i.test(ErrorMessage(failure))) {
+          setApproval(null);
+          setError(ErrorMessage(failure));
+        }
+      }).finally(() => {
+        if (polling.current === current) polling.current = null;
+        if (pollingEnabled) timer = setTimeout(tick, requestId ? 1500 : 6000);
+      });
+      polling.current = current;
+    }
+    timer = setTimeout(tick, requestId ? 1000 : 500);
+    return () => { pollingEnabled = false; clearTimeout(timer); };
+  }, [active, busy, signedIn, requestId, status.enrolled, approval?.phase, setup, join, replacement, sync]);
   const counts = join?.counts ?? replacement?.counts;
-  const setupPending = !!setup || !!join || !!replacement;
+  const setupPending = !!setup || !!join || !!replacement || adding || isApprovalActive(approval);
   return (
+    <>
+    <AndroidPairingHost pairing={sync.pairing} />
     <Page>
       <Notice>
         Sign in to Google, then choose Sync now to set up this phone or check for
@@ -78,7 +139,7 @@ export function Sync({
       <Section title="Google account">
         <Notice>
           Devices signed in to the same Google account find the shared dataset
-          automatically. A new device needs the recovery secret once.
+          automatically. Approve a new device from a connected device or use your recovery secret.
         </Notice>
         <Button
           mode={signedIn ? "outlined" : "contained"}
@@ -86,6 +147,7 @@ export function Sync({
           onPress={() =>
             run(async () => {
               const result = await sync.signIn();
+              if (result.connected) clearPreview();
               setMessage(googleSignInMessage(result));
             })
           }
@@ -157,7 +219,11 @@ export function Sync({
               const result = await sync.startSync();
               if (result.action === "synced")
                 setMessage("Exchange finished. Review the current status.");
-              else setSetup(result);
+              else if (result.action === "create") setSetup(result);
+              else {
+                setAdding(true);
+                await approvalAction({ type: "begin" });
+              }
             })
           }
           contentStyle={{ minHeight: 48 }}
@@ -277,28 +343,35 @@ export function Sync({
       {setup?.action === "create" && (
         <Section title="Save your recovery secret">
           <Notice>
-            Save this secret separately before creating the shared dataset.
-            Google sign-in cannot recover it.
+            Save the complete secret in a password manager. You can use it
+            to unlock your dataset on another device.
           </Notice>
           <Text selectable>{setup.secret}</Text>
-          <Checkbox.Item
-            label="I saved the recovery secret separately"
-            status={saved ? "checked" : "unchecked"}
+          <Button
             disabled={busy}
-            onPress={() => setSaved(!saved)}
-            labelStyle={{ flexShrink: 1 }}
-          />
-          <Field
-            label="Last 8 characters of the recovery secret"
-            value={suffix}
-            onChange={setSuffix}
-          />
+            onPress={async () => {
+              setError("");
+              setMessage("");
+              try {
+                if (await setStringAsync(setup.secret, { android: { isSensitive: true } })) {
+                  setMessage("Recovery secret copied.");
+                  return;
+                }
+              } catch {
+                // The secret remains selectable.
+              }
+              setError("Could not copy the recovery secret. Select and copy it manually.");
+            }}
+            contentStyle={{ minHeight: 48 }}
+          >
+            Copy recovery secret
+          </Button>
           <Button
             mode="contained"
-            disabled={busy || !saved || suffix !== setup.secret.slice(-8)}
+            disabled={busy}
             onPress={() =>
               run(async () => {
-                await sync.confirmEnrollment(setup.token, suffix);
+                await sync.confirmEnrollment(setup.token, true);
                 clearPreview();
                 setMessage(
                   "Shared dataset created. Review the current sync status.",
@@ -307,7 +380,7 @@ export function Sync({
             }
             contentStyle={{ minHeight: 48 }}
           >
-            Create and sync
+            I saved my recovery secret
           </Button>
           <Button
             disabled={busy}
@@ -321,6 +394,64 @@ export function Sync({
           >
             Cancel setup
           </Button>
+        </Section>
+      )}
+      {status.enrolled && !setupPending && !approval && requests.length > 0 && (
+        <Section title="Device approval requests">
+          {requests.map((item) => (
+            <Row key={item.requestId} title="New device" detail={`Expires at ${new Date(item.expiresAt).toLocaleTimeString()}`}>
+              <Button mode="outlined" disabled={busy} contentStyle={{ minHeight: 48 }}
+                onPress={() => run(() => approvalAction({ type: "inspect", requestId: item.requestId }))}>
+                Review request
+              </Button>
+            </Row>
+          ))}
+        </Section>
+      )}
+      {(adding || approval) && (
+        <Section title={adding ? "Approve this device" : "Approve a new device"}>
+          <Text accessibilityLiveRegion="polite">{approvalMessage(approval, adding)}</Text>
+          {approval?.phase === "compare" && (
+            <Text variant="headlineSmall" selectable accessibilityLiveRegion="polite" style={{ fontVariant: ["tabular-nums"] }}>
+              {approval.code}
+            </Text>
+          )}
+          {approval?.phase === "compare" && (
+            <Button mode="contained" disabled={busy} contentStyle={{ minHeight: 48 }} onPress={() => run(() => approvalAction({
+              type: "approve", requestId: approval.requestId, code: approval.code,
+            }))}>{adding ? "Codes match" : "Approve"}</Button>
+          )}
+          {requestId && (
+            <Button mode="outlined" disabled={busy} contentStyle={{ minHeight: 48 }}
+              onPress={() => run(() => approvalAction({ type: "cancel", requestId }))}>
+              {approval?.phase === "compare" ? "Codes do not match" : "Cancel approval"}
+            </Button>
+          )}
+          {adding && !requestId && (
+            <Button mode="contained" disabled={busy} contentStyle={{ minHeight: 48 }}
+              onPress={() => run(() => approvalAction({ type: "begin" }))}>Try again</Button>
+          )}
+          {adding && (
+            <Button disabled={busy} contentStyle={{ minHeight: 48 }} onPress={() => run(async () => {
+              if (requestId) {
+                try {
+                  const result = await sync.deviceApproval({ type: "cancel", requestId });
+                  if (result.phase === "complete" || result.phase === "preview") return showApproval(result);
+                }
+                catch { await sync.cancelSetup(); }
+              }
+              setAdding(false);
+              setApproval(null);
+              setSetup({ action: "unlock" });
+            })}>Use recovery secret</Button>
+          )}
+          {adding && !requestId && (
+            <Button disabled={busy} contentStyle={{ minHeight: 48 }}
+              onPress={() => run(async () => { await sync.cancelSetup(); clearPreview(); })}>Cancel setup</Button>
+          )}
+          {!adding && !requestId && (
+            <Button contentStyle={{ minHeight: 48 }} onPress={() => setApproval(null)}>Back to requests</Button>
+          )}
         </Section>
       )}
       {setup?.action === "unlock" && (
@@ -519,5 +650,6 @@ export function Sync({
         ))}
       </Section>
     </Page>
+    </>
   );
 }

@@ -45,6 +45,9 @@ import type { Connection, Drive, Snapshot } from "./remote.ts";
 import { discoverDataset } from "./discovery.ts";
 import { TemporarySyncError } from "./network.ts";
 import { isOpeningSyncDue } from "./automatic.ts";
+import { createDeviceApproval } from "./device-approval.ts";
+import type { ApprovalDrive, DeviceApprovalCommand, DeviceApprovalState, JoinPreview } from "./device-approval.ts";
+import type { DevicePairingFactory } from "./device-pairing.ts";
 
 export interface KeyStore {
   getKey(datasetId: string): Promise<Uint8Array | null>;
@@ -80,6 +83,7 @@ type Options = {
   };
   configuration: BackupConfiguration;
   webClientId: string;
+  approval?: { drive: ApprovalDrive; createPairing: DevicePairingFactory };
 };
 type Enrollment = {
   token: string;
@@ -111,6 +115,27 @@ export function createCoordinator(options: Options) {
   initializeSupport(db);
   const capture = () => backups.createBackup(db, configuration),
     validate = backups.validateBackup;
+  const approval = options.approval && createDeviceApproval({
+    ...options.approval,
+    newId,
+    readKey: keyFor,
+    checkScope: async (scope) => {
+      await inspectDiscovery(scope.connection);
+      if (property<string>(db, "googleAccount") !== scope.accountId ||
+          (connection() ? "connected" : "new") !== scope.role)
+        throw new Error("This device approval account or dataset changed");
+    },
+    join: async (c, key, check) => {
+      const preview = await stageJoinOperation(c, key, check);
+      if (preview.replacing) return preview;
+      try {
+        await confirmJoinOperation(preview.token, true, check);
+      } catch (error) {
+        await discardSetupPreviews();
+        throw error;
+      }
+    },
+  });
   const fingerprint = () =>
     sha256(canonical([datasetGeneration(db), capture().data, configuration]));
   const connection = (previewToken?: string) => {
@@ -258,6 +283,25 @@ export function createCoordinator(options: Options) {
       if (!found)
         throw new Error("No synchronized dataset was found. Choose Sync now to create one.");
       return previewJoinOperation(found, secret);
+    });
+  }
+  async function deviceApproval(command: DeviceApprovalCommand): Promise<DeviceApprovalState> {
+    return run(async () => {
+      if (!approval) throw new Error("Device approval is unavailable. Use your recovery secret.");
+      const current = connection();
+      let found;
+      try {
+        found = await inspectDiscovery(current);
+      } catch (error) {
+        if (!(error instanceof TemporarySyncError)) approval.reset();
+        throw error;
+      }
+      const accountId = property<string>(db, "googleAccount");
+      if (!found || !accountId) {
+        approval.reset();
+        throw new Error("No synchronized dataset was found for device approval");
+      }
+      return approval.command(command, { accountId, connection: found, role: current ? "connected" : "new" });
     });
   }
   async function keyFor(c: Connection) {
@@ -448,20 +492,18 @@ export function createCoordinator(options: Options) {
       connection: c,
     };
   }
-  async function confirmEnrollment(token: string, suffix: string) {
+  async function confirmEnrollment(token: string, confirmed: boolean) {
     return run(async () => {
       const p = property<Enrollment>(db, "pendingEnrollment");
       if (!p || p.token !== token)
         throw new Error("Enrollment preview changed. Prepare it again.");
-      const key = await keys.getKey(p.connection.datasetId);
-      if (
-        !key ||
-        sha256(hex(key)) !== p.keyFingerprint ||
-        formatRecoverySecret(key).slice(-8) !== suffix
-      )
+      if (confirmed !== true)
         throw new Error(
           "Confirm that the complete recovery secret was saved separately",
         );
+      const key = await keys.getKey(p.connection.datasetId);
+      if (!key || sha256(hex(key)) !== p.keyFingerprint)
+        throw new Error("Enrollment recovery secret changed. Prepare it again.");
       if (p.fingerprint !== fingerprint())
         throw new Error("Financial records changed; prepare enrollment again");
       if (property<string>(db, "googleAccount") && await inspectDiscovery())
@@ -483,10 +525,12 @@ export function createCoordinator(options: Options) {
     return run(() => previewJoinOperation(raw, secret));
   }
   async function previewJoinOperation(raw: unknown, secret: string) {
+    approval?.reset();
+    return stageJoinOperation(validateConnection(raw), parseRecoverySecret(secret));
+  }
+  async function stageJoinOperation(c: Connection, key: Uint8Array, check?: () => Promise<void>): Promise<JoinPreview> {
     requireNoRecordConflict();
-    const c = validateConnection(raw),
-      key = parseRecoverySecret(secret),
-      snapshot = await downloadSnapshot(db, drive, crypto, key, c);
+    const snapshot = await downloadSnapshot(db, drive, crypto, key, c);
     checkKnown(snapshot, c);
     if (snapshot.selection.status !== "ready")
       throw new Error(
@@ -503,8 +547,15 @@ export function createCoordinator(options: Options) {
       remoteFingerprint: remoteFingerprint(snapshot, generation),
       newKey,
     };
+    await check?.();
     putProperty(db, "pendingJoin", p);
-    await keys.setKey(c.datasetId, key);
+    try {
+      await keys.setKey(c.datasetId, key);
+      await check?.();
+    } catch (error) {
+      if (check) await discardSetupPreviews();
+      throw error;
+    }
     return {
       token: p.token,
       replacing: Object.values(capture().data).some(
@@ -519,54 +570,56 @@ export function createCoordinator(options: Options) {
     };
   }
   async function confirmJoin(token: string, confirmed: boolean) {
-    return run(async () => {
-      requireNoRecordConflict();
-      const p = property<Join>(db, "pendingJoin");
-      if (!confirmed || !p || p.token !== token)
-        throw new Error("Confirm the replacement and retained recovery copy");
-      if (property<string>(db, "googleAccount")) await inspectDiscovery(p.connection);
-      const key = await keys.getKey(p.connection.datasetId);
-      if (!key)
-        throw new Error("The recovery secret is missing from secure storage");
-      const snapshot = await downloadSnapshot(
+    return run(() => confirmJoinOperation(token, confirmed));
+  }
+  async function confirmJoinOperation(token: string, confirmed: boolean, check?: () => Promise<void>) {
+    requireNoRecordConflict();
+    const p = property<Join>(db, "pendingJoin");
+    if (!confirmed || !p || p.token !== token)
+      throw new Error("Confirm the replacement and retained recovery copy");
+    if (property<string>(db, "googleAccount")) await inspectDiscovery(p.connection);
+    const key = await keys.getKey(p.connection.datasetId);
+    if (!key)
+      throw new Error("The recovery secret is missing from secure storage");
+    const snapshot = await downloadSnapshot(
+      db,
+      drive,
+      crypto,
+      key,
+      p.connection,
+    );
+    checkKnown(snapshot, p.connection);
+    if (
+      snapshot.selection.status !== "ready" ||
+      remoteFingerprint(snapshot, snapshot.selection.generation) !==
+        p.remoteFingerprint
+    )
+      throw new Error("Shared data changed; preview the connection again");
+    await check?.();
+    if (fingerprint() !== p.fingerprint)
+      throw new Error("Local records changed; preview the connection again");
+    const generation = snapshot.selection.generation,
+      result = candidate(snapshot, generation);
+    db.transaction(() => {
+      archiveReplica(db, capture());
+      resetForReplacement();
+      enrollReplica(db, generation, emptyBackup(result.backup), []);
+      ingest(db, publishedBatches(snapshot, generation), snapshot.documents);
+      applyReplica(
         db,
-        drive,
-        crypto,
-        key,
-        p.connection,
+        result.backup,
+        result.frontier,
+        replicaToken(db),
+        validate,
       );
-      checkKnown(snapshot, p.connection);
-      if (
-        snapshot.selection.status !== "ready" ||
-        remoteFingerprint(snapshot, snapshot.selection.generation) !==
-          p.remoteFingerprint
-      )
-        throw new Error("Shared data changed; preview the connection again");
-      if (fingerprint() !== p.fingerprint)
-        throw new Error("Local records changed; preview the connection again");
-      const generation = snapshot.selection.generation,
-        result = candidate(snapshot, generation);
-      db.transaction(() => {
-        archiveReplica(db, capture());
-        resetForReplacement();
-        enrollReplica(db, generation, emptyBackup(result.backup), []);
-        ingest(db, publishedBatches(snapshot, generation), snapshot.documents);
-        applyReplica(
-          db,
-          result.backup,
-          result.frontier,
-          replicaToken(db),
-          validate,
-        );
-        bind(p.connection, generation, key);
-        setProgress(
-          "up-to-date",
-          "Shared financial data applied; previous records retained",
-          new Date().toISOString(),
-        );
-      }).immediate();
-      return status();
-    });
+      bind(p.connection, generation, key);
+      setProgress(
+        "up-to-date",
+        "Shared financial data applied; previous records retained",
+        new Date().toISOString(),
+      );
+    }).immediate();
+    return status();
   }
   function blockedReplacement(reason: string, details: unknown) {
     const prior = replicaStatus(db);
@@ -945,6 +998,7 @@ export function createCoordinator(options: Options) {
         deleteProperty(db, "pendingReplacement");
       else throw new Error("This setup preview is no longer available");
       if (!s.enrolled) {
+        approval?.reset();
         deleteProperty(db, "googleAccount");
         setProgress(
           "not-connected",
@@ -1006,6 +1060,8 @@ export function createCoordinator(options: Options) {
     prepareEnrollment,
     startSync,
     previewDiscoveredJoin,
+    deviceApproval,
+    resetDeviceApproval: () => approval?.reset(),
     confirmEnrollment,
     previewJoin,
     confirmJoin,

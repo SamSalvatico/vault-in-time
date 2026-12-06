@@ -60,7 +60,7 @@ export function createDesktopAuthorization({
     await verify(token);
     return token;
   }
-  async function withAccess<T>(operation: () => Promise<T>): Promise<T> {
+  async function withAccess<T>(operation: () => Promise<T>, reportFailure = true): Promise<T> {
     if (busy)
       throw new Error("A Google authorization operation is already running");
     busy = true;
@@ -68,7 +68,7 @@ export function createDesktopAuthorization({
       try {
         exchangeToken = await accessToken();
       } catch (error) {
-        if (!(error instanceof TemporarySyncError)) onAccessFailure?.();
+        if (reportFailure && !(error instanceof TemporarySyncError)) onAccessFailure?.();
         throw error;
       }
       return await operation();

@@ -1,5 +1,14 @@
 {
-  "name":"@financial-life/sync","version":"0.1.0","private":true,"type":"module",
-  "exports":{"./*":"./src/*.ts"},
-  "dependencies":{"@financial-life/data":"workspace:*","@financial-life/domain":"workspace:*"}
+  "name": "@financial-life/sync",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@financial-life/data": "workspace:*",
+    "@financial-life/domain": "workspace:*",
+    "@matrix-org/matrix-sdk-crypto-wasm": "18.9.2"
+  }
 }

@@ -2,6 +2,7 @@ import { canonical, MAX_BYTES } from "./protocol.ts";
 import { isTemporaryStatus, syncFetch, TemporarySyncError } from "./network.ts";
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 export const MAX_FOLDER_FILES = 10_000;
+export const MAX_APPROVAL_BYTES = 16_384;
 export type DriveFile = {
   id: string;
   name: string;
@@ -28,6 +29,7 @@ export function createDrive(
     path: string,
     init: RequestInit = {},
     conflict = false,
+    maxBytes = 2 * MAX_BYTES + 10000,
   ) {
     const token = await getToken();
     if (!token) throw new Error("Drive authorization is required");
@@ -55,7 +57,7 @@ export function createDrive(
           ),
           { status: response.status },
         );
-      const limit = forbidden ? 16_384 : 2 * MAX_BYTES + 10000;
+      const limit = forbidden ? 16_384 : maxBytes;
       if (Number(response.headers.get("Content-Length")) > limit)
         throw new Error("Drive content is too large");
       if (forbidden && !response.body?.getReader) throw authorizationError();
@@ -319,15 +321,22 @@ export function createDrive(
     if (content.length > 2 * MAX_BYTES + 10000)
       throw new Error("Drive content is too large");
     if (!name || name.length > 255) throw new Error("Drive: invalid file name");
-    // The boundary cannot occur in the content. Retries reuse the same allocated Drive ID and bytes.
-    let boundary = "financial-life-batch";
-    while (content.includes(boundary)) boundary += "x";
-    const meta = JSON.stringify({
-      id,
-      name,
-      parents: [folderId],
-      mimeType: "application/octet-stream",
+    return createBlob(id, name, content, { parents: [folderId] }, async (old) => {
+      if (!old.parents.includes(folderId)) throw new Error("Drive: immutable file belongs to another folder");
+      return read(id);
     });
+  }
+  async function createBlob(
+    id: string,
+    name: string,
+    content: string,
+    fields: { parents: string[] } | { appProperties: Record<string, string> },
+    readRetry: (old: DriveFile) => Promise<string>,
+  ) {
+    const meta = JSON.stringify({ id, name, mimeType: "application/octet-stream", ...fields });
+    // The boundary cannot occur in either part. A retry sends the same bytes and file ID.
+    let boundary = "financial-life-batch";
+    while (content.includes(boundary) || meta.includes(boundary)) boundary += "x";
     const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: application/octet-stream\r\n\r\n${content}\r\n--${boundary}--`;
     const response = await request(
       "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id",
@@ -341,16 +350,60 @@ export function createDrive(
     if (response.conflict) {
       const old = await metadata(id);
       if (old.trashed) throw new Error("Drive: immutable file is trashed");
-      if (!old.parents.includes(folderId))
-        throw new Error("Drive: immutable file belongs to another folder");
       if (
         old.name !== name ||
         old.mimeType !== "application/octet-stream" ||
-        (await read(id)) !== content
+        (await readRetry(old)) !== content
       )
         throw new Error("Drive: immutable retry content differs");
     } else if (JSON.parse(response.text).id !== id)
       throw new Error("Drive: created file identity mismatch");
+  }
+  async function readApproval(id: string) {
+    return (await request(`files/${identifier(id)}?alt=media`, {}, false, MAX_APPROVAL_BYTES)).text;
+  }
+  async function writeApproval(id: string, scope: string, requestId: string, index: boolean, content: string) {
+    identifier(id);
+    identifier(scope);
+    identifier(requestId);
+    if (new TextEncoder().encode(content).length > MAX_APPROVAL_BYTES) throw new Error("Drive: approval message is too large");
+    const appProperties = {
+      financialLifeApproval: scope,
+      financialLifeApprovalRequest: requestId,
+      financialLifeApprovalIndex: index ? "1" : "0",
+    };
+    return createBlob(id, "Vault In Time Device Approval", content, { appProperties }, async (old) => {
+      if (Object.entries(appProperties).some(([key, value]) => old.appProperties?.[key] !== value))
+        throw new Error("Drive: immutable approval identity differs");
+      return readApproval(id);
+    });
+  }
+  async function listApprovals(scope: string, since: number, requestId?: string) {
+    const match = (key: string, value: string) => `appProperties has { key='${key}' and value='${identifier(value)}' }`;
+    const q = [
+      "trashed = false",
+      `createdTime > '${new Date(since).toISOString()}'`,
+      match("financialLifeApproval", scope),
+      requestId ? match("financialLifeApprovalRequest", requestId) : match("financialLifeApprovalIndex", "1"),
+    ].join(" and ");
+    const ids = new Set<string>(), cursors = new Set<string>();
+    let token = "";
+    for (let page = 0; page < 4; page++) {
+      const params = new URLSearchParams({ q, spaces: "drive", pageSize: "100", fields: "files(id),nextPageToken,incompleteSearch" });
+      if (token) params.set("pageToken", token);
+      const value = await json("files?" + params);
+      if (value.incompleteSearch || !Array.isArray(value.files)) throw new Error("Drive: incomplete device approval listing");
+      for (const file of value.files) {
+        if (typeof file?.id !== "string") throw new Error("Drive: malformed device approval listing");
+        ids.add(identifier(file.id));
+      }
+      if (value.nextPageToken === undefined || value.nextPageToken === "") return [...ids];
+      if (typeof value.nextPageToken !== "string" || cursors.has(value.nextPageToken))
+        throw new Error("Drive: invalid device approval page token");
+      cursors.add(value.nextPageToken);
+      token = value.nextPageToken;
+    }
+    throw new Error("Drive: too many device approval messages");
   }
   return {
     allocateId,
@@ -362,5 +415,8 @@ export function createDrive(
     metadata,
     createFolder,
     createImmutable,
+    listApprovals,
+    readApproval,
+    writeApproval,
   };
 }

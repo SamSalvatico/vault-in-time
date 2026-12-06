@@ -106,6 +106,42 @@ test("immutable upload retries only identical generated-ID content in the expect
     /folder/,
   );
 });
+test("Drive locates approval messages by scope and request independently of dataset files", async () => {
+  const drive = createDrive(async () => "test-token", async (url) => {
+    const query = new URL(url).searchParams.get("q") ?? "";
+    assert.match(query, /key='financialLifeApproval' and value='scope'/);
+    assert.match(query, /key='financialLifeApprovalRequest' and value='request-id'/);
+    assert.match(query, /createdTime > '2026-12-06T00:00:00.000Z'/);
+    return json({ files: [{ id: "approval-message" }] });
+  });
+  assert.deepEqual(await drive.listApprovals("scope", Date.UTC(2026, 11, 6), "request-id"), ["approval-message"]);
+});
+
+test("Drive retries an approval outside the dataset folder only if its tags and bytes match", async () => {
+  const appProperties = {
+    financialLifeApproval: "scope",
+    financialLifeApprovalRequest: "request-id",
+    financialLifeApprovalIndex: "1",
+  };
+  const bodies: string[] = [];
+  const drive = createDrive(async () => "test-token", async (url, init) => {
+    if (init?.method === "POST") {
+      const body = String(init.body);
+      bodies.push(body);
+      const metadata = JSON.parse(body.split("\r\n")[3]!);
+      assert.equal(metadata.id, "message-id");
+      assert.deepEqual(metadata.appProperties, { ...appProperties, financialLifeApprovalRequest: bodies.length > 2 ? "another-request" : "request-id" });
+      assert.equal(metadata.parents, undefined);
+      return json({}, 409);
+    }
+    if (url.endsWith("alt=media")) return new Response("public approval bytes");
+    return json({ id: "message-id", name: "Vault In Time Device Approval", mimeType: "application/octet-stream", parents: ["root"], appProperties });
+  });
+  await drive.writeApproval("message-id", "scope", "request-id", true, "public approval bytes");
+  await drive.writeApproval("message-id", "scope", "request-id", true, "public approval bytes");
+  assert.equal(bodies[0], bodies[1]);
+  await assert.rejects(() => drive.writeApproval("message-id", "scope", "another-request", true, "public approval bytes"), /approval identity differs/);
+});
 test("Drive refuses malformed metadata, authorization errors and oversized downloads", async () => {
   await assert.rejects(
     () =>

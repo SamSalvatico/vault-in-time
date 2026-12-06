@@ -422,7 +422,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
             }} /></div>
             <div hidden={view !== "calendar"}><Calendar active={view === "calendar"} accounts={accounts} instruments={instruments} revision={revision} onSaved={changed} onPendingChange={setPending}/></div>
             <div hidden={view !== "review"}><Review active={view === "review"} instruments={instruments} revision={revision} onSaved={changed} onPendingChange={setPending} onCorrect={navigateTo}/></div>
-            <div hidden={view !== "sync"}><Sync onStatus={setSyncStatus} currentStatus={syncStatus}/></div>
+            <div hidden={view !== "sync"}><Sync onStatus={setSyncStatus} currentStatus={syncStatus} active={view === "sync" && !syncPaused}/></div>
             {view === "sync" || view === "overview" ? null : view === "settings" ? <Settings onPendingChange={setPending} onSaved={changed} onOpenGuide={() => openReference("instrument-guide", "settings")} onOpenTaxRules={() => openReference("shared-tax-rules", "settings")}
               samplePortfolioEnabled={samplePortfolioEnabled} samplePortfolioLoadError={samplePortfolioLoadError}
               onSamplePortfolioChange={changeSamplePortfolio} onRetrySamplePortfolio={() => {

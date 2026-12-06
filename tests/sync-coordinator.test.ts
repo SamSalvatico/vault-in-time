@@ -14,6 +14,7 @@ import { createCoordinator } from "../packages/sync/src/coordinator.ts";
 import { blockReplica } from "../packages/sync/src/local.ts";
 import { TemporarySyncError } from "../packages/sync/src/network.ts";
 import { nodeCrypto } from "../packages/sync/src/node-crypto.ts";
+import { createNodeDevicePairing } from "../packages/sync/src/node-device-pairing.ts";
 import { replicaStatus } from "../packages/sync/src/local.ts";
 import {
   createMetadata,
@@ -40,6 +41,24 @@ class Cloud {
   >();
   afterCreate: ((name: string) => void | Promise<void>) | null = null;
   afterFolder: (() => Promise<void>) | null = null;
+  afterApproval: (() => void) | null = null;
+  approvalWrites: string[] = [];
+  approvals = new Map<string, { scope: string; requestId: string; index: boolean; content: string }>();
+  async writeApproval(id: string, scope: string, requestId: string, index: boolean, content: string) {
+    this.approvalWrites.push(id);
+    const message = { scope, requestId, index, content };
+    const before = this.approvals.get(id);
+    if (before) assert.deepEqual(message, before);
+    else this.approvals.set(id, message);
+    this.afterApproval?.();
+  }
+  async listApprovals(scope: string, _since: number, requestId?: string) {
+    return [...this.approvals].flatMap(([id, message]) =>
+      message.scope === scope && (requestId ? requestId === message.requestId : message.index) ? [id] : []);
+  }
+  async readApproval(id: string) {
+    return this.approvals.get(id)!.content;
+  }
   async accountId() {
     return this.account;
   }
@@ -105,9 +124,20 @@ test("Sync now creates from either device only after separate recovery-secret re
     assert.equal(result.action, "create");
     if (result.action !== "create") throw new Error("Expected creation");
     assert.equal(cloud.files.size, 0);
-    await assert.rejects(() => first.sync.confirmEnrollment(result.token, "incorrect"));
+    await assert.rejects(
+      () => first.sync.confirmEnrollment(result.token, false),
+      /confirm.*recovery secret/i,
+    );
+    await assert.rejects(
+      () => Reflect.apply(first.sync.confirmEnrollment, undefined, [result.token]),
+      /confirm.*recovery secret/i,
+    );
+    await assert.rejects(
+      () => first.sync.confirmEnrollment("stale-token", true),
+      /enrollment preview changed/i,
+    );
     assert.equal(cloud.files.size, 0);
-    await first.sync.confirmEnrollment(result.token, result.secret.slice(-8));
+    await first.sync.confirmEnrollment(result.token, true);
     assert.equal(first.sync.status().phase, "up-to-date");
     assert.deepEqual(createBackup(first.db, config).data, before);
     assert.equal((await first.restart().startSync()).action, "synced");
@@ -117,7 +147,7 @@ test("a new device discovers legacy desktop data without metadata transfer and c
   const cloud = new Cloud(), desktop = device(cloud, true), phone = device(cloud, true);
   try {
     const enrolled = await desktop.sync.prepareEnrollment();
-    await desktop.sync.confirmEnrollment(enrolled.token, enrolled.secret.slice(-8));
+    await desktop.sync.confirmEnrollment(enrolled.token, true);
     const key = desktop.keys.keys.get(enrolled.connection.datasetId)!.slice();
     phone.db.prepare("UPDATE accounts SET institution='Unsynced phone' WHERE id=?").run(fixture.data.accounts[0].id);
     const before = createBackup(phone.db, config).data;
@@ -141,7 +171,7 @@ test("an empty new device reports no local replacement before joining the discov
   const cloud = new Cloud(), desktop = device(cloud, true), phone = device(cloud);
   try {
     const p = await desktop.sync.prepareEnrollment();
-    await desktop.sync.confirmEnrollment(p.token, p.secret.slice(-8));
+    await desktop.sync.confirmEnrollment(p.token, true);
     const preview = await phone.sync.previewDiscoveredJoin(p.secret);
     assert.equal(preview.replacing, false);
     await phone.sync.confirmJoin(preview.token, true);
@@ -156,7 +186,7 @@ test("missing and duplicate datasets stop discovery without changing desktop rec
   const cloud = new Cloud(), desktop = device(cloud, true);
   try {
     const p = await desktop.sync.prepareEnrollment();
-    await desktop.sync.confirmEnrollment(p.token, p.secret.slice(-8));
+    await desktop.sync.confirmEnrollment(p.token, true);
     const before = createBackup(desktop.db, config).data, key = desktop.keys.keys.get(p.connection.datasetId)!.slice();
     const folder = cloud.files.get(p.connection.folderId)!;
     cloud.files.delete(folder.id);
@@ -175,10 +205,10 @@ test("changing Google accounts after discovery or restart cannot publish or join
     const result = await desktop.sync.startSync();
     if (result.action !== "create") throw new Error("Expected creation");
     cloud.account = "different-google-account";
-    await assert.rejects(() => desktop.sync.confirmEnrollment(result.token, result.secret.slice(-8)), /Google account/i);
+    await assert.rejects(() => desktop.sync.confirmEnrollment(result.token, true), /Google account/i);
     assert.equal(cloud.files.size, 0);
     cloud.account = "google-owner";
-    await desktop.sync.confirmEnrollment(result.token, result.secret.slice(-8));
+    await desktop.sync.confirmEnrollment(result.token, true);
     const preview = await phone.sync.previewDiscoveredJoin(result.secret);
     const before = createBackup(phone.db, config).data;
     cloud.account = "different-google-account";
@@ -192,8 +222,8 @@ test("a dataset published after creation preview prevents a second dataset from 
   try {
     const a = await left.sync.startSync(), b = await right.sync.startSync();
     if (a.action !== "create" || b.action !== "create") throw new Error("Expected creation previews");
-    await left.sync.confirmEnrollment(a.token, a.secret.slice(-8));
-    await assert.rejects(() => right.sync.confirmEnrollment(b.token, b.secret.slice(-8)), /already|existing|changed|another/i);
+    await left.sync.confirmEnrollment(a.token, true);
+    await assert.rejects(() => right.sync.confirmEnrollment(b.token, true), /already|existing|changed|another/i);
     assert.equal(right.sync.status().enrolled, false);
     assert.equal((await cloud.findFolders()).length, 1);
     assert.equal((await right.sync.startSync()).action, "unlock");
@@ -204,7 +234,7 @@ test("an account change cannot preview or commit a replacement generation", asyn
   try {
     const creation = await desktop.sync.startSync();
     if (creation.action !== "create") throw new Error("Expected creation");
-    await desktop.sync.confirmEnrollment(creation.token, creation.secret.slice(-8));
+    await desktop.sync.confirmEnrollment(creation.token, true);
     const replacement = await desktop.sync.prepareReplacement("local");
     const generation = desktop.sync.status().generationId;
     const before = createBackup(desktop.db, config).data;
@@ -224,7 +254,7 @@ test("cancelled creation or unlock releases the unconnected Google account bindi
     cloud.account = "other-owner";
     const retried = await first.sync.startSync();
     if (retried.action !== "create") throw new Error("Expected new account creation");
-    await first.sync.confirmEnrollment(retried.token, retried.secret.slice(-8));
+    await first.sync.confirmEnrollment(retried.token, true);
     assert.equal((await second.sync.startSync()).action, "unlock");
     await second.sync.cancelSetup();
     cloud.account = "another-owner";
@@ -238,7 +268,7 @@ test("joining and replacement retain Google account protection across replica re
   try {
     const creation = await desktop.sync.startSync();
     if (creation.action !== "create") throw new Error("Expected creation");
-    await desktop.sync.confirmEnrollment(creation.token, creation.secret.slice(-8));
+    await desktop.sync.confirmEnrollment(creation.token, true);
     await assert.rejects(() => desktop.sync.cancelSetup(), /setup preview/i);
     const preview = await phone.sync.previewDiscoveredJoin(creation.secret);
     await phone.sync.confirmJoin(preview.token, true);
@@ -258,7 +288,7 @@ test("an interrupted unmarked legacy folder resumes with its original dataset an
   try {
     const p = await desktop.sync.prepareEnrollment();
     cloud.afterCreate = async () => { throw new Error("Interrupted initial upload"); };
-    await assert.rejects(() => desktop.sync.confirmEnrollment(p.token, p.secret.slice(-8)), /Interrupted/);
+    await assert.rejects(() => desktop.sync.confirmEnrollment(p.token, true), /Interrupted/);
     cloud.afterCreate = null;
     delete cloud.files.get(p.connection.folderId)!.appProperties;
     const originalKey = desktop.keys.keys.get(p.connection.datasetId)!.slice();
@@ -280,8 +310,8 @@ test("simultaneous creation reservations report ambiguity and retain both local 
     const gate = new Promise<void>((r) => { release = r; });
     cloud.afterFolder = async () => { if (++reservations === 2) release(); await gate; };
     const results = await Promise.allSettled([
-      left.sync.confirmEnrollment(a.token, a.secret.slice(-8)),
-      right.sync.confirmEnrollment(b.token, b.secret.slice(-8)),
+      left.sync.confirmEnrollment(a.token, true),
+      right.sync.confirmEnrollment(b.token, true),
     ]);
     assert.deepEqual(results.map((r) => r.status), ["rejected", "rejected"]);
     assert.deepEqual(createBackup(left.db, config).data, fixture.data);
@@ -292,11 +322,13 @@ test("simultaneous creation reservations report ambiguity and retain both local 
 });
 class Vault {
   keys = new Map<string, Uint8Array>();
+  afterSet: (() => void) | null = null;
   async getKey(id: string) {
     return this.keys.get(id) ?? null;
   }
   async setKey(id: string, key: Uint8Array) {
     this.keys.set(id, key.slice());
+    this.afterSet?.();
   }
   async deleteKey(id: string) {
     this.keys.delete(id);
@@ -321,6 +353,7 @@ function device(
     backups: { createBackup, validateBackup },
     configuration: config,
     webClientId: "123-test.apps.googleusercontent.com",
+    approval: { drive: cloud, createPairing: createNodeDevicePairing },
   };
   return {
     db,
@@ -329,11 +362,192 @@ function device(
     restart: () => createCoordinator(options),
   };
 }
+async function approvalDevices(populated = false) {
+  const cloud = new Cloud(), connected = device(cloud, true), next = device(cloud, populated);
+  const enrollment = await connected.sync.prepareEnrollment();
+  await connected.sync.confirmEnrollment(enrollment.token, true);
+  return { cloud, connected, next, enrollment };
+}
+type TestDevice = ReturnType<typeof device>;
+async function compareCodes(connected: TestDevice, next: TestDevice, requestId: string) {
+  await connected.sync.deviceApproval({ type: "inspect", requestId });
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const a = await next.sync.deviceApproval({ type: "poll", requestId });
+    const b = await connected.sync.deviceApproval({ type: "poll", requestId });
+    if (a.phase === "compare" && b.phase === "compare") {
+      assert.equal(a.code, b.code);
+      return a.code;
+    }
+  }
+  assert.fail("Both devices must show the same approval code");
+}
+async function finishApproval(connected: TestDevice, next: TestDevice, requestId: string) {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    await connected.sync.deviceApproval({ type: "poll", requestId });
+    const reply = await next.sync.deviceApproval({ type: "poll", requestId });
+    if (reply.phase === "complete" || reply.phase === "preview") return reply;
+  }
+  assert.fail("The approved device did not finish setup");
+}
+for (const firstConfirmation of ["connected", "new"] as const) {
+  test(`device approval joins an empty device when ${firstConfirmation} confirms first`, async () => {
+    const { cloud, connected, next, enrollment } = await approvalDevices();
+    try {
+      const request = await next.sync.deviceApproval({ type: "begin" });
+      assert.equal(request.phase, "waiting");
+      if (request.phase !== "waiting") throw new Error("Expected a request");
+      const { requestId } = request;
+      assert.deepEqual(await connected.sync.deviceApproval({ type: "list" }), {
+        phase: "list", requests: [{ requestId, expiresAt: request.expiresAt }],
+      });
+      const code = await compareCodes(connected, next, requestId);
+      const [first, second] = firstConfirmation === "connected" ? [connected, next] : [next, connected];
+      await first.sync.deviceApproval({ type: "approve", requestId, code });
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await connected.sync.deviceApproval({ type: "poll", requestId });
+        await next.sync.deviceApproval({ type: "poll", requestId });
+      }
+      assert.equal(next.keys.keys.size, 0);
+      assert.equal(next.sync.status().enrolled, false);
+      await second.sync.deviceApproval({ type: "approve", requestId, code });
+      assert.equal((await finishApproval(connected, next, requestId)).phase, "complete");
+      assert.deepEqual(createBackup(next.db, config).data, createBackup(connected.db, config).data);
+      assert.deepEqual(next.keys.keys.get(enrollment.connection.datasetId), connected.keys.keys.get(enrollment.connection.datasetId));
+      assert.ok([...cloud.approvals.values()].every(({ content }) => !content.includes(enrollment.secret)));
+      const writes = cloud.approvalWrites.length;
+      await next.sync.deviceApproval({ type: "poll", requestId });
+      assert.equal(cloud.approvalWrites.length, writes);
+    } finally { connected.db.close(); next.db.close(); }
+  });
+}
+
+test("device approval stages a replacement preview and rejects a local edit after preview", async () => {
+  const { connected, next } = await approvalDevices(true);
+  try {
+    const request = await next.sync.deviceApproval({ type: "begin" });
+    if (request.phase !== "waiting") throw new Error("Expected a request");
+    const { requestId } = request, code = await compareCodes(connected, next, requestId);
+    await connected.sync.deviceApproval({ type: "approve", requestId, code });
+    await next.sync.deviceApproval({ type: "approve", requestId, code });
+    const reply = await finishApproval(connected, next, requestId);
+    assert.equal(reply.phase, "preview");
+    if (reply.phase !== "preview") throw new Error("Expected a preview");
+    assert.equal(reply.preview.replacing, true);
+    assert.equal(next.sync.status().enrolled, false);
+    next.db.prepare("UPDATE accounts SET institution='Local edit' WHERE id=?").run(fixture.data.accounts[0].id);
+    const local = createBackup(next.db, config).data;
+    await assert.rejects(() => next.sync.confirmJoin(reply.preview.token, true), /Local records changed/i);
+    assert.deepEqual(createBackup(next.db, config).data, local);
+    assert.deepEqual(next.sync.recoveryCopies(), []);
+  } finally { connected.db.close(); next.db.close(); }
+});
+
+test("an approved device retains a recovery copy after confirming replacement", async () => {
+  const { connected, next } = await approvalDevices(true);
+  try {
+    next.db.prepare("UPDATE accounts SET institution='Unshared edit' WHERE id=?").run(fixture.data.accounts[0].id);
+    const before = createBackup(next.db, config).data;
+    const request = await next.sync.deviceApproval({ type: "begin" });
+    if (request.phase !== "waiting") throw new Error("Expected a request");
+    const { requestId } = request, code = await compareCodes(connected, next, requestId);
+    await connected.sync.deviceApproval({ type: "approve", requestId, code });
+    await next.sync.deviceApproval({ type: "approve", requestId, code });
+    const reply = await finishApproval(connected, next, requestId);
+    if (reply.phase !== "preview") throw new Error("Expected a preview");
+    assert.deepEqual(createBackup(next.db, config).data, before);
+    await next.sync.confirmJoin(reply.preview.token, true);
+    const [recovery] = next.sync.recoveryCopies();
+    assert.ok(recovery);
+    assert.deepEqual(next.sync.exportRecovery(recovery.id).data, before);
+    assert.deepEqual(createBackup(next.db, config).data, createBackup(connected.db, config).data);
+  } finally { connected.db.close(); next.db.close(); }
+});
+
+test("an account change while storing an approved key removes that key and preserves local records", async () => {
+  const { cloud, connected, next } = await approvalDevices(true);
+  try {
+    const before = createBackup(next.db, config).data;
+    const request = await next.sync.deviceApproval({ type: "begin" });
+    if (request.phase !== "waiting") throw new Error("Expected a request");
+    const { requestId } = request, code = await compareCodes(connected, next, requestId);
+    await connected.sync.deviceApproval({ type: "approve", requestId, code });
+    await next.sync.deviceApproval({ type: "approve", requestId, code });
+    next.keys.afterSet = () => { cloud.account = "different-google-account"; };
+    await assert.rejects(() => finishApproval(connected, next, requestId), /Google account/i);
+    assert.equal(next.keys.keys.size, 0);
+    assert.deepEqual(createBackup(next.db, config).data, before);
+  } finally { connected.db.close(); next.db.close(); }
+});
+
+test("cancelling one device approval preserves records and isolates concurrent requests", async () => {
+  const { cloud, connected, next } = await approvalDevices(true);
+  const other = device(cloud);
+  try {
+    const cancelled = await next.sync.deviceApproval({ type: "begin" });
+    const remaining = await other.sync.deviceApproval({ type: "begin" });
+    if (cancelled.phase !== "waiting" || remaining.phase !== "waiting") throw new Error("Expected requests");
+    const before = createBackup(next.db, config).data;
+    await compareCodes(connected, next, cancelled.requestId);
+    await next.sync.deviceApproval({ type: "cancel", requestId: cancelled.requestId });
+    assert.equal((await connected.sync.deviceApproval({ type: "poll", requestId: cancelled.requestId })).phase, "cancelled");
+    const listed = await connected.sync.deviceApproval({ type: "list" });
+    assert.deepEqual(listed, { phase: "list", requests: [{ requestId: remaining.requestId, expiresAt: remaining.expiresAt }] });
+    await compareCodes(connected, other, remaining.requestId);
+    assert.equal(next.keys.keys.size, 0);
+    assert.deepEqual(createBackup(next.db, config).data, before);
+  } finally { connected.db.close(); next.db.close(); other.db.close(); }
+});
+
+test("an approval retry reuses its Drive message after the response is lost", async () => {
+  const { cloud, connected, next } = await approvalDevices();
+  try {
+    cloud.afterApproval = () => { throw new TemporarySyncError("Approval response lost"); };
+    await assert.rejects(() => next.sync.deviceApproval({ type: "begin" }), /response lost/i);
+    cloud.afterApproval = null;
+    const result = await next.sync.deviceApproval({ type: "begin" });
+    assert.equal(result.phase, "waiting");
+    assert.equal(cloud.approvals.size, 1);
+    assert.equal(cloud.approvalWrites[0], cloud.approvalWrites[1]);
+  } finally { connected.db.close(); next.db.close(); }
+});
+
+test("starting approval again after a permanent failure creates a fresh request", async () => {
+  const { cloud, connected, next } = await approvalDevices();
+  try {
+    cloud.afterApproval = () => { throw new Error("Approval write rejected"); };
+    await assert.rejects(() => next.sync.deviceApproval({ type: "begin" }), /write rejected/i);
+    const failed = cloud.approvals.get(cloud.approvalWrites[0]!)!;
+    cloud.afterApproval = null;
+    const retry = await next.sync.deviceApproval({ type: "begin" });
+    if (retry.phase !== "waiting") throw new Error("Expected a new request");
+    assert.notEqual(retry.requestId, failed.requestId);
+    await assert.rejects(() => next.sync.deviceApproval({ type: "poll", requestId: failed.requestId }), /no longer available/i);
+  } finally { connected.db.close(); next.db.close(); }
+});
+
+test("an approval cannot continue after restart, expiry or a Google account change", async (t) => {
+  const { cloud, connected, next } = await approvalDevices();
+  try {
+    const waiting = await next.sync.deviceApproval({ type: "begin" });
+    if (waiting.phase !== "waiting") throw new Error("Expected a request");
+    const { requestId, expiresAt } = waiting;
+    const restarted = next.restart();
+    await assert.rejects(() => restarted.deviceApproval({ type: "poll", requestId }), /no longer available/i);
+    cloud.account = "different-google-account";
+    await assert.rejects(() => next.sync.deviceApproval({ type: "poll", requestId }), /Google account/i);
+    cloud.account = "google-owner";
+    await assert.rejects(() => next.sync.deviceApproval({ type: "poll", requestId }), /no longer available/i);
+    t.mock.timers.enable({ apis: ["Date"], now: expiresAt + 1 });
+    await assert.rejects(() => connected.sync.deviceApproval({ type: "inspect", requestId }), /expired|no longer available/i);
+    assert.equal(next.keys.keys.size, 0);
+    assert.equal(next.sync.status().enrolled, false);
+  } finally { connected.db.close(); next.db.close(); }
+});
 async function pair(cloud: Cloud) {
   const desktop = device(cloud, true),
     phone = device(cloud),
     p = await desktop.sync.prepareEnrollment();
-  await desktop.sync.confirmEnrollment(p.token, p.secret.slice(-8));
+  await desktop.sync.confirmEnrollment(p.token, true);
   const preview = await phone.sync.previewJoin(p.connection, p.secret);
   await phone.sync.confirmJoin(preview.token, true);
   return { desktop, phone, connection: p.connection, secret: p.secret };
@@ -428,9 +642,9 @@ test("desktop-first enrollment confirms secret retention; existing phone records
     const p = await desktop.sync.prepareEnrollment();
     assert.equal(cloud.files.size, 0);
     await assert.rejects(() =>
-      desktop.sync.confirmEnrollment(p.token, "wrong"),
+      desktop.sync.confirmEnrollment(p.token, false),
     );
-    await desktop.sync.confirmEnrollment(p.token, p.secret.slice(-8));
+    await desktop.sync.confirmEnrollment(p.token, true);
     const preview = await phone.sync.previewJoin(p.connection, p.secret);
     await assert.rejects(() => phone.sync.confirmJoin(preview.token, false));
     await phone.sync.confirmJoin(preview.token, true);
@@ -536,7 +750,7 @@ test("segmented enrollment publishes no usable generation until every initial ba
       }
     };
     await assert.rejects(
-      () => desktop.sync.confirmEnrollment(p.token, p.secret.slice(-8)),
+      () => desktop.sync.confirmEnrollment(p.token, true),
       /interrupted initial/,
     );
     await assert.rejects(
@@ -938,7 +1152,7 @@ test("record conflict mode cannot be bypassed through joining another dataset or
     await desktop.sync.syncNow();
     await phone.sync.syncNow();
     const target = await other.sync.prepareEnrollment();
-    await other.sync.confirmEnrollment(target.token, target.secret.slice(-8));
+    await other.sync.confirmEnrollment(target.token, true);
     await assert.rejects(
       () => phone.sync.previewJoin(target.connection, target.secret),
       /Resolve.*conflict/,
@@ -1060,7 +1274,7 @@ test("repeated setup previews release unused keys, including after a coordinator
     const p = await desktop.restart().prepareEnrollment();
     assert.ok((await desktop.keys.getKey(old.connection.datasetId)) === null);
     assert.equal(desktop.keys.keys.size, 1);
-    await desktop.sync.confirmEnrollment(p.token, p.secret.slice(-8));
+    await desktop.sync.confirmEnrollment(p.token, true);
     await phone.sync.previewJoin(p.connection, p.secret);
     const second = await phone.restart().previewJoin(p.connection, p.secret);
     await phone.sync.cancelSetup(second.token);
@@ -1134,7 +1348,7 @@ for (const boundary of ["batch-", "publication-"])
       closed = false;
     try {
       const p = await desktop.sync.prepareEnrollment();
-      await desktop.sync.confirmEnrollment(p.token, p.secret.slice(-8));
+      await desktop.sync.confirmEnrollment(p.token, true);
       const preview = await phone.sync.previewJoin(p.connection, p.secret);
       await phone.sync.confirmJoin(preview.token, true);
       desktop.db
@@ -1247,7 +1461,7 @@ test("an unenrolled phone can recover only the matching preview connection for a
     phone = device(cloud);
   try {
     const p = await desktop.sync.prepareEnrollment();
-    await desktop.sync.confirmEnrollment(p.token, p.secret.slice(-8));
+    await desktop.sync.confirmEnrollment(p.token, true);
     const preview = await phone.sync.previewJoin(p.connection, p.secret);
     assert.equal(phone.sync.connection(), undefined);
     assert.deepEqual(phone.restart().connection(preview.token), p.connection);

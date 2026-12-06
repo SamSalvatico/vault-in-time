@@ -21,15 +21,24 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
   mobileRequire('@financial-life/sync/local').initializeReplica(db);
   let hardwareBack: (() => boolean) | undefined;
   let automaticSync = true;
+  let signedIn = false;
+  let enrolled = false;
+  const approvalCommands: syncPresentation.DeviceApprovalCommand[] = [];
+  const AndroidPairingHost = () => null;
   const sync = {
-    status: () => ({ phase: 'not-connected', blocked: false, automaticSync }),
+    status: () => ({ phase: 'not-connected', blocked: false, automaticSync, enrolled }),
     setAutomaticSync: (enabled: boolean) => { automaticSync = enabled; },
-    isSignedIn: () => false,
+    isSignedIn: () => signedIn,
     recoveryCopies: () => [],
+    deviceApproval: async (command: syncPresentation.DeviceApprovalCommand) => {
+      approvalCommands.push(command);
+      return { phase: 'list', requests: [] };
+    },
   };
   const modules: Record<string, unknown> = {
     react: React,
     'react/jsx-runtime': mobileRequire('react/jsx-runtime'),
+    'expo-clipboard': { setStringAsync: async () => true },
     'react-native': {
       AppState: { currentState: 'active' },
       BackHandler: { addEventListener: (_event: string, handler: () => boolean) => {
@@ -42,7 +51,7 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
     'react-native-paper': {
       Appbar: { Header: 'Header', Content: 'HeaderTitle', BackAction: 'BackAction' },
       BottomNavigation: { Bar: 'BottomBar' },
-      List: { Item: (props: any) => React.createElement('ListItem', props, props.right?.({})), Icon: 'ListIcon' },
+      List: { Item: (props: any) => React.createElement('ListItem', props, props.right?.({})), Icon: 'ListIcon', Accordion: 'Accordion' },
       Button: 'Button', Checkbox: { Item: 'CheckboxItem' },
       Divider: 'Divider', PaperProvider: 'PaperProvider', Text: 'Text', Switch: 'Switch',
       useTheme: () => ({ colors: { background: '#fff', primaryContainer: '#ddd' } }),
@@ -64,7 +73,8 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
     './src/sync/runtime': {
       openCompanionDatabase: () => db, mobileSync: () => sync,
     },
-    './src/components': { Page: 'Page', Section: 'Section', Notice: 'Notice', styles: { grow: { flex: 1 } } },
+    '../sync/android-device-pairing': { AndroidPairingHost },
+    './src/components': { Page: 'Page', Section: 'Section', Notice: 'Notice', Field: 'Field', styles: { grow: { flex: 1 } } },
     './src/theme': { ledgerTheme: () => ({}), signal: { graphite: '#20232B', navigationText: '#CDD1DA' } },
     './src/AppUnlock': { AppUnlock: 'AppUnlock', useAppUnlock: () => ({ enabled: true, covered: false }) },
     './src/transfer': { pruneStagedExports() {} },
@@ -178,6 +188,21 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
     assert.equal(setting('Automatic sync').props.value, false);
     await act(async () => { setting('Automatic sync').props.onValueChange(true); });
     assert.equal(setting('Automatic sync').props.value, true);
+
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    signedIn = enrolled = true;
+    await act(async () => assert.equal(hardwareBack?.(), true));
+    await act(async () => { t.mock.timers.tick(1000); });
+    assert.deepEqual(approvalCommands, [], 'Sync does not poll after leaving the screen');
+
+    await act(async () => { row('Google Drive sync').props.onPress(); });
+    await act(async () => { t.mock.timers.tick(1000); });
+    assert.deepEqual(approvalCommands, [{ type: 'list' }]);
+    const host = tree.root.findByType(AndroidPairingHost);
+    await act(async () => assert.equal(hardwareBack?.(), true));
+    await act(async () => { t.mock.timers.tick(6000); });
+    assert.deepEqual(approvalCommands, [{ type: 'list' }]);
+    assert.equal(tree.root.findByType(AndroidPairingHost), host, 'Navigation preserves the native pairing session');
   } finally {
     await act(async () => tree.unmount());
   }

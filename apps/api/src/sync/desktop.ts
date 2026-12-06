@@ -8,6 +8,8 @@ import {
 import { createCoordinator } from "@financial-life/sync/coordinator";
 import { createDrive } from "@financial-life/sync/drive";
 import { nodeCrypto } from "@financial-life/sync/node-crypto";
+import { createNodeDevicePairing } from "@financial-life/sync/node-device-pairing";
+import type { DeviceApprovalCommand } from "@financial-life/sync/presentation";
 import { createSecureKeys } from "@financial-life/sync/secure-keys";
 import { repositoryRoot } from "../paths.ts";
 import { createKeychainStore } from "./keychain.ts";
@@ -53,6 +55,7 @@ export function createDesktopSync(db: Database) {
       configuration: loadSyncConfiguration,
       onAccessFailure: () => core.authorizationFailed(),
     });
+  const drive = createDrive(auth.accessToken);
   const core = createCoordinator({
     db,
     crypto: nodeCrypto,
@@ -62,7 +65,8 @@ export function createDesktopSync(db: Database) {
       staleDays: 7,
       priceDateGapDays: Number(process.env.EODHD_MIN_PRICE_DATE_GAP_DAYS ?? 7),
     },
-    drive: createDrive(auth.accessToken),
+    drive,
+    approval: { drive, createPairing: createNodeDevicePairing },
     get webClientId() {
       return loadSyncConfiguration().webClientId;
     },
@@ -71,21 +75,27 @@ export function createDesktopSync(db: Database) {
     ...core,
     signIn: async () => {
       const result = await auth.signIn();
-      if (result.connected) core.resumeAutomaticSync();
+      if (result.connected) {
+        core.resetDeviceApproval();
+        core.resumeAutomaticSync();
+      }
       return result;
     },
     signOut: async () => {
       const result = await auth.signOut();
+      core.resetDeviceApproval();
       if (!core.status().enrolled) await core.cancelSetup();
       else core.pauseAutomaticSync("Sign in to Google Drive to resume automatic sync.");
       return result;
     },
     startSync: (beforeCreate?:()=>Promise<void>) => auth.withAccess(()=>core.startSync(beforeCreate)),
+    deviceApproval: (command: DeviceApprovalCommand) =>
+      auth.withAccess(() => core.deviceApproval(command), command.type !== "list"),
     previewDiscoveredJoin: (secret: string) =>
       auth.withAccess(() => core.previewDiscoveredJoin(secret)),
     prepareEnrollment: () => auth.withAccess(core.prepareEnrollment),
-    confirmEnrollment: (token: string, suffix: string) =>
-      auth.withAccess(() => core.confirmEnrollment(token, suffix)),
+    confirmEnrollment: (token: string, confirmed: boolean) =>
+      auth.withAccess(() => core.confirmEnrollment(token, confirmed)),
     previewJoin: (connection: unknown, secret: string) =>
       auth.withAccess(() => core.previewJoin(connection, secret)),
     confirmJoin: (token: string, confirmed: boolean) =>

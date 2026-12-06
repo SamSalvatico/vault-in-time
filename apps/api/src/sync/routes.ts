@@ -2,13 +2,25 @@ import type { FastifyInstance } from "fastify";
 import { DomainError } from "@financial-life/domain/contracts";
 import type { RouteOptions } from "../routes.ts";
 import {verifyAction} from "../access-http.ts";
+import type { DeviceApprovalCommand } from "@financial-life/sync/presentation";
 const text = { type: "string", minLength: 1, maxLength: 200 },
   confirmation = { type: "boolean" },
   secret = { type: "string", minLength: 1, maxLength: 100 };
+const requestId = { type: "string", pattern: "^[a-f0-9]{32}$" };
+const approvalBody = {
+  oneOf: [
+    { type: { type: "string", enum: ["begin", "list"] } },
+    { type: { type: "string", enum: ["inspect", "poll", "cancel"] }, requestId },
+    { type: { type: "string", const: "approve" }, requestId, code: { type: "string", pattern: "^[0-9]{4} [0-9]{4} [0-9]{4}$" } },
+  ].map(properties => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties })),
+};
 const actions = {
   "enroll/confirm": {
-    properties: { token: text, suffix: text },
-    run: (s: Sync, b: any) => s.confirmEnrollment(b.token, b.suffix),
+    properties: { token: text, confirmed: { ...confirmation, const: true } },
+    run: (s: Sync, body: unknown) => {
+      const { token, confirmed } = body as { token: string; confirmed: boolean };
+      return s.confirmEnrollment(token, confirmed);
+    },
   },
   "join/preview": {
     properties: { secret },
@@ -19,6 +31,10 @@ const actions = {
     run: (s: Sync, b: any) => s.confirmJoin(b.token, b.confirmed),
   },
   now: { properties: {}, run: (s: Sync) => s.startSync() },
+  "device-approval": {
+    properties: {},
+    run: (s: Sync, body: unknown) => s.deviceApproval(body as DeviceApprovalCommand),
+  },
   "automatic-exchange": {
     properties: { onOpen: confirmation },
     run: (s: Sync, body: unknown) => s.syncAutomatically((body as { onOpen?: boolean }).onOpen),
@@ -72,9 +88,9 @@ export function syncAction(
     "/api/sync/" + action,
     {
       config: { syncControl: true, syncExchange: !localOnly.has(action) },
-      bodyLimit: 128 * 1024 * 1024,
+      bodyLimit: action === "device-approval" ? 1024 : 128 * 1024 * 1024,
       schema: {
-        body: {
+        body: action === "device-approval" ? approvalBody : {
           type: "object",
           additionalProperties: false,
           required: action === "cancel" || action === "automatic-exchange" ? [] : Object.keys(spec.properties),
@@ -88,6 +104,8 @@ export function syncAction(
       try {
         if(action==='now')return await sync.startSync(()=>verifyAction(access,request));
         if(action==='join/confirm' || action==='replacement/confirm')await verifyAction(access,request);
+        if (action === "device-approval" && (request.body as DeviceApprovalCommand).type === "approve")
+          await verifyAction(access, request);
         return await spec.run(sync, request.body);
       } catch (error) {
         if(error instanceof DomainError)throw error;

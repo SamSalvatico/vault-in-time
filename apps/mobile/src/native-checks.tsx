@@ -1,3 +1,4 @@
+import NativePairingChecks from "./sync/native-pairing-checks";
 import {nativeSyncChecks} from './sync/native-checks';
 import { useEffect, useState } from 'react';
 import { Linking, ScrollView, Text } from 'react-native';
@@ -79,7 +80,20 @@ async function checks(phase:string,log:(message:string)=>void){
     }
   }finally{if(phase!=='prepare-crash')db.close();}
 }
-export default function NativeChecks(){const [lines,setLines]=useState<string[]>([]);useEffect(()=>{
+function ExistingChecks(){const [lines,setLines]=useState<string[]>([]);useEffect(()=>{
   const log=(line:string)=>{console.log('FL_CHECK '+line);setLines(previous=>[...previous,line]);};
   Linking.getInitialURL().then(url=>{const phase=url?new URL(url).searchParams.get('phase')??'run':'run';return checks(phase,log);}).then(result=>{if(result!=='keep-open')log('ALL_NATIVE_CHECKS_PASSED');}).catch(error=>log('FAIL: '+String(error?.stack??error)));
 },[]);return <ScrollView contentContainerStyle={{padding:32,paddingTop:64}}>{lines.map((line,index)=><Text key={index} style={{fontSize:16,marginBottom:16}}>{line}</Text>)}</ScrollView>;}
+
+export default function NativeChecks() {
+  const [result, setResult] = useState("");
+  if (!result) {
+    return <NativePairingChecks
+      complete={(message) => {
+        console.log("FL_CHECK " + (message === "PASS" ? "PASS: packaged Matrix WASM, restricted WebView and Android SAS and Olm" : "FAIL: " + message));
+        setResult(message);
+      }}
+    />;
+  }
+  return result === "PASS" ? <ExistingChecks /> : <Text>{result}</Text>;
+}
