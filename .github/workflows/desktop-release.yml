@@ -1,0 +1,52 @@
+name: Build desktop release candidates
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Reviewed commit or tag to build
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  macos-arm64:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.13.0'
+      - name: Build and verify the unsigned ZIP
+        run: |
+          node -e 'if (process.version !== "v26.13.0" || process.platform !== "darwin" || process.arch !== "arm64") process.exit(1)'
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm desktop:test
+          node --test tests/macos-release.test.ts
+          pnpm desktop:package
+      - name: Record source commit and candidate checksum
+        run: |
+          node --input-type=module <<'JS'
+          import { execFileSync } from "node:child_process";
+          import { readdirSync, writeFileSync } from "node:fs";
+          import { fileSha256 } from "./scripts/lib/release-asset.mjs";
+          const directory = "dist/macos";
+          const files = readdirSync(directory).filter(file => file.endsWith(".zip"));
+          if (files.length !== 1) throw Error("Expected one candidate ZIP");
+          const commit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+          writeFileSync(directory + "/release-candidate.json", JSON.stringify({ commit, sha256: fileSha256(directory + "/" + files[0]) }) + "\n");
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64-unsigned
+          path: |
+            dist/macos/*.zip
+            dist/macos/release-candidate.json
+          if-no-files-found: error

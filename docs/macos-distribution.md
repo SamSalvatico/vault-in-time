@@ -104,3 +104,29 @@ One minor recovery issue is deferred. After a launcher crash, its child can reta
 App access passed the full Node and browser suites, type checking, and the macOS package build. All 15 desktop checks ran on Apple Silicon without platform skips. The relocated package completed trusted setup, session locking, local PIN recovery, backup restore, and financial data retention with temporary records. The real Vite proxy passed cookie, Origin, and CSRF checks. Mobile type checking passed.
 
 Finder's default-browser launch, Google consent, and macOS 13.5 hardware remain manual release checks. The ZIP remains an unsigned, local-only pilot build unless the distributor supplies Google application configuration.
+
+## Sign a public macOS candidate
+
+Run **Build desktop release candidates** for the reviewed revision. Download
+the unsigned ZIP and `release-candidate.json` into the same directory.
+Check that the candidate commit is the commit for the reviewed local tag.
+
+Use an Apple Silicon Mac with a Developer ID Application identity and a
+configured `notarytool` keychain profile.
+
+```sh
+export MACOS_SIGN_IDENTITY='Developer ID Application: Name (TEAMID)'
+export MACOS_NOTARY_PROFILE='vault-in-time-notary'
+node scripts/sign-macos-release.mjs --input /path/to/candidate.zip --tag v0.1.0-rc.1 --output dist/release
+```
+
+The signing command checks the source commit and unsigned ZIP checksum.
+It signs the app, submits it to Apple, and staples the notarization ticket.
+It checks the signature, ticket, and Gatekeeper assessment on the extracted
+final app before it writes the ZIP and checksum. See Apple's [notarization guidance](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
+
+On a clean Apple Silicon Mac, verify first launch, PIN setup, record entry,
+restart, backup and restore, and replacement of the earlier app. Confirm that
+the dataset stays in place and that the app has no pilot OAuth configuration.
+Record the tested macOS version. On a separate extracted copy, change a
+bundled file and confirm that `codesign --verify --deep --strict` fails.
