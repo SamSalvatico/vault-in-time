@@ -8,7 +8,7 @@ description: Set up app access and try Vault In Time with fictional records.
 ## Android
 
 1. Open **Vault In Time** from the Android launcher.
-2. Open **Settings**. Under **App unlock**, turn on app unlock and follow the device verification prompts.
+2. Follow the device verification prompt. If Android asks for a screen lock, set one in Android security settings. Return to Vault In Time and select **Unlock**. You can manage this setting under **Settings → App unlock**.
 3. Open **Overview** to view the portfolio. Open **Records** to enter accounts, instruments, and transactions.
 
 ## Desktop

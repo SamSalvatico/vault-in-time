@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { test } from "node:test";
 
 const root = resolve(import.meta.dirname, "..");
+const ubuntu = process.platform === "linux" && existsSync("/etc/os-release")
+  && /^ID=ubuntu$/m.test(readFileSync("/etc/os-release", "utf8"))
+  && /^VERSION_ID="?24\.04"?$/m.test(readFileSync("/etc/os-release", "utf8"));
+const releaseHost = (process.platform === "win32" || ubuntu) && process.arch === "x64" && process.version === "v26.13.0";
 
 test("the relocatable desktop payload boots its bundled API and SQLite outside the checkout", { timeout: 180_000 }, async () => {
   const temp = mkdtempSync(join(tmpdir(), "Vault In Time package test "));
@@ -16,15 +20,15 @@ test("the relocatable desktop payload boots its bundled API and SQLite outside t
   const database = join(temp, "user data", "test.sqlite");
   let child: ReturnType<typeof spawn> | undefined;
   try {
-    if (process.platform === "win32" || process.platform === "linux") {
+    if (releaseHost) {
       execFileSync(process.execPath, ["scripts/package-desktop.mjs", "--stage-only", "--output", stage], { cwd: root });
     } else {
-      // The materialized Windows layout can also be exercised with a host-native runtime.
+      // Exercise the link-free layout even on a host that cannot build installers.
       const { copyApplication } = await import(new URL("../scripts/lib/desktop-package.mjs", import.meta.url).href);
       mkdirSync(join(stage, "bin"), { recursive: true });
       const node = realpathSync(process.execPath);
       cpSync(node, join(stage, "bin", executable));
-      cpSync(join(dirname(node), "../LICENSE"), join(stage, "Node-LICENSE.txt"));
+      writeFileSync(join(stage, "Node-LICENSE.txt"), "Host runtime test");
       await copyApplication(root, join(stage, "app"), { linkDependencies: false });
     }
     renameSync(stage, moved);
@@ -32,10 +36,14 @@ test("the relocatable desktop payload boots its bundled API and SQLite outside t
     for (const entry of entries) {
       assert.ok(![".drive", ".env", "data.sqlite", ".android-signing.json"].includes(entry.name));
       const path = join(entry.parentPath, entry.name);
-      if (process.platform !== "linux") assert.equal(lstatSync(path).isSymbolicLink(), false, path);
+      if (!releaseHost || !ubuntu) assert.equal(lstatSync(path).isSymbolicLink(), false, path);
       const resolved = relative(realpathSync(moved), realpathSync(path));
       assert.ok(resolved !== ".." && !resolved.startsWith(".." + sep), path);
     }
+    const sqliteBindings = entries
+      .filter(entry => entry.isFile() && entry.name.endsWith(".node") && entry.parentPath.endsWith(sep + "prebuilds"))
+      .map(entry => entry.name);
+    assert.deepEqual(sqliteBindings, [`${process.platform}-${process.arch}.node`]);
     assert.ok(existsSync(join(moved, "Node-LICENSE.txt")));
     const node = join(moved, "bin", executable);
     const api = join(moved, "app", "apps", "api");
@@ -95,7 +103,25 @@ test("Debian installer versions sort a prerelease before its stable release", as
   const { debianVersion } = await import(new URL("../scripts/lib/ubuntu-installer.mjs", import.meta.url).href);
   assert.equal(debianVersion("0.1.0-rc.2"), "0.1.0~rc.2");
   assert.equal(debianVersion("0.1.0"), "0.1.0");
-  if (process.platform === "linux") {
+  if (ubuntu) {
     execFileSync("dpkg", ["--compare-versions", debianVersion("0.1.0-rc.2"), "lt", debianVersion("0.1.0")]);
   }
+});
+
+test("a final installer tag must identify the exact clean checkout", async () => {
+  const { verifyReleaseCheckout } = await import(new URL("../scripts/lib/release-asset.mjs", import.meta.url).href);
+  const folder = mkdtempSync(join(tmpdir(), "Vault release source "));
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: folder, encoding: "utf8" }).trim();
+  const commit = (subject: string) => git("-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "--allow-empty", "-m", subject);
+  try {
+    git("init");
+    commit("Reviewed candidate");
+    git("tag", "v0.1.0-rc.1");
+    assert.equal(verifyReleaseCheckout("v0.1.0-rc.1", folder), git("rev-parse", "HEAD"));
+    commit("Different candidate with the same base version");
+    assert.throws(() => verifyReleaseCheckout("v0.1.0-rc.1", folder), /checked-out commit/);
+    git("tag", "v0.1.0-rc.2");
+    writeFileSync(join(folder, "extra"), "untracked input");
+    assert.throws(() => verifyReleaseCheckout("v0.1.0-rc.2", folder), /clean checkout/);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
 });

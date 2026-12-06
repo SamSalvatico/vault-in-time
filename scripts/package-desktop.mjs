@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { copyApplication } from "./lib/desktop-package.mjs";
-import { releaseVersion } from "./lib/release-asset.mjs";
+import { releaseVersion, verifyReleaseCheckout } from "./lib/release-asset.mjs";
 import { buildWindowsInstaller } from "./lib/windows-installer.mjs";
 import { buildUbuntuInstaller } from "./lib/ubuntu-installer.mjs";
 
@@ -68,6 +68,7 @@ try {
   } else {
     if (!windows && values.candidate) throw new Error("--candidate is only for unsigned Windows installers.");
     const version = releaseVersion(values.tag);
+    if (!values.candidate) verifyReleaseCheckout(values.tag, root);
     const app = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
     if (version.split("-")[0] !== app.version) throw new Error("The release tag must match the configured desktop version.");
     const temporary = mkdtempSync(join(tmpdir(), "vault-in-time-installer-"));

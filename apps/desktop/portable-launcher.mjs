@@ -1,6 +1,6 @@
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -51,20 +51,60 @@ function loopbackOrigin(value) {
   return url.origin;
 }
 
-async function openBrowser(url) {
+async function launchBrowser(target) {
   const browser = windows
     ? spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "Start-Process -FilePath $env:VAULT_IN_TIME_BROWSER"], {
-      env: { ...process.env, VAULT_IN_TIME_BROWSER: url }, stdio: "ignore", windowsHide: true,
+      env: { ...process.env, VAULT_IN_TIME_BROWSER: target }, stdio: "ignore", windowsHide: true,
     })
-    : spawn("xdg-open", [url], { stdio: "ignore" });
+    : spawn("xdg-open", [target], { stdio: "ignore" });
   await once(browser, "spawn");
   browser.unref();
+}
+
+export async function openPrivateBrowserPage(url, access, launch, home = homedir()) {
+  const mailbox = join(access, "capability.json");
+  const issued = readFileSync(mailbox, "utf8");
+  // A non-hidden home path lets sandboxed browsers open the file. Other users
+  // can see the path in process arguments, but cannot read its directory or file.
+  const directory = mkdtempSync(join(home, "Vault In Time access "));
+  const page = join(directory, "Open Vault In Time.html");
+  const target = url.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const remove = () => {
+    clearTimeout(expires);
+    unwatchFile(mailbox, changed);
+    process.off("exit", remove);
+    rmSync(directory, { recursive: true, force: true });
+  };
+  function changed() {
+    try { if (readFileSync(mailbox, "utf8") === issued) return; }
+    catch (error) { if (error.code !== "ENOENT") return; }
+    remove();
+  }
+  const expires = setTimeout(remove, 5 * 60_000);
+  process.on("exit", remove);
+  try {
+    writeFileSync(page, `<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">
+<meta http-equiv="refresh" content="0;url=${target}"><title>Vault In Time</title>
+<a href="${target}">Open Vault In Time</a>
+`, { mode: 0o600, flag: "wx" });
+    watchFile(mailbox, { persistent: false, interval: 200 }, changed);
+    await launch(page);
+    changed();
+    return remove;
+  } catch (error) {
+    remove();
+    throw error;
+  }
+}
+
+function openBrowser(url, access) {
+  return !windows && new URL(url).hash ? openPrivateBrowserPage(url, access, launchBrowser) : launchBrowser(url);
 }
 
 function apiEnvironment(database) {
   const env = { ...process.env };
   for (const key of Object.keys(env)) {
-    if (/^(?:NODE_OPTIONS|NODE_PATH|FINANCIAL_LIFE_DEV|FINANCIAL_LIFE_BRANDED_HOST|EODHD_API_KEY)$/i.test(key)) delete env[key];
+    if (/^(?:NODE_OPTIONS|NODE_PATH|PORT|FINANCIAL_LIFE_DB|FINANCIAL_LIFE_LAUNCHER|FINANCIAL_LIFE_DEV|FINANCIAL_LIFE_BRANDED_HOST|EODHD_API_KEY)$/i.test(key)) delete env[key];
   }
   return { ...env, PORT: "auto", FINANCIAL_LIFE_LAUNCHER: "1", FINANCIAL_LIFE_DB: database };
 }
@@ -101,7 +141,7 @@ export async function runPortableLauncher({ node, api, directory, recover = fals
       // A stale runtime file can remain after a forced stop. The new API checks ownership.
     }
     if (link) {
-      await open(link);
+      await open(link, access);
       return;
     }
   }
@@ -132,7 +172,8 @@ export async function runPortableLauncher({ node, api, directory, recover = fals
       exited.then(() => { throw new Error("The local server stopped before it became ready."); }),
     ]);
     const url = recover ? await accessLink("recover", origin) : existsSync(state) ? origin : await accessLink("setup", origin);
-    await open(url);
+    const removeAccessPage = await open(url, access);
+    if (removeAccessPage) void exited.then(removeAccessPage, removeAccessPage);
     return { origin, stop, exited };
   } catch (error) {
     await stop().catch(() => {});

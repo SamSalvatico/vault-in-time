@@ -33,8 +33,9 @@ to check that the user cannot read either file.
 
 ## Ubuntu
 
-Build on Ubuntu 24.04 x64. For a prerelease, the Debian version uses a
-tilde so it sorts before the stable version.
+Build on Ubuntu 24.04 x64 from a clean checkout of the reviewed tag.
+Set the workflow revision to that tag. For a prerelease, the Debian
+version uses a tilde so it sorts before the stable version.
 
 ```sh
 pnpm install --frozen-lockfile

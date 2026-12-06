@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -99,4 +99,27 @@ test("launcher shutdown waits for an active request before the owned process exi
     await instance?.stop();
     rmSync(temp, { recursive: true, force: true });
   }
+});
+
+test("Ubuntu opens app access through a private file and removes it when the capability is consumed", async () => {
+  const { openPrivateBrowserPage } = await import(modulePath);
+  const home = mkdtempSync(join(tmpdir(), "vault private handoff "));
+  const access = join(home, "state");
+  mkdirSync(access);
+  const mailbox = join(access, "capability.json");
+  writeFileSync(mailbox, "{}");
+  const capability = "a".repeat(64);
+  try {
+    let path = "";
+    await openPrivateBrowserPage(`http://127.0.0.1:3100/#capability=${capability}&purpose=setup`, access, async (file: string) => {
+      path = file;
+      assert.ok(!file.includes(capability));
+      assert.match(readFileSync(file, "utf8"), new RegExp(capability));
+      if (process.platform !== "win32") assert.equal(statSync(file).mode & 0o777, 0o600);
+      rmSync(mailbox);
+    }, home);
+    assert.ok(path);
+    for (let attempt = 0; attempt < 30 && existsSync(path); attempt++) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(existsSync(path), false);
+  } finally { rmSync(home, { recursive: true, force: true }); }
 });

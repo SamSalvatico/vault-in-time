@@ -37,5 +37,6 @@ For direct access, see [Review a month](reviews.md#review-a-month) and [Plan a c
 ## Contribute
 
 - [Set up your development environment and run checks](../CONTRIBUTING.md)
+- [Build and verify Windows and Ubuntu installer candidates](desktop-installers.md)
 - [Understand financial terms](../GLOSSARY.md)
 - [Read the original feature plans](planned-features.md)

@@ -43,3 +43,11 @@ test('the showcase and repository documentation lead readers to the public guide
   assert.match(docs, /\]\(https:\/\/samsalvatico\.github\.io\/vault-in-time\/docs\/\)/);
   assert.match(docs, /\]\(https:\/\/samsalvatico\.github\.io\/vault-in-time\/docs\/download-and-install\/\)/);
 });
+
+test('the published walkthrough matches the fictional showcase report', () => {
+  const reports = readFileSync(new URL('docs/read-a-report/index.html', artifact), 'utf8');
+  assert.match(reports, /780 EUR/);
+  const transaction = readFileSync(new URL('docs/record-a-transaction/index.html', artifact), 'utf8');
+  assert.match(transaction, /Save manual price/);
+  assert.match(transaction, /Save price/);
+});

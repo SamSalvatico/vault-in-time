@@ -5,11 +5,12 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 const script = new URL("../scripts/sign-macos-release.mjs", import.meta.url);
 
 test("macOS signing refuses to create any asset without both signing credentials", () => {
-  const result = spawnSync(process.execPath, [script.pathname, "--input", "candidate.zip", "--tag", "v0.1.0", "--output", "unused-release-output"], {
+  const result = spawnSync(process.execPath, [fileURLToPath(script), "--input", "candidate.zip", "--tag", "v0.1.0", "--output", "unused-release-output"], {
     encoding: "utf8",
     env: { ...process.env, MACOS_SIGN_IDENTITY: "", MACOS_NOTARY_PROFILE: "" },
   });
@@ -39,7 +40,7 @@ test("rejected notarization never reaches stapling or export", { skip: process.p
       commands.push([command, ...args]);
       if (command.endsWith("ditto") && args[0] === "-x") {
         mkdirSync(join(args.at(-1)!, "Vault In Time.app/Contents/Resources/app"), { recursive: true });
-        writeFileSync(join(args.at(-1)!, "Vault In Time.app/Contents/Resources/app/package.json"), "{}");
+        writeFileSync(join(args.at(-1)!, "Vault In Time.app/Contents/Resources/app/package.json"), '{"version":"0.1.0"}');
       }
       if (args[0] === "notarytool") return '{"status":"Invalid","id":"example-id"}';
       return "";

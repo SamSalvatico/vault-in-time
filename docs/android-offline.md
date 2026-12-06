@@ -103,7 +103,8 @@ the release log. Keep the signing password and key private.
 
 Increase `expo.android.versionCode` in `apps/mobile/app.json` above both
 the pilot code and all previously published Android APK codes. Check out
-the exact reviewed release tag before the public build.
+the exact reviewed release tag before the public build. Use a clean
+checkout. The command records the commit in its output.
 
 ```sh
 pnpm mobile:apk -- --public-release --tag v0.1.0-rc.1 \

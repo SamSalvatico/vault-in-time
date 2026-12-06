@@ -24,7 +24,10 @@ export function signMacosRelease({ input, output, version, commit, identity, pro
     const app = join(payload, appName);
     const resources = join(app, "Contents/Resources");
     if (existsSync(join(resources, "app/.drive"))) throw new Error("The candidate contains pilot OAuth configuration.");
-    if (!existsSync(join(resources, "app/package.json"))) throw new Error("The candidate does not contain the bundled Vault In Time application.");
+    const manifest = join(resources, "app/package.json");
+    if (!existsSync(manifest)) throw new Error("The candidate does not contain the bundled Vault In Time application.");
+    const appVersion = JSON.parse(readFileSync(manifest, "utf8")).version;
+    if (appVersion !== version.split("-")[0]) throw new Error("The tag does not match the bundled desktop application version.");
 
     const entitlements = join(temporary, "node-entitlements.plist");
     writeFileSync(entitlements, `<?xml version="1.0" encoding="UTF-8"?>

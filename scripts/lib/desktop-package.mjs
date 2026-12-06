@@ -70,10 +70,15 @@ function productionGraph(sourceRoot) {
 
 function copyPackage(from, to) {
   mkdirSync(dirname(to), { recursive: true });
+  const sqlitePrebuilds = basename(from) === "better-sqlite3" ? join(from, "prebuilds") : null;
   cpSync(from, to, {
     recursive: true,
     verbatimSymlinks: true,
-    filter: path => path !== join(from, "node_modules") && ![".env", ".drive", ".android-signing.json"].includes(basename(path)),
+    filter(path) {
+      const file = basename(path);
+      if (path === join(from, "node_modules") || [".env", ".drive", ".android-signing.json"].includes(file)) return false;
+      return dirname(path) !== sqlitePrebuilds || file === `${process.platform}-${process.arch}.node`;
+    },
   });
 }
 

@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { exportAsset, releaseVersion } from "./lib/release-asset.mjs";
+import { exportAsset, releaseVersion, verifyReleaseCheckout } from "./lib/release-asset.mjs";
 import { publicAndroidEnvironment, readApk, requireRetainedSigning, retainedFingerprint, verifyPilot, verifyPublicApk } from "./lib/android-release.mjs";
 import { configureVariants } from "./lib/android-variants.ts";
 import { androidWebClientId } from "./lib/android-oauth.ts";
@@ -78,6 +78,9 @@ if (publicRelease) {
   const caller = process.env.INIT_CWD ?? process.cwd();
   pilot = readApk(resolve(caller, values["pilot-apk"]), env.ANDROID_HOME, env);
   verifyPilot(pilot, values["pilot-signer-sha256"], retainedFingerprint(keystore, env), expo.android);
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const commit = verifyReleaseCheckout(values.tag, root);
+  console.log(`Release source commit: ${commit}`);
   console.log(`Verified pilot APK: ${pilot.packageId}, version code ${pilot.versionCode}, certificate ${pilot.signer}`);
 }
 if (!existsSync(keystore))
