@@ -106,7 +106,7 @@ export function AppUnlockSettings() {
   const state = useUnlock();
   const [changing, setChanging] = useState(false);
   useEffect(() => { if (state.covered) setChanging(false); }, [state.covered]);
-  return <section aria-labelledby="app-unlock-heading" className="app-unlock-settings">
+  return <section aria-labelledby="app-unlock-heading">
     <h2 id="app-unlock-heading">App unlock</h2>
     <p>One PIN protects this device. Tabs share a session. Data hides when you leave a tab. All tabs hidden for 30 seconds locks the session.</p>
     {changing ? <PinForm kind="change" onCancel={() => setChanging(false)} /> : <div className="form-actions">

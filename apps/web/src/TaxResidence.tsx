@@ -56,7 +56,7 @@ export function TaxResidence({ onPendingChange, onSaved, onOpenTaxRules }: {
     <button id="settings-shared-tax-rules-link" type="button" onClick={onOpenTaxRules}>Shared tax rules</button>
     {loadError ? <><p role="alert">Could not load tax residence.</p><button type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button></>
       : residence === null ? <p role="status">Loading tax residence…</p>
-      : <form onSubmit={event => { event.preventDefault(); void save(); }}>
+      : <form className="settings-fields" onSubmit={event => { event.preventDefault(); void save(); }}>
         <label className="field field-short">Country of tax residence
           <select disabled={readOnly || saving} value={country ?? ""} onChange={event => {
             setCountry(event.target.value === "IT" ? "IT" : null);
@@ -66,7 +66,7 @@ export function TaxResidence({ onPendingChange, onSaved, onOpenTaxRules }: {
             <option value="IT">Italy</option>
           </select>
         </label>
-        <div className="form-actions flush-actions">
+        <div className="form-actions">
           <button type="submit" disabled={readOnly || saving || country === residence.country}>{saving ? "Saving…" : "Save tax residence"}</button>
         </div>
         {error && <p role="alert" className="error-list">{error}</p>}

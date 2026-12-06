@@ -111,10 +111,6 @@ body {
   margin-top: var(--space-6);
   margin-bottom: 0;
 }
-.app-unlock-settings {
-  padding-bottom: var(--space-5);
-  border-bottom: 1px solid var(--border);
-}
 button,
 input,
 select,
@@ -1053,17 +1049,45 @@ input[aria-invalid="true"]:hover {
 .income-fields legend { font-weight: var(--weight-heading); margin-bottom: var(--space-4); }
 .income-fields .form-actions { grid-column: 1 / -1; padding: 0; }
 
-.backup-settings { max-width: 70rem; }
-.backup-settings > section > p { max-width: 72ch; }
-.backup-settings fieldset { margin-block: 1.5rem; }
-.backup-file { margin-block: 1rem; max-width: 32rem; }
-.backup-file input { max-width: 100%; }
-.restore-preview { margin-top: 2rem; }
-.restore-preview dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.25rem 1rem; }
-.restore-preview dd { margin: 0; overflow-wrap: anywhere; }
+.settings-page { max-width: 70rem; }
+.settings-page > h1 { margin-bottom: 0; }
+.settings-page > section,
+.settings-fields,
+.restore-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-3);
+}
+.settings-page > section { padding-block: var(--space-5); }
+.settings-page > section + section { border-top: 1px solid var(--border); }
+.settings-page > section > :is(h2, p, .error-list),
+.settings-fields > :is(h3, p),
+.restore-preview > :is(h3, p, dl) { margin: 0; }
+.settings-page :is(p, button) { overflow-wrap: anywhere; }
+.settings-page button { white-space: normal; }
+.settings-page .form-actions { gap: var(--space-2); padding: 0; }
+.settings-page :is(.field, .app-pin-form) { width: 100%; }
+.settings-page .app-pin-form .field:first-child { margin-top: 0; }
+.settings-fields,
+.restore-preview { width: 100%; }
+.settings-fields > .success:empty { position: absolute; }
+.backup-fields { min-width: 0; margin: var(--space-3) 0 0; border: 0; padding: 0; }
+.backup-fields > legend { margin-bottom: var(--space-2); padding: 0; font-weight: var(--weight-heading); }
+.backup-fields + .settings-fields,
+.restore-preview { margin-top: var(--space-3); }
+.backup-file { max-width: 32rem; }
+.restore-preview dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1) var(--space-4);
+  width: 100%;
+  max-width: 32rem;
+  overflow-wrap: anywhere;
+}
+.restore-preview dd { margin: 0; }
 .restore-preview td.numeric { font-variant-numeric: tabular-nums; }
-.restore-preview .notice { margin-top: 1rem; }
-
+.restore-preview .notice > .form-actions { margin-top: var(--space-3); }
 .restore-preview table { min-width: 0; width: 100%; }
 .restore-preview th { white-space: normal; }
 
