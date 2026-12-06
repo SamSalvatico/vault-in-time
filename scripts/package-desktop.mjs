@@ -39,6 +39,7 @@ async function stage(output) {
     copyFileSync(runtime, node);
     if (!windows) chmodSync(node, 0o755);
     copyFileSync(license, join(destination, "Node-LICENSE.txt"));
+    copyFileSync(join(root, "apps/desktop/portable-launcher.mjs"), join(destination, "launcher.mjs"));
     await copyApplication(root, join(destination, "app"), { linkDependencies: !windows });
   } catch (error) {
     rmSync(destination, { recursive: true, force: true });
