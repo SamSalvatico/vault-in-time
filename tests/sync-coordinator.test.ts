@@ -338,7 +338,7 @@ async function pair(cloud: Cloud) {
   await phone.sync.confirmJoin(preview.token, true);
   return { desktop, phone, connection: p.connection, secret: p.secret };
 }
-test("automatic sync exchanges only pending changes on an enabled, connected device", async () => {
+test("the regular automatic sync schedule exchanges pending changes on an enabled, connected device", async () => {
   const cloud = new Cloud(), unconnected = device(cloud);
   const { desktop, phone } = await pair(cloud);
   let exchanges = 0;
@@ -394,6 +394,32 @@ test("automatic sync exchanges only pending changes on an enabled, connected dev
     assert.equal(exchanges, 1);
   } finally { unconnected.db.close(); desktop.db.close(); phone.db.close(); }
 });
+test("an overdue opening receives remote-only changes when Automatic sync is enabled", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-01-01T10:00:00Z") });
+  const { desktop, phone } = await pair(new Cloud());
+  try {
+    phone.db.exec("INSERT INTO accounts(id,name,institution,kind,holds_cash) VALUES('remote-on-open','Remote','Bank','bank',1)");
+    await phone.sync.syncNow();
+    const received = () => desktop.db.prepare("SELECT id FROM accounts WHERE id='remote-on-open'").get();
+    const exchange = (operation: typeof desktop.sync.syncNow) => operation();
+    t.mock.timers.tick(30 * 60 * 1000);
+    await desktop.sync.syncAutomatically(exchange, true);
+    assert.equal(received(), undefined);
+
+    t.mock.timers.tick(1);
+    assert.equal(desktop.sync.status().canAutoSync, false);
+    desktop.sync.setAutomaticSync(false);
+    await desktop.sync.syncAutomatically(exchange, true);
+    assert.equal(received(), undefined);
+    desktop.sync.setAutomaticSync(true);
+
+    await desktop.sync.syncAutomatically(exchange, true);
+    assert.ok(received());
+    assert.equal(desktop.sync.status().lastSyncAt, new Date().toISOString());
+    assert.equal(desktop.sync.status().canAutoSyncOnOpen, false);
+  } finally { desktop.db.close(); phone.db.close(); }
+});
+
 test("desktop-first enrollment confirms secret retention; existing phone records require a recovery copy", async () => {
   const cloud = new Cloud(),
     desktop = device(cloud, true),

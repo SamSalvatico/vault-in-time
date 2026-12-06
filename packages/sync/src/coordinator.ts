@@ -44,6 +44,7 @@ import { downloadSnapshot, publishedBatches, uploadPending } from "./remote.ts";
 import type { Connection, Drive, Snapshot } from "./remote.ts";
 import { discoverDataset } from "./discovery.ts";
 import { TemporarySyncError } from "./network.ts";
+import { isOpeningSyncDue } from "./automatic.ts";
 
 export interface KeyStore {
   getKey(datasetId: string): Promise<Uint8Array | null>;
@@ -138,18 +139,20 @@ export function createCoordinator(options: Options) {
     const local = replicaStatus(db),
       p = progress(),
       automaticSync = property<boolean>(db, "automaticSync") ?? true,
-      automaticSyncError = property<string>(db, "automaticSyncError") ?? null;
+      automaticSyncError = property<string>(db, "automaticSyncError") ?? null,
+      canExchangeAutomatically = automaticSync && local.enrolled && !!p.lastSyncAt &&
+        !local.blocked && !automaticSyncError && !operations.has(db) &&
+        !property(db, "pendingJoin") && !property(db, "pendingReplacement");
     return {
       ...local,
       ...p,
       automaticSync,
       automaticSyncError,
       pendingRevision: (db.prepare("SELECT seq FROM sqlite_sequence WHERE name='sync_journal'").get() as { seq: number } | undefined)?.seq ?? 0,
-      canAutoSync: automaticSync && local.enrolled && !!p.lastSyncAt &&
-        !local.blocked && !automaticSyncError && !operations.has(db) &&
-        !property(db, "pendingJoin") && !property(db, "pendingReplacement") &&
+      canAutoSync: canExchangeAutomatically &&
         !!(local.pendingChanges || local.pendingUploads || property(db, "automaticSyncRetry") ||
           db.prepare("SELECT 1 FROM sync_documents WHERE uploaded=0 LIMIT 1").get()),
+      canAutoSyncOnOpen: canExchangeAutomatically && isOpeningSyncDue(p.lastSyncAt, Date.now()),
       phase: local.blocked
         ? generationDecision(local.details)
           ? "replacement-required"
@@ -724,8 +727,9 @@ export function createCoordinator(options: Options) {
   async function syncNow() {
     return run(performSync);
   }
-  async function syncAutomatically(exchange: (operation: typeof performSync) => ReturnType<typeof performSync>) {
-    if (!status().canAutoSync) return status();
+  async function syncAutomatically(exchange: (operation: typeof performSync) => ReturnType<typeof performSync>, onOpen = false) {
+    const current = status();
+    if (!current.canAutoSync && !(onOpen && current.canAutoSyncOnOpen)) return current;
     await run(async () => {
       try {
         await exchange(() => performSync(true));

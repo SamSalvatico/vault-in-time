@@ -59,18 +59,18 @@ function Companion(){
   const { covered } = useAppUnlock();
   const available = useRef(false);
   available.current = !covered && !edit && !priceRequest;
+  const openedAt = useRef(Date.now());
+  useEffect(() => { if (!covered) openedAt.current = Date.now(); }, [covered]);
   useEffect(() => {
     if (!db) return;
     const sync = mobileSync(db);
     let mounted = true;
     const stop = scheduleAutomaticSync({
       active: () => AppState.currentState === 'active' && available.current,
-      ready: () => {
-        const status = sync.status();
-        return status.canAutoSync ? status.pendingRevision : null;
-      },
-      exchange: async () => {
-        try { await sync.syncAutomatically(); }
+      openedAt: () => openedAt.current,
+      ready: sync.status,
+      exchange: async (onOpen) => {
+        try { await sync.syncAutomatically(onOpen); }
         finally { if (mounted) setRevision((value) => value + 1); }
       },
     });

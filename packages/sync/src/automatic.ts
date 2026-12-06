@@ -1,22 +1,44 @@
-export function scheduleAutomaticSync({ active, ready, exchange }: {
+type AutomaticSyncReadiness = {
+  pendingRevision: number;
+  canAutoSync: boolean;
+  canAutoSyncOnOpen: boolean;
+  lastSyncAt: string | null;
+};
+
+export function isOpeningSyncDue(lastSyncAt: string | null, openedAt: number) {
+  return lastSyncAt !== null && openedAt - Date.parse(lastSyncAt) > 30 * 60 * 1000;
+}
+
+export function scheduleAutomaticSync({ active, openedAt, ready, exchange }: {
   active: () => boolean;
-  ready: () => number | null | Promise<number | null>;
-  exchange: () => Promise<unknown>;
+  openedAt: () => number;
+  ready: () => AutomaticSyncReadiness | null | Promise<AutomaticSyncReadiness | null>;
+  exchange: (onOpen: boolean) => Promise<unknown>;
 }) {
   let stopped = false;
   let retryAfter = 0;
   let retryDelay = 30000;
-  let observed: number | null = null;
+  let observed: { revision: number; opening: number } | null = null;
+  let completedOpening: number | null = null;
   let timer = setTimeout(check, 3000);
 
   async function check() {
     try {
-      const current = active() ? await ready() : null;
-      const settled = current !== null && current === observed;
-      observed = current;
-      if (!settled || stopped || !active() || Date.now() < retryAfter) return;
+      const opening = openedAt();
+      const status = active() ? await ready() : null;
+      if (stopped || !status || !active() || openedAt() !== opening) {
+        observed = null;
+        return;
+      }
+      const onOpen = status.canAutoSyncOnOpen && completedOpening !== opening &&
+        isOpeningSyncDue(status.lastSyncAt, opening);
+      const revision = status.canAutoSync || onOpen ? status.pendingRevision : null;
+      const settled = revision !== null && observed?.revision === revision && observed.opening === opening;
+      observed = revision === null ? null : { revision, opening };
+      if (!settled || Date.now() < retryAfter) return;
       try {
-        await exchange();
+        await exchange(onOpen);
+        if (onOpen) completedOpening = opening;
         retryAfter = 0;
         retryDelay = 30000;
         observed = null;

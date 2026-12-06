@@ -117,8 +117,8 @@ export function Sync({
       <Section title="Sync settings">
         <List.Item
           title="Automatic sync"
-          description="Sync saved changes while Vault In Time is open and unlocked."
-          descriptionNumberOfLines={2}
+          description="Sync saved changes while the app is open and unlocked. When you open or return to the app, sync if the last exchange was more than 30 minutes ago."
+          descriptionNumberOfLines={0}
           right={() => <Switch
             accessibilityLabel="Automatic sync"
             disabled={busy}

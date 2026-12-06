@@ -91,7 +91,7 @@ export function createDesktopSync(db: Database) {
     confirmJoin: (token: string, confirmed: boolean) =>
       auth.withAccess(() => core.confirmJoin(token, confirmed)),
     syncNow: () => auth.withAccess(core.syncNow),
-    syncAutomatically: () => core.syncAutomatically(auth.withAccess),
+    syncAutomatically: (onOpen = false) => core.syncAutomatically(auth.withAccess, onOpen),
     prepareReplacement: (source: string) =>
       auth.withAccess(() => core.prepareReplacement(source)),
     publishReplacement: (token: string, confirmed: boolean) =>

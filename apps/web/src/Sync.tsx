@@ -130,7 +130,10 @@ export function Sync({
           }}
         />{" "}Automatic sync
       </label>
-      <p className="field-help" id="automatic-sync-help">Sync saved changes while Vault In Time is open and unlocked.</p>
+      <p className="field-help" id="automatic-sync-help">
+        Sync saved changes while the app is open and unlocked. When you open or return to the app,
+        sync if the last exchange was more than 30 minutes ago.
+      </p>
       {status?.automaticSync && status.automaticSyncError && status.automaticSyncError !== status.message && (
         <p className="notice" role="status">{status.automaticSyncError}</p>
       )}

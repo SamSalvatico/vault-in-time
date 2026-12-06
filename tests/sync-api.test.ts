@@ -173,6 +173,9 @@ test("the automatic sync setting is local and an automatic request cannot start 
     const idle = await post("/api/sync/automatic-exchange", {});
     assert.equal(idle.statusCode, 200, idle.body);
     assert.equal(idle.json().phase, "not-connected");
+    const opening = await post("/api/sync/automatic-exchange", { onOpen: true });
+    assert.equal(opening.statusCode, 200, opening.body);
+    assert.equal(opening.json().phase, "not-connected");
     const disabled = await post("/api/sync/automatic-setting", { enabled: false });
     assert.equal(disabled.statusCode, 200, disabled.body);
     assert.equal((await inject("/api/sync/status")).json().automaticSync, false);

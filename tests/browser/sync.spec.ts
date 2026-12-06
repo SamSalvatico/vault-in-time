@@ -6,6 +6,7 @@ import { putProperty } from "../../packages/sync/src/replica-support.ts";
 const base = {
   automaticSync: true,
   canAutoSync: false,
+  canAutoSyncOnOpen: false,
   pendingRevision: 0,
   automaticSyncError: null,
   enrolled: false,
@@ -111,13 +112,33 @@ test("the web Sync setting persists and pending changes exchange from another pa
   state.canAutoSync = true;
   await expect.poll(() => exchanges, { timeout: 12000 }).toBe(1);
 });
+test("the web app checks Drive on an overdue opening without local changes", async ({ page }) => {
+  const state = {
+    ...base,
+    enrolled: true,
+    connection,
+    canAutoSyncOnOpen: true,
+    lastSyncAt: new Date(Date.now() - 31 * 60 * 1000).toISOString(),
+  };
+  const requests: unknown[] = [];
+  await setup(page, state, (action, body) => {
+    if (action === "automatic-exchange") {
+      requests.push(body);
+      state.canAutoSyncOnOpen = false;
+      state.lastSyncAt = new Date().toISOString();
+    }
+    return state;
+  });
+  await expect.poll(() => requests, { timeout: 12000 }).toEqual([{ onOpen: true }]);
+});
 test("an automatic merge retains a blurred draft in another browser tab and prevents stale saves", async ({ page, context }) => {
   await openApp(page);
   const other = await context.newPage();
   try {
     await openApp(other);
     await other.getByRole("button", { name: "Accounts" }).click();
-    await other.getByRole("button", { name: "Add account", exact: true }).click();
+    const add = other.getByRole("button", { name: "Add account", exact: true });
+    if (await add.isVisible()) await add.click();
     const name = other.getByLabel("Account name");
     await name.fill("Unsaved bank");
     await other.getByRole("textbox", { name: "Institution", exact: true }).fill("Unsaved institution");

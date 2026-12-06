@@ -86,7 +86,7 @@ The financial records, retained evidence, portable settings, and operational his
 _Avoid_: Financial backup, report export, sync file
 
 **Automatic sync**:
-A device setting that starts an exchange of the synchronized dataset when that device has saved changes to share.
+A device setting that exchanges the synchronized dataset when the device has saved changes to share. It also checks for changes when the user opens or returns to Vault In Time and the last successful sync is more than 30 minutes old.
 
 **Google account**:
 The Google identity used to authorize access to the synchronized dataset in Google Drive. It is separate from a tracked bank or broker account.

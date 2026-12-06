@@ -122,8 +122,8 @@ function buildMobileSync(db: Database) {
     confirmJoin: (token: string, confirmed: boolean) =>
       exchange(() => core.confirmJoin(token, confirmed)),
     syncNow: () => exchange(core.syncNow),
-    syncAutomatically: () => withSyncExchange(db, () =>
-      core.syncAutomatically((operation) => auth.withAccess(webClientId, operation, true))
+    syncAutomatically: (onOpen = false) => withSyncExchange(db, () =>
+      core.syncAutomatically((operation) => auth.withAccess(webClientId, operation, true), onOpen)
     ),
     prepareReplacement: (source: string) =>
       exchange(() => core.prepareReplacement(source)),

@@ -162,8 +162,12 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
   const changed = () => setRevision((n) => n + 1);
   const pendingWrite = useRef(pending);
   pendingWrite.current = pending;
+  const openedAt = useRef(Date.now());
   useEffect(() => {
     const active = () => !syncPaused && document.visibilityState === "visible" && appUnlock.requestEpoch() !== null;
+    const recordOpening = () => { openedAt.current = Date.now(); };
+    window.addEventListener("app-access-resumed", recordOpening);
+    window.addEventListener("focus", recordOpening);
     let mounted = true;
     async function readStatus() {
       const status = await request<SyncStatus>("/api/sync/status");
@@ -173,16 +177,17 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
     if (active()) void readStatus().catch(() => {});
     const stop = scheduleAutomaticSync({
       active,
+      openedAt: () => openedAt.current,
       ready: async () => {
         const status = await readStatus();
-        if (!status.canAutoSync || pendingWrite.current) return null;
+        if (pendingWrite.current || (!status.canAutoSync && !status.canAutoSyncOnOpen)) return null;
         // Defer an incoming refresh while a visible form is being edited.
         const editor = main.current?.querySelectorAll("[role='dialog'], input:focus:not([type='checkbox']), textarea:focus, select:focus");
-        return Array.from(editor ?? []).some((element) => element.getClientRects().length > 0) ? null : status.pendingRevision;
+        return Array.from(editor ?? []).some((element) => element.getClientRects().length > 0) ? null : status;
       },
-      exchange: async () => {
+      exchange: async (onOpen) => {
         try {
-          const status = await write<SyncStatus>("/api/sync/automatic-exchange", {});
+          const status = await write<SyncStatus>("/api/sync/automatic-exchange", { onOpen });
           if (mounted) setSyncStatus(status);
         } catch (error) {
           if (mounted && active()) await readStatus().catch(() => {});
@@ -190,7 +195,12 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
         }
       },
     });
-    return () => { mounted = false; stop(); };
+    return () => {
+      mounted = false;
+      stop();
+      window.removeEventListener("app-access-resumed", recordOpening);
+      window.removeEventListener("focus", recordOpening);
+    };
   }, [syncPaused]);
   useEffect(() => {
     function openReportFromHistory() {

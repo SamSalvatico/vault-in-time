@@ -19,7 +19,10 @@ const actions = {
     run: (s: Sync, b: any) => s.confirmJoin(b.token, b.confirmed),
   },
   now: { properties: {}, run: (s: Sync) => s.startSync() },
-  "automatic-exchange": { properties: {}, run: (s: Sync) => s.syncAutomatically() },
+  "automatic-exchange": {
+    properties: { onOpen: confirmation },
+    run: (s: Sync, body: unknown) => s.syncAutomatically((body as { onOpen?: boolean }).onOpen),
+  },
   "automatic-setting": {
     properties: { enabled: confirmation },
     run: (s: Sync, body: unknown) => s.setAutomaticSync((body as { enabled: boolean }).enabled),
@@ -74,7 +77,7 @@ export function syncAction(
         body: {
           type: "object",
           additionalProperties: false,
-          required: action === "cancel" ? [] : Object.keys(spec.properties),
+          required: action === "cancel" || action === "automatic-exchange" ? [] : Object.keys(spec.properties),
           properties: spec.properties,
         },
       },
