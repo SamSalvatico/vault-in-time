@@ -115,3 +115,37 @@ test("the read-only sample shows its values and leaves a real portfolio intact",
     db.close();
   }
 });
+
+test("Overview previews each asset group and reveals missing values on demand", async ({ page }) => {
+  const db = openDatabase(":memory:");
+  const allowedHosts: string[] = [];
+  const { app } = await createAuthenticatedApi({ db, allowedHosts, uiDirectory: resolve("dist/client") });
+  try {
+    const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    allowedHosts.push(...listenerHosts(origin));
+    const broker = createMetadata(db, "accounts", { name: "Broker", institution: "Broker", kind: "broker", holdsCash: false });
+    for (let n = 1; n <= 6; n++) {
+      const bank = createMetadata(db, "accounts", { name: `Bank ${n}`, institution: "Bank", kind: "bank" });
+      const instrument = createMetadata(db, "instruments", { name: `ETF ${n}`, assetType: "etf", quotation: "per-unit" });
+      if (n <= 5) saveBatch(db, { kind: "cash", rows: [{ accountId: bank.id, date: "2024-05-10", balance: "100" }] });
+      saveBatch(db, { kind: "transactions", rows: [{ accountId: broker.id, instrumentId: instrument.id, date: "2024-05-11", action: "buy", quantity: "1", quote: "10", fee: "0" }] });
+    }
+    await openApp(page, origin);
+    const assets = page.getByRole("region", { name: "Tracked financial assets" });
+    const cash = assets.getByRole("region", { name: "Cash", exact: true });
+    const investments = assets.getByRole("region", { name: "Investments", exact: true });
+    await expect(assets.locator("dd")).toHaveText("560.00 EUR");
+    await expect(cash.getByRole("listitem")).toHaveCount(5);
+    await expect(investments.getByRole("listitem")).toHaveCount(5);
+    await cash.getByRole("button", { name: "Show 1 more" }).click();
+    await expect(cash.getByRole("button", { name: "Add cash snapshot for Bank 6" })).toBeVisible();
+    await expect(investments.getByRole("listitem")).toHaveCount(5);
+    await investments.getByRole("button", { name: "Show 1 more" }).click();
+    await expect(investments.getByText("ETF 6 · Broker")).toBeVisible();
+    await cash.getByRole("button", { name: "Show fewer" }).click();
+    await expect(cash.getByRole("listitem")).toHaveCount(5);
+  } finally {
+    await app.close();
+    db.close();
+  }
+});

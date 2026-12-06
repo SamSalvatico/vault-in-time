@@ -9,6 +9,7 @@ import { reportRange } from "./report-data.ts";
 
 const HistoryChart = lazy(() => import("./ReportCharts.tsx").then(module => ({ default: module.HistoryChart })));
 const today = () => reportRange("month", new Date()).to;
+const assetPreviewLimit = 5;
 
 export type OverviewEntry = {
   kind: EntryKind;
@@ -40,6 +41,8 @@ export function Overview({
   const [loadError, setLoadError] = useState("");
   const [retry, setRetry] = useState(0);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [showAllCash, setShowAllCash] = useState(false);
+  const [showAllInvestments, setShowAllInvestments] = useState(false);
   const readOnly = useFinancialReadOnly();
   const setupAccount = accounts.find(account => account.id === setupAccountId)
     ?? (accounts.length === 1 ? accounts[0] : undefined);
@@ -165,8 +168,8 @@ export function Overview({
           <section aria-labelledby="overview-cash">
             <h3 id="overview-cash">Cash</h3>
             <p className="overview-component-value">{money(report.cashValue)}</p>
-            {report.cash.length > 0 && <ul>
-              {report.cash.map(account => <li key={account.accountId}>
+            {report.cash.length > 0 && <ul id="overview-cash-accounts">
+              {(showAllCash ? report.cash : report.cash.slice(0, assetPreviewLimit)).map(account => <li key={account.accountId}>
                 <strong>{account.accountName}</strong>
                 <span>{account.sourceDate ? "Snapshot " + displayDate(account.sourceDate) : "Missing cash snapshot"}</span>
                 {account.value === null && <button type="button" disabled={readOnly}
@@ -174,13 +177,19 @@ export function Overview({
                   onClick={() => onEntry({ kind: "cash", accountId: account.accountId, date: report.date })}>Add cash snapshot</button>}
               </li>)}
             </ul>}
+            {report.cash.length > assetPreviewLimit && <p>
+              <button type="button" aria-expanded={showAllCash} aria-controls="overview-cash-accounts" aria-describedby="overview-cash"
+                onClick={() => setShowAllCash(open => !open)}>
+                {showAllCash ? "Show fewer" : `Show ${report.cash.length - assetPreviewLimit} more`}
+              </button>
+            </p>}
             <button type="button" onClick={() => onOpen("cash")}>Open Cash snapshots</button>
           </section>
           <section aria-labelledby="overview-investments">
             <h3 id="overview-investments">Investments</h3>
             <p className="overview-component-value">{money(report.investmentValue)}</p>
-            {holdings.length > 0 && <ul>
-              {holdings.map(holding => <li key={holding.accountId + "/" + holding.instrumentId}>
+            {holdings.length > 0 && <ul id="overview-investment-holdings">
+              {(showAllInvestments ? holdings : holdings.slice(0, assetPreviewLimit)).map(holding => <li key={holding.accountId + "/" + holding.instrumentId}>
                 <strong>{holding.instrumentName} · {holding.accountName}</strong>
                 <span>{holding.priceDate ? "Price " + displayDate(holding.priceDate) : "Missing price"}</span>
                 {holding.value === null && <button type="button" disabled={readOnly}
@@ -188,6 +197,12 @@ export function Overview({
                   onClick={() => onEntry({ kind: "prices", instrumentId: holding.instrumentId, date: report.date })}>Add price observation</button>}
               </li>)}
             </ul>}
+            {holdings.length > assetPreviewLimit && <p>
+              <button type="button" aria-expanded={showAllInvestments} aria-controls="overview-investment-holdings" aria-describedby="overview-investments"
+                onClick={() => setShowAllInvestments(open => !open)}>
+                {showAllInvestments ? "Show fewer" : `Show ${holdings.length - assetPreviewLimit} more`}
+              </button>
+            </p>}
             <button type="button" onClick={() => onOpen("prices")}>Open Price history</button>
           </section>
         </div>
