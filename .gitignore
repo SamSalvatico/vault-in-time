@@ -6,6 +6,7 @@ dist/
 /data/
 playwright-report/
 test-results/
+TODO.md
 
 # Local agent skill installations and lock file.
 /.agents/
