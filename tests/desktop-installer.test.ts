@@ -90,3 +90,12 @@ test("Windows installer uses four numeric version components and rejects overflo
   assert.equal(windowsVersionMetadata("65535.14.6"), "65535.14.6.0");
   assert.throws(() => windowsVersionMetadata("65536.0.0"), /65535/);
 });
+
+test("Debian installer versions sort a prerelease before its stable release", async () => {
+  const { debianVersion } = await import(new URL("../scripts/lib/ubuntu-installer.mjs", import.meta.url).href);
+  assert.equal(debianVersion("0.1.0-rc.2"), "0.1.0~rc.2");
+  assert.equal(debianVersion("0.1.0"), "0.1.0");
+  if (process.platform === "linux") {
+    execFileSync("dpkg", ["--compare-versions", debianVersion("0.1.0-rc.2"), "lt", debianVersion("0.1.0")]);
+  }
+});

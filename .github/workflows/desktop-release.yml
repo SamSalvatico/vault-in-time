@@ -88,3 +88,39 @@ jobs:
           name: windows-x64-unsigned
           path: dist/windows/
           if-no-files-found: error
+
+  ubuntu-amd64:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.13.0'
+      - name: Install dependencies and verify portable desktop
+        run: |
+          pnpm install --frozen-lockfile
+          node --test tests/desktop-installer.test.ts tests/desktop-portable-launcher.test.ts
+      - name: Build and verify the Ubuntu package
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          node scripts/package-desktop.mjs --tag "$RELEASE_TAG" --output dist/ubuntu
+          cd dist/ubuntu
+          archive="vault-in-time-${RELEASE_TAG#v}-ubuntu-amd64.deb"
+          sha256sum -c "$archive.sha256"
+          test "$(dpkg-deb -f "$archive" Package)" = vault-in-time
+          test "$(dpkg-deb -f "$archive" Architecture)" = amd64
+          dpkg-deb --contents "$archive" > package-contents.txt
+          grep -F './opt/vault-in-time/bin/node' package-contents.txt
+          grep -F './opt/vault-in-time/launcher.mjs' package-contents.txt
+          grep -F './usr/share/applications/vault-in-time.desktop' package-contents.txt
+          git rev-parse HEAD > source-commit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu-amd64
+          path: dist/ubuntu/
+          if-no-files-found: error

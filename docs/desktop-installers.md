@@ -31,6 +31,26 @@ Confirm the dataset and app access files are private in
 `%LOCALAPPDATA%\Vault In Time`. Use a separate ordinary Windows user
 to check that the user cannot read either file.
 
+## Ubuntu
+
+Build on Ubuntu 24.04 x64. For a prerelease, the Debian version uses a
+tilde so it sorts before the stable version.
+
+```sh
+pnpm install --frozen-lockfile
+node --test tests/desktop-installer.test.ts tests/desktop-portable-launcher.test.ts
+node scripts/package-desktop.mjs --tag v0.1.0-rc.1 --output dist/ubuntu
+dpkg-deb --contents dist/ubuntu/vault-in-time-0.1.0-rc.1-ubuntu-amd64.deb
+dpkg --compare-versions '0.1.0~rc.1' lt '0.1.0'
+```
+
+Install on Ubuntu 24.04 Desktop x64 without a system Node installation.
+Open **Vault In Time** from the app menu. Use its **Recover app PIN**
+action for PIN recovery. Press Enter in the app terminal to stop the server.
+Check that a second ordinary user cannot read the SQLite database or
+app access files under `$XDG_DATA_HOME/vault-in-time`. The default is
+`~/.local/share/vault-in-time`.
+
 ## Acceptance checks
 
 Check first launch, browser readiness, loopback-only listening, PIN

@@ -7,6 +7,7 @@ import { parseArgs } from "node:util";
 import { copyApplication } from "./lib/desktop-package.mjs";
 import { releaseVersion } from "./lib/release-asset.mjs";
 import { buildWindowsInstaller } from "./lib/windows-installer.mjs";
+import { buildUbuntuInstaller } from "./lib/ubuntu-installer.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const windows = process.platform === "win32";
@@ -65,7 +66,7 @@ try {
     await stage(output);
     console.log(`Staged Vault In Time: ${output}`);
   } else {
-    if (!windows) throw new Error("Only Windows has installer support in this command.");
+    if (!windows && values.candidate) throw new Error("--candidate is only for unsigned Windows installers.");
     const version = releaseVersion(values.tag);
     const app = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
     if (version.split("-")[0] !== app.version) throw new Error("The release tag must match the configured desktop version.");
@@ -74,7 +75,8 @@ try {
       const payload = join(temporary, "payload");
       buildWeb();
       await stage(payload);
-      console.log(buildWindowsInstaller({ root, payload, temporary, output, version, candidate: values.candidate }));
+      const buildInstaller = windows ? buildWindowsInstaller : buildUbuntuInstaller;
+      console.log(buildInstaller({ root, payload, temporary, output, version, candidate: values.candidate }));
     } finally {
       rmSync(temporary, { recursive: true, force: true });
     }

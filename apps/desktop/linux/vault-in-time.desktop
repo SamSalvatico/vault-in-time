@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Vault In Time
+Comment=Track financial records locally
+Exec=/opt/vault-in-time/bin/node /opt/vault-in-time/launcher.mjs
+Icon=vault-in-time
+Terminal=true
+Categories=Office;Finance;
+Actions=RecoverPin;
+
+[Desktop Action RecoverPin]
+Name=Recover app PIN
+Exec=/opt/vault-in-time/bin/node /opt/vault-in-time/launcher.mjs --recover
