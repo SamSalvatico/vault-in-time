@@ -28,6 +28,7 @@ const instruments: TableDefinition<ReturnGroup> = {
 
 const audit: TableDefinition<ReturnFlow> = {
   id: "return-audit", label: "Return cash-flow audit",
+  defaultSort: { field: "date", direction: "desc" },
   search: row => [row.accountName, row.instrumentName, row.source, row.sourceId ?? ""],
   fields: [
     { id: "date", label: "Cash-flow date", type: "date", value: row => row.date },

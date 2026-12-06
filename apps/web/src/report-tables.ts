@@ -34,7 +34,8 @@ export function cashValuationsTable(rows: readonly CashValuation[]): TableDefini
 }
 
 export function wealthTable(rows: readonly WealthPoint[]): TableDefinition<WealthPoint> {
-  return { id: "report-wealth", label: "Wealth observations", search: row => row.sources.map(source => source.component), fields: [
+  return { id: "report-wealth", label: "Wealth observations", defaultSort: { field: "date", direction: "desc" },
+    search: row => row.sources.map(source => source.component), fields: [
     { id: "date", label: "Date", type: "date", value: row => row.date },
     { id: "complete", label: "Valuation", type: "choice", value: row => row.complete, options: [{ value: "true", label: "Complete" }, { value: "false", label: "Incomplete" }] },
     number("investmentValue", "Investments", row => row.investmentValue, true, "EUR"),

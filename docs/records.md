@@ -100,7 +100,7 @@ If you change the source text, select **Preview rows** again. Vault In Time save
 
 Use search or open **Filters**. Values within one filter match any selected value. A row must match each active filter. Date and number ranges include their endpoints.
 
-Click a column heading to change its sort order. Use **Restore default order** to clear the sort. Missing values appear last.
+Dated record tables show the newest records first. Click a column heading to change the sort. Use **Restore default order** to return to the table’s default order. Missing values appear last.
 
 **Reset filters** clears search and filters for the current table. It keeps the sort order. A page refresh restores the default table settings. If a filter hides a record after you save it, the save message tells you.
 

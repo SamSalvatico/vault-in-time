@@ -37,6 +37,7 @@ export function entryTable(kind: EntryKind, accounts: readonly Account[], instru
     { id: "transactionRef", label: "Transaction reference", type: "text", nullable: true, value: row => "action" in row ? row.transactionRef ?? null : null },
   );
   return { id: "saved-" + kind, label: "Saved " + (kind === "cash" ? "cash snapshots" : kind), fields,
+    defaultSort: { field: "date", direction: "desc" },
     search: row => {
       const account = "accountId" in row ? accountDetails.get(row.accountId) : undefined;
       const instrument = "instrumentId" in row ? instrumentDetails.get(row.instrumentId) : undefined;

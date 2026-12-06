@@ -11,6 +11,7 @@ export function TableStateProvider({ children }: { children: ReactNode }) {
 }
 export type TableView<Row> = {
   rows: Row[]; total: number; state: TableState; active: boolean;
+  sort: TableState["sort"];
   setSearch: (value: string) => void;
   setFilter: (id: string, draft: TableFilter) => void;
   resetFilters: () => void; resetSort: () => void; toggleSort: (id: string) => void;
@@ -22,10 +23,11 @@ export function useTableView<Row>(definition: TableDefinition<Row>, source: read
   const state = states[definition.id] ?? emptyTableState();
   const change = (update: (state: TableState) => TableState) => setStates(previous => ({ ...previous, [definition.id]: update(previous[definition.id] ?? emptyTableState()) }));
   return { rows: queryRows(source, definition, state), total: source.length, state, active: hasTableFilters(state) || !!state.sort,
+    sort: state.sort ?? definition.defaultSort ?? null,
     setSearch: search => change(state => ({ ...state, search })),
     setFilter: (id, draft) => change(state => updateTableFilter(definition, state, id, draft)),
     resetFilters: () => change(resetTableFilters), resetSort: () => change(state => ({ ...state, sort: null })),
-    toggleSort: id => change(state => cycleTableSort(state, id)),
+    toggleSort: id => change(state => cycleTableSort(state, id, definition.defaultSort)),
   };
 }
 
@@ -112,7 +114,7 @@ export function TableControls<Row>({ definition, view, reportOnly = false }: { d
 }
 
 export function SortHeader<Row>({ field, view, children, className }: { field: TableField<Row>; view: TableView<Row>; children: ReactNode; className?: string }) {
-  const direction = view.state.sort?.field === field.id ? view.state.sort.direction : null;
+  const direction = view.sort?.field === field.id ? view.sort.direction : null;
   return <th scope="col" className={[className, field.type === "decimal" ? "numeric-header" : ""].filter(Boolean).join(" ")} aria-sort={direction ? direction === "asc" ? "ascending" : "descending" : undefined}>
     {field.sortable === false ? children : <button type="button" className="table-sort" title={"Sort by " + field.label} onClick={() => view.toggleSort(field.id)}>{children}{direction && <span aria-hidden="true">{direction === "asc" ? "Asc" : "Desc"}</span>}</button>}
   </th>;

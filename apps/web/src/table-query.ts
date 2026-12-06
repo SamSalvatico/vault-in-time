@@ -10,12 +10,13 @@ export type TableFilter = {
   min?: string;
   max?: string;
 };
+type TableSort = { field: string; direction: "asc" | "desc" };
 export type TableState = {
   search: string;
   filters: Record<string, TableFilter>;
   drafts: Record<string, TableFilter>;
   errors: Record<string, string>;
-  sort: { field: string; direction: "asc" | "desc" } | null;
+  sort: TableSort | null;
 };
 export type TableField<Row> = {
   id: string;
@@ -32,6 +33,7 @@ export type TableField<Row> = {
 export type TableDefinition<Row> = {
   id: string;
   label: string;
+  defaultSort?: TableSort;
   fields: readonly TableField<Row>[];
   search: (row: Row) => readonly (string | null | undefined)[];
 };
@@ -71,6 +73,16 @@ function compareValue(a: Exclude<TableValue, null | symbol>, b: Exclude<TableVal
 }
 const missing = (value: TableValue) => value === null || value === "";
 
+export function newestFirst<Row extends { date: string }>(rows: readonly Row[]): Row[] {
+  return [...rows].sort((a, b) => compareValue(b.date, a.date, "date"));
+}
+
+export function scheduledPaymentOrder<Row extends { date: string }>(rows: readonly Row[], today: string): Row[] {
+  return [...rows].sort((a, b) => a.date >= today && b.date >= today
+    ? compareValue(a.date, b.date, "date")
+    : compareValue(b.date, a.date, "date"));
+}
+
 export function queryRows<Row>(source: readonly Row[], definition: TableDefinition<Row>, state: TableState): Row[] {
   const search = state.search.trim().toLocaleLowerCase();
   const criteria = definition.fields.filter(field => state.filters[field.id]);
@@ -88,7 +100,7 @@ export function queryRows<Row>(source: readonly Row[], definition: TableDefiniti
         && (!filter.max || compareValue(value!, filter.max, field.type) <= 0);
     });
   });
-  const sort = state.sort;
+  const sort = state.sort ?? definition.defaultSort;
   const field = sort && definition.fields.find(field => field.id === sort.field);
   if (field && sort) rows.sort((a, b) => {
     const value = field.sortValue ?? field.value;
@@ -100,7 +112,11 @@ export function queryRows<Row>(source: readonly Row[], definition: TableDefiniti
   return rows;
 }
 
-export function cycleTableSort(state: TableState, field: string): TableState {
+export function cycleTableSort(state: TableState, field: string, defaultSort?: TableSort): TableState {
+  if (defaultSort?.field === field) {
+    const direction = defaultSort.direction === "desc" ? "asc" : "desc";
+    return { ...state, sort: state.sort?.field === field ? null : { field, direction } };
+  }
   const sort = state.sort?.field !== field ? { field, direction: "asc" as const }
     : state.sort.direction === "asc" ? { field, direction: "desc" as const } : null;
   return { ...state, sort };

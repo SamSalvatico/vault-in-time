@@ -5,6 +5,7 @@ import { purchaseCost } from "@financial-life/domain/finance";
 import { displayDate } from "@financial-life/domain/input";
 import { formatNumber, money, request } from "./api.ts";
 import { reportRange } from "./report-data.ts";
+import { newestFirst } from "./table-query.ts";
 
 export type InstrumentSelection = { id: string; accountId: string; from: string; to: string };
 
@@ -72,7 +73,7 @@ export function InstrumentDetails({ selection, accounts, revision, onBack }: {
         <div className="table-scroll" tabIndex={0} role="region" aria-label="Sales and redemptions values">
           <table className="instrument-sales" aria-label="Instrument sales and redemptions">
             <thead><tr><th>Date and account</th><th>Gain before disposal fees</th><th>Recorded gain</th><th>Disposal tax estimate</th></tr></thead>
-            <tbody>{result.disposals.map(row => <tr key={row.transactionId}>
+            <tbody>{newestFirst(result.disposals).map(row => <tr key={row.transactionId}>
               <td>
                 {displayDate(row.date)}<small>{row.accountName} · {row.action === "sell" ? "Sale" : "Redemption"}</small>
                 <details className="record-details">
@@ -105,7 +106,7 @@ export function InstrumentDetails({ selection, accounts, revision, onBack }: {
       <h2>Purchases</h2>
       {result.purchases.length ? <div className="table-scroll"><table aria-label="Instrument purchases">
         <thead><tr><th>Date</th><th>Account</th><th>Quantity / nominal</th><th>Quote</th><th>Fee</th><th>Purchase cost</th></tr></thead>
-        <tbody>{result.purchases.map(row => <tr key={row.id}>
+        <tbody>{newestFirst(result.purchases).map(row => <tr key={row.id}>
           <td>{displayDate(row.date)}</td><td>{accountName(row.accountId)}</td><td className="numeric">{formatNumber(row.quantity)}</td>
           <td className="numeric">{quote(row.quote)}</td><td className="numeric">{money(row.fee)}</td><td className="numeric">{money(purchaseCost(row, result.instrument.quotation))}</td>
         </tr>)}</tbody>
@@ -114,7 +115,7 @@ export function InstrumentDetails({ selection, accounts, revision, onBack }: {
       <h2>Dividends and coupons</h2>
       {result.income.length ? <div className="table-scroll"><table aria-label="Instrument dividends and coupons">
         <thead><tr><th>Date</th><th>Account</th><th>Type</th><th>Amount</th></tr></thead>
-        <tbody>{result.income.map(row => <tr key={row.id}>
+        <tbody>{newestFirst(result.income).map(row => <tr key={row.id}>
           <td>{displayDate(row.date)}</td><td>{accountName(row.accountId)}</td><td>{row.paymentType === "dividend" ? "Dividend" : "Coupon"}</td><td className="numeric">{money(row.amount)}</td>
         </tr>)}</tbody>
       </table></div> : <p className="empty">No dividends or coupons in this period.</p>}

@@ -11,6 +11,21 @@ export const account: Account = { id: "a", name: "Broker A", institution: "Bank"
 export const instrument: Instrument = { id: "i", name: "Example ETF", isin: "ISIN-I", assetType: "etf", exposure: "equity", quotation: "per-unit", defaultBrokerId: null, market: null, eodhdTicker: null, eodhdExchange: null, eodhdQuotationConfirmed: false };
 const transaction: Transaction = { id: "t", accountId: "a", instrumentId: "i", date: "2024-01-01", action: "buy", quantity: "0.1", quote: "0.2", fee: "9", actualTotal: null, withinDayOrder: 1 };
 
+test("saved transactions default to newest date while keeping same-day sequence", () => {
+  const definition = entryTable("transactions", [account], [instrument]);
+  const rows = [
+    { ...transaction, id: "older" },
+    { ...transaction, id: "newer-first", date: "2024-01-02" },
+    { ...transaction, id: "newer-second", date: "2024-01-02", withinDayOrder: 2 },
+  ];
+  const ids = (state: ReturnType<typeof emptyTableState>) => queryRows(rows, definition, state).map(row => row.id);
+  const initial = emptyTableState();
+  assert.deepEqual(ids(initial), ["newer-first", "newer-second", "older"]);
+  const ascending = cycleTableSort(initial, "date", definition.defaultSort);
+  assert.deepEqual(ids(ascending), ["older", "newer-first", "newer-second"]);
+  assert.deepEqual(ids(cycleTableSort(ascending, "date", definition.defaultSort)), ["newer-first", "newer-second", "older"]);
+});
+
 test("entry filters use the cell's exact effective settlement including explicit zero", () => {
   assert.equal(effectiveSettlement(transaction, [instrument]), "0.02");
   assert.equal(effectiveSettlement({ ...transaction, quantity: "10000", quote: "98.5" }, [{ ...instrument, quotation: "percentage" }]), "9850");

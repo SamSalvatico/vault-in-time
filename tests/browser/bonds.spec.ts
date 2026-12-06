@@ -51,3 +51,17 @@ test('Calendar uses the local day for default dates and due indicators',async({b
   await expect(page.getByLabel('Calendar from date',{exact:true})).toHaveValue('2026-11-30');await expect(page.getByLabel('Scheduled payment date',{exact:true})).toHaveValue('2026-11-30');await page.getByLabel('Calendar account',{exact:true}).selectOption(a.id);await page.getByRole('button',{name:'Refresh calendar',exact:true}).click();await expect(page.getByLabel('Payment reminders')).toContainText('1 due today');const agenda=page.getByRole('table',{name:'Payments for 2026-11'});await expect(agenda).toContainText('Recorded quantity: 10 units');await agenda.getByRole('button',{name:'Review receipt'}).click();await page.getByLabel('Receipt status',{exact:true}).selectOption('received');await page.getByLabel(/Coupon income ·/).check();await page.getByRole('button',{name:'Save account details',exact:true}).click();await expect(page.getByRole('status').filter({hasText:'Account details saved'})).toBeVisible();await expect(agenda).toContainText('Received');await expect(agenda).not.toContainText('Needs review');
  }finally{await context.close();}
 });
+
+test('Bond schedules show the next payments first and recent past payments next', async ({ page, request }) => {
+  const { i } = await seed(request, "bond-date-order");
+  expect((await request.patch("/api/instruments/" + i.id, { data: { assetType: "bond", quotation: "percentage" } })).ok()).toBeTruthy();
+  const dates = [later(2), later(5), later(-2), later(-5)];
+  for (const date of [...dates].reverse()) {
+    expect((await request.post("/api/bond-payments", { data: { instrumentId: i.id, date, paymentType: "coupon", amount: "2" } })).ok()).toBeTruthy();
+  }
+  await openApp(page);
+  await page.getByRole("button", { name: "Bond calendar", exact: true }).click();
+  const rows = page.getByRole("table", { name: "Shared bond schedules" }).getByRole("row").filter({ hasText: i.name });
+  await expect(rows).toHaveCount(4);
+  expect(await rows.locator("time").evaluateAll(elements => elements.map(element => element.getAttribute("datetime")))).toEqual(dates);
+});

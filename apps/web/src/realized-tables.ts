@@ -10,6 +10,7 @@ export function realizedAmountFields<Row extends RealizedAmounts>(): TableField<
 export function realizedDisposalsTable(rows: readonly RealizedDisposal[]): TableDefinition<RealizedDisposal> {
   const choices = (field: "account" | "instrument") => [...new Map(rows.map(row => [row[`${field}Id`], row[`${field}Name`]])).entries()].map(([value, label]) => ({ value, label }));
   return { id: "report-realized-disposals", label: "Realized disposal details",
+    defaultSort: { field: "date", direction: "desc" },
     search: row => [row.transactionId, row.accountId, row.accountName, row.instrumentId, row.instrumentName], fields: [
       { id: "date", label: "Date", type: "date", value: row => row.date },
       { id: "account", label: "Account", type: "choice", value: row => row.accountId, sortValue: row => row.accountName, options: choices("account") },
