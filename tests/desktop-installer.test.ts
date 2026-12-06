@@ -83,3 +83,10 @@ test("the relocatable desktop payload boots its bundled API and SQLite outside t
     rmSync(temp, { recursive: true, force: true });
   }
 });
+
+test("Windows installer uses four numeric version components and rejects overflow", async () => {
+  const { windowsVersionMetadata } = await import(new URL("../scripts/lib/windows-installer.mjs", import.meta.url).href);
+  assert.equal(windowsVersionMetadata("0.1.0-rc.2"), "0.1.0.0");
+  assert.equal(windowsVersionMetadata("65535.14.6"), "65535.14.6.0");
+  assert.throws(() => windowsVersionMetadata("65536.0.0"), /65535/);
+});

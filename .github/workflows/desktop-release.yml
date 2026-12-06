@@ -7,6 +7,10 @@ on:
         description: Reviewed commit or tag to build
         required: true
         type: string
+      tag:
+        description: Version tag for Windows and Ubuntu installer filenames
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -49,4 +53,38 @@ jobs:
           path: |
             dist/macos/*.zip
             dist/macos/release-candidate.json
+          if-no-files-found: error
+
+  windows-x64:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.13.0'
+      - name: Install dependencies and verify portable desktop
+        run: |
+          pnpm install --frozen-lockfile
+          node --test tests/desktop-installer.test.ts tests/desktop-portable-launcher.test.ts
+      - name: Build unsigned Windows candidate
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $env:INNO_SETUP_COMPILER = $compiler
+          node scripts/package-desktop.mjs --tag $env:RELEASE_TAG --candidate --output dist/windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git rev-parse HEAD | Set-Content -Encoding ascii dist/windows/source-commit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-unsigned
+          path: dist/windows/
           if-no-files-found: error

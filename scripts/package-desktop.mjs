@@ -1,9 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { copyApplication } from "./lib/desktop-package.mjs";
+import { releaseVersion } from "./lib/release-asset.mjs";
+import { buildWindowsInstaller } from "./lib/windows-installer.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const windows = process.platform === "win32";
@@ -50,13 +53,32 @@ async function stage(output) {
 try {
   const { values } = parseArgs({ options: {
     "stage-only": { type: "boolean" }, output: { type: "string" },
+    tag: { type: "string" }, candidate: { type: "boolean" },
   } });
-  if (!values["stage-only"] || !values.output) throw new Error("Usage: node scripts/package-desktop.mjs --stage-only --output DIRECTORY");
+  if (!values.output || (values["stage-only"] ? values.tag || values.candidate : !values.tag)) {
+    throw new Error("Usage: node scripts/package-desktop.mjs (--stage-only | --tag TAG [--candidate]) --output DIRECTORY");
+  }
   checkHost();
   const output = resolve(values.output);
-  buildWeb();
-  await stage(output);
-  console.log(`Staged Vault In Time: ${output}`);
+  if (values["stage-only"]) {
+    buildWeb();
+    await stage(output);
+    console.log(`Staged Vault In Time: ${output}`);
+  } else {
+    if (!windows) throw new Error("Only Windows has installer support in this command.");
+    const version = releaseVersion(values.tag);
+    const app = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    if (version.split("-")[0] !== app.version) throw new Error("The release tag must match the configured desktop version.");
+    const temporary = mkdtempSync(join(tmpdir(), "vault-in-time-installer-"));
+    try {
+      const payload = join(temporary, "payload");
+      buildWeb();
+      await stage(payload);
+      console.log(buildWindowsInstaller({ root, payload, temporary, output, version, candidate: values.candidate }));
+    } finally {
+      rmSync(temporary, { recursive: true, force: true });
+    }
+  }
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
