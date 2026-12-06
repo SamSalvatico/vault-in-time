@@ -130,3 +130,46 @@ restart, backup and restore, and replacement of the earlier app. Confirm that
 the dataset stays in place and that the app has no pilot OAuth configuration.
 Record the tested macOS version. On a separate extracted copy, change a
 bundled file and confirm that `codesign --verify --deep --strict` fails.
+
+## Prepare a prerelease draft
+
+Use the public repository `SamSalvatico/vault-in-time`. For each platform,
+record the tested OS and architecture, installation and update results,
+asset name, source commit, package version, and SHA-256. Include the
+Android app ID, version code, and certificate fingerprint for an APK.
+Include signing and notarization verification for a macOS ZIP and
+Authenticode verification for a Windows installer.
+
+1. Check that the existing remote tag resolves to the exact reviewed
+   source commit. For an annotated tag, use the peeled commit from
+   `git ls-remote --tags`. A platform can use a separate tag.
+2. Check the package and its checksum in a clean directory with
+   `shasum -a 256 -c ASSET.sha256`. Add tested requirements, changes,
+   known limits, and local data and backup notes to `release-notes.md`.
+3. Create a draft once. On retry, inspect the existing release first.
+   Continue only if it is still a draft for the expected tag.
+
+   ```sh
+   repo=SamSalvatico/vault-in-time
+   tag=v0.1.0-rc.1
+   gh release create "$tag" --repo "$repo" --verify-tag --draft --prerelease --notes-file release-notes.md
+   gh release view "$tag" --repo "$repo" --json isDraft,isPrerelease,tagName,assets
+   ```
+
+4. For each existing draft asset, compare the name and byte size with
+   the reviewed file. Use `gh release download "$tag" --repo "$repo"
+   --pattern 'ASSET' --dir REVIEW_DIRECTORY` and compare the SHA-256
+   digests. Check existing checksum files the same way. Stop on a
+   mismatch so the maintainer can inspect it.
+5. Upload only missing files with `gh release upload "$tag" --repo "$repo"
+   ASSET ASSET.sha256`, listing only the missing files. Keep the existing
+   assets in place. Download the draft assets to verify their names,
+   sizes, digests, and checksums before review.
+6. Obtain approval to publish. The maintainer reviews the prerelease
+   status, tag, notes, signing evidence, and install and update results
+   before publishing the draft.
+7. In a signed-out browser, download each asset and checksum from its
+   version-specific release link. Recheck the checksum, then add the
+   tested requirements and asset link to the User Guide. Run
+   `pnpm docs:package` and `node --test tests/pages-artifact.test.mjs`.
+   Confirm the live links after an authorized Pages deployment.

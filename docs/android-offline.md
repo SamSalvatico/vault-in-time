@@ -120,3 +120,6 @@ update with fictional data. Keep the pilot installed for the update test.
 Verify device unlock, local records, backup, and the absence of pilot
 OAuth configuration. Record the device model, Android version, app ID,
 version code, and certificate fingerprint.
+
+Follow the [prerelease draft procedure](macos-distribution.md#prepare-a-prerelease-draft)
+after you verify the APK and its checksum.
