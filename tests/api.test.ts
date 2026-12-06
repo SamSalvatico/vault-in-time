@@ -2,6 +2,28 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { openDatabase } from "@financial-life/data/node/db";
 import { createAuthenticatedApi } from "./helpers/authenticated-api.ts";
+
+test("the sample portfolio preference defaults to enabled and persists across API instances", async t => {
+  const db = openDatabase(":memory:");
+  t.after(() => db.close());
+  const url = "/api/preferences/sample-portfolio";
+  const first = await createAuthenticatedApi({ db });
+  try {
+    assert.deepEqual((await first.inject(url)).json(), { enabled: true });
+    assert.equal((await first.inject({ method: "PUT", url, payload: { enabled: "false" } })).statusCode, 400);
+    assert.deepEqual((await first.inject({ method: "PUT", url, payload: { enabled: false } })).json(), { enabled: false });
+  } finally {
+    await first.app.close();
+  }
+  const next = await createAuthenticatedApi({ db });
+  try {
+    assert.deepEqual((await next.inject(url)).json(), { enabled: false });
+    assert.deepEqual((await next.inject({ method: "PUT", url, payload: { enabled: true } })).json(), { enabled: true });
+  } finally {
+    await next.app.close();
+  }
+});
+
 async function setup() {
   const db = openDatabase(":memory:");
   const {app, inject} = await createAuthenticatedApi({ db });

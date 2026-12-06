@@ -17,13 +17,14 @@ import { signal } from '../theme';
 const summaryMoney = (value: string | null) => money(value).replace(' EUR', '\u00a0EUR');
 
 export function Overview({
-  db, revision, active, syncBlocked, setupAccountId, onSelectAccount, onCreateAccount,
+  db, revision, active, syncBlocked, samplePortfolioEnabled, setupAccountId, onSelectAccount, onCreateAccount,
   onAddPurchase, onRestoreBackup, onOpenSync, onOpenRecords, ...actions
 }: PortfolioActions & {
   db: Database;
   revision: number;
   active: boolean;
   syncBlocked: boolean;
+  samplePortfolioEnabled: boolean;
   setupAccountId: string;
   onSelectAccount: (id: string) => void;
   onCreateAccount: () => void;
@@ -74,8 +75,8 @@ export function Overview({
     </View>
     {dateOpen && <Field label="Valuation date (YYYY-MM-DD)" value={date} onChange={setDate} date="required" />}
   </View>;
-  if (sampleOpen) return <SamplePortfolio onExit={() => setSampleOpen(false)} />;
-  const sampleAction = <Button mode="outlined" onPress={() => setSampleOpen(true)} contentStyle={{ minHeight: 48 }}>Try sample portfolio</Button>;
+  if (samplePortfolioEnabled && sampleOpen) return <SamplePortfolio onExit={() => setSampleOpen(false)} />;
+  const sampleAction = samplePortfolioEnabled && <Button mode="outlined" onPress={() => setSampleOpen(true)} contentStyle={{ minHeight: 48 }}>Try sample portfolio</Button>;
   if (!data.overview) return <Page>{dateControls}<Notice error>{data.error}</Notice>{sampleAction}</Page>;
   const { points, overview: { report, state, firstRecordedDate } } = data;
   if (state === 'setup') {

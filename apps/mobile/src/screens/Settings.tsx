@@ -17,12 +17,21 @@ export const settingsTitles = {
 };
 export type SettingsPage = keyof typeof settingsTitles;
 
-export function Settings({ syncBlocked, onOpen }: {
+export function Settings({ syncBlocked, onOpen, samplePortfolioEnabled, onSamplePortfolioChange }: {
   syncBlocked: boolean;
   onOpen: (page: SettingsPage) => void;
+  samplePortfolioEnabled: boolean;
+  onSamplePortfolioChange: (enabled: boolean) => void;
 }) {
   const theme = useTheme();
   const unlock = useAppUnlock();
+  const [sampleError, setSampleError] = useState('');
+
+  function changeSamplePortfolio() {
+    setSampleError('');
+    try { onSamplePortfolioChange(!samplePortfolioEnabled); }
+    catch (error) { setSampleError(ErrorMessage(error)); }
+  }
   return (
     <Page>
       <View style={{ width: '100%', maxWidth: 640, alignSelf: 'center', gap: 12 }}>
@@ -90,6 +99,12 @@ export function Settings({ syncBlocked, onOpen }: {
           <Notice>{unlock.enabled ? 'App unlock is enabled. Verification is required at startup and after 30 seconds in the background.' : 'App unlock is disabled. Screenshots and recordings are allowed.'} Changes require verification. Recent-app previews stay hidden.</Notice>
           <Notice>This setting stays on this phone. It is not included in backups or sync.</Notice>
           {!!unlock.error && <Notice error>{unlock.error}</Notice>}
+        </Section>
+        <Section title="Sample portfolio">
+          <Button mode="outlined" contentStyle={{ minHeight: 48 }} onPress={changeSamplePortfolio}>
+            {samplePortfolioEnabled ? 'Disable sample portfolio' : 'Enable sample portfolio'}
+          </Button>
+          {!!sampleError && <Notice error>{sampleError}</Notice>}
         </Section>
       </View>
     </Page>

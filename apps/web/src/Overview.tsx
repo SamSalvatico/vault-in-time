@@ -19,12 +19,13 @@ export type OverviewEntry = {
 };
 
 export function Overview({
-  active, revision, accounts, setupAccountId, onSelectAccount, onCreateAccount,
+  active, revision, accounts, samplePortfolioEnabled, setupAccountId, onSelectAccount, onCreateAccount,
   onEntry, onRestoreBackup, onConnectDevice, onOpen, draftEntries,
 }: {
   active: boolean;
   revision: number;
   accounts: Account[];
+  samplePortfolioEnabled: boolean;
   setupAccountId: string;
   draftEntries: OverviewEntry[];
   onSelectAccount: (id: string) => void;
@@ -55,10 +56,16 @@ export function Overview({
   const setupHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
+    if (!samplePortfolioEnabled) setSampleOpen(false);
+  }, [samplePortfolioEnabled]);
+
+  useEffect(() => {
     setResult(undefined);
     setLoadError("");
     if (!active) {
       setSampleOpen(false);
+      setShowAllCash(false);
+      setShowAllInvestments(false);
       return;
     }
     const controller = new AbortController();
@@ -73,6 +80,8 @@ export function Overview({
     if (value !== date) {
       setResult(undefined);
       setLoadError("");
+      setShowAllCash(false);
+      setShowAllInvestments(false);
       setDate(value);
     }
     setDraftDate(displayDate(value));
@@ -80,7 +89,7 @@ export function Overview({
   }
 
   if (!active) return null;
-  if (sampleOpen) return <SamplePortfolio onExit={() => {
+  if (samplePortfolioEnabled && sampleOpen) return <SamplePortfolio onExit={() => {
     setSampleOpen(false);
     requestAnimationFrame(() => sampleTrigger.current?.focus());
   }} />;
@@ -89,7 +98,7 @@ export function Overview({
   const latest = today();
   const incomplete = state === "incomplete";
   const holdings = report?.holdings.filter(holding => holding.quantity !== "0") ?? [];
-  const sampleAction = <button ref={sampleTrigger} type="button" onClick={() => setSampleOpen(true)}>Try sample portfolio</button>;
+  const sampleAction = samplePortfolioEnabled && <button ref={sampleTrigger} type="button" onClick={() => setSampleOpen(true)}>Try sample portfolio</button>;
 
   return <>
     <h1>Overview</h1>

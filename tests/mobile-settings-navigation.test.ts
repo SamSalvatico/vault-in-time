@@ -56,6 +56,7 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
     '@financial-life/sync/presentation': syncPresentation,
     '@financial-life/sync/access': mobileRequire('@financial-life/sync/access'),
     '@financial-life/data/portable/sale-tax': disposalTax,
+    '@financial-life/data/portable/sample-portfolio-preference': mobileRequire('@financial-life/data/portable/sample-portfolio-preference'),
     '@financial-life/domain/instrument-guide': mobileRequire('@financial-life/domain/instrument-guide'),
     '@financial-life/domain/input': mobileRequire('@financial-life/domain/input'),
     '@financial-life/domain/sale-tax': mobileRequire('@financial-life/domain/sale-tax'),
@@ -112,6 +113,18 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
     assert.equal(tree.root.findAllByType('Header').length, 0);
     assert.ok(setting('App unlock'));
 
+    const sampleButton = (label: string) => tree.root.findAllByType('Button').find((item: any) => item.props.children === label);
+    const overview = () => tree.root.findByType('Overview');
+    assert.equal(overview().props.samplePortfolioEnabled, true);
+    await act(async () => { sampleButton('Disable sample portfolio').props.onPress(); });
+    assert.equal(overview().props.samplePortfolioEnabled, false);
+    await act(async () => tree.unmount());
+    await act(async () => { tree = create(React.createElement(load(appFile).default)); });
+    assert.equal(overview().props.samplePortfolioEnabled, false);
+    await act(async () => { tree.root.findByType('BottomBar').props.onTabPress({ route }); });
+    await act(async () => { sampleButton('Enable sample portfolio').props.onPress(); });
+    assert.equal(overview().props.samplePortfolioEnabled, true);
+
     await act(async () => { row('Google Drive sync').props.onPress(); });
     assert.equal(title(), 'Google Drive sync');
     assert.ok(tree.root.findByType(syncScreen.Sync).parent.props.style.every((style: { display?: string } | undefined) => style?.display !== 'none'));
@@ -158,7 +171,7 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
     assert.equal(disposalTax.taxResidence(db).country, null);
     await act(async () => assert.equal(hardwareBack?.(), true));
 
-    await act(async () => { bar.props.onTabPress({ route: routes[0] }); });
+    await act(async () => { tree.root.findByType('BottomBar').props.onTabPress({ route: routes[0] }); });
     assert.equal(tree.root.findAllByType('Header').length, 0);
     await act(async () => { tree.root.findByType('Overview').props.onOpenSync(); });
     assert.equal(title(), 'Google Drive sync');

@@ -13,9 +13,31 @@ export function retainedRestoreOperation():string|null {try{return localStorage.
 function retainedAttempt():Attempt|null{try{return JSON.parse(localStorage.getItem(attemptKey)??'null');}catch{return null;}}
 const configuration={staleDays:staleAfterDays(import.meta.env.VITE_STALE_AFTER_DAYS)};
 const labels:Record<string,string>={accounts:'Accounts',instruments:'Instruments',transactions:'Transactions',prices:'Price observations',cash_snapshots:'Cash snapshots',import_receipts:'Import results',eodhd_results:'Retained fetched quotes',eodhd_receipts:'Price-save results',cash_adjustments:'Cash adjustments',manual_save_receipts:'Manual-save results',income:'Income receipts',allocation_configuration:'Allocation configuration',bond_payments:'Bond schedules',bond_receipts:'Bond receipt decisions',bond_actual_links:'Bond actual links',monthly_reviews:'Monthly reviews',review_accounts:'Review accounts',review_checks:'Review checks',review_versions:'Completion versions',review_dependencies:'Review dependencies',sale_tax_default_rates:'Legacy asset-type rates',sale_tax_instrument_overrides:'Legacy instrument overrides',instrument_tax_settings:'Dated instrument tax settings',tax_residence:'Tax residence'};
-export function Settings({onPendingChange,onSaved,onOpenGuide,onOpenTaxRules}:{onPendingChange:(pending:boolean)=>void;onSaved:()=>void;onOpenGuide:()=>void;onOpenTaxRules:()=>void}){
+export function Settings({
+  onPendingChange, onSaved, onOpenGuide, onOpenTaxRules,
+  samplePortfolioEnabled, samplePortfolioLoadError, onSamplePortfolioChange, onRetrySamplePortfolio,
+}: {
+  onPendingChange: (pending: boolean) => void;
+  onSaved: () => void;
+  onOpenGuide: () => void;
+  onOpenTaxRules: () => void;
+  samplePortfolioEnabled: boolean | undefined;
+  samplePortfolioLoadError: string;
+  onSamplePortfolioChange: (enabled: boolean) => Promise<void>;
+  onRetrySamplePortfolio: () => void;
+}) {
  const readOnly=useFinancialReadOnly();
  const pinConfirmation=useFreshPin();
+ const [sampleSaving, setSampleSaving] = useState(false);
+ const [sampleSaveError, setSampleSaveError] = useState('');
+
+ async function changeSamplePortfolio() {
+  setSampleSaveError('');
+  setSampleSaving(true);
+  try { await onSamplePortfolioChange(!samplePortfolioEnabled); }
+  catch { setSampleSaveError('Could not save the sample portfolio preference. Try again.'); }
+  finally { setSampleSaving(false); }
+ }
  const [status,setStatus]=useState<BackupStatus|null>(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[message,setMessage]=useState(''),[selected,setSelected]=useState<PortableBackup|'recovery'|null>(null),[fileName,setFileName]=useState(''),[preview,setPreview]=useState<RestorePreview|null>(null),[confirmed,setConfirmed]=useState(false),[unknown,setUnknown]=useState(false),[attempt,setAttempt]=useState<Attempt|null>(retainedAttempt);
  async function loadStatus(){setError('');try{const id=retainedRestoreOperation();const next=await request<BackupStatus>('/api/backups/status'+(id?'?operationId='+encodeURIComponent(id):''));setStatus(next);if(id){if(next.operation){setMessage(next.operation.message);setUnknown(false);}else{setUnknown(true);setMessage('The server has no saved result for this operation. The outcome is unknown. Check the current records before preparing a new replacement.');}}}catch(e){setError((e as Error).message);}}
  useEffect(()=>{void loadStatus();},[]);
@@ -33,9 +55,38 @@ export function Settings({onPendingChange,onSaved,onOpenGuide,onOpenTaxRules}:{o
  async function restore(){if(!preview||!confirmed||!selected)return;await apply(selected,{id:crypto.randomUUID(),token:preview.token,checksum:selected==='recovery'?'':selected.checksum,recovery:selected==='recovery'});}
  const canRetry=attempt&&status?.operation?.status!=='succeeded'&&(attempt.recovery||selected&&selected!=='recovery'&&selected.checksum===attempt.checksum);
 
- return <div className="backup-settings"><h1>Settings</h1><AppUnlockSettings/><TaxResidence onPendingChange={onPendingChange} onSaved={onSaved} onOpenTaxRules={onOpenTaxRules}/><section aria-labelledby="instrument-guide-settings"><h2 id="instrument-guide-settings">Instrument classification</h2><p>Identify the asset type and exposure of an instrument.</p><button id="settings-guide-link" type="button" onClick={onOpenGuide}>Instrument guide</button></section><section aria-labelledby="backup-heading"><h2 id="backup-heading" tabIndex={-1}>Backup and restore</h2><p>Download the complete saved dataset, or replace it with a backup from another Vault In Time installation.</p><p className="notice">Backups contain unencrypted personal financial data. Keep the dated JSON file in a private location. Credentials and local deployment settings stay on this instance.</p>
- <fieldset disabled={Boolean(busy)}><legend>Portable backup</legend><button onClick={()=>void download()}>Download backup</button><label className="field backup-file">Select backup<input type="file" accept=".json,application/json" onChange={e=>void select(e.target.files?.[0])}/></label>{fileName&&<p className="field-help">Selected file: {fileName}</p>}{selected&&selected!=='recovery'&&<button disabled={readOnly || unknown} onClick={()=>void prepare(selected)}>Preview replacement</button>}</fieldset>
- <section aria-labelledby="recovery-heading"><h3 id="recovery-heading">Local recovery copy</h3>{status?.recovery?<><p>The dataset from before the most recent successful replacement is available. Captured {new Date(status.recovery.createdAt).toLocaleString()}.</p><button disabled={readOnly || Boolean(busy)} onClick={()=>{setFileName('Local recovery copy');void prepare('recovery');}}>Restore recovery copy</button></>:<p className="field-help">{status?'No recovery copy yet. A validated copy is retained when the first replacement succeeds.':'Loading recovery information…'}</p>}<p className="field-help">One recovery copy is retained across restarts. Downloads exclude this local copy and restore-operation history.</p></section>
+ return <div className="settings-page">
+ <h1>Settings</h1>
+ <AppUnlockSettings/>
+ <TaxResidence onPendingChange={onPendingChange} onSaved={onSaved} onOpenTaxRules={onOpenTaxRules}/>
+ <section aria-labelledby="instrument-guide-settings">
+  <h2 id="instrument-guide-settings">Instrument classification</h2>
+  <p>Identify the asset type and exposure of an instrument.</p>
+  <button id="settings-guide-link" type="button" onClick={onOpenGuide}>Instrument guide</button>
+ </section>
+ <section aria-labelledby="sample-portfolio-settings">
+  <h2 id="sample-portfolio-settings">Sample portfolio</h2>
+  {samplePortfolioEnabled === undefined ? samplePortfolioLoadError ? <>
+    <p role="alert" className="error-list">{samplePortfolioLoadError}</p>
+    <button type="button" onClick={onRetrySamplePortfolio}>Retry</button>
+  </> : <p role="status">Loading sample portfolio preference…</p> :
+    <button type="button" disabled={sampleSaving} onClick={() => void changeSamplePortfolio()}>
+      {samplePortfolioEnabled ? 'Disable sample portfolio' : 'Enable sample portfolio'}
+    </button>}
+  {sampleSaveError && <p role="alert" className="error-list">{sampleSaveError}</p>}
+ </section>
+ <section aria-labelledby="backup-heading">
+ <h2 id="backup-heading" tabIndex={-1}>Backup and restore</h2>
+ <p>Download the complete saved dataset, or replace it with a backup from another Vault In Time installation.</p>
+ <p className="notice">Backups contain unencrypted personal financial data. Keep the dated JSON file in a private location. Credentials and local deployment settings stay on this instance.</p>
+ <fieldset className="settings-fields backup-fields" disabled={Boolean(busy)}>
+  <legend>Portable backup</legend>
+  <button onClick={()=>void download()}>Download backup</button>
+  <label className="field backup-file">Select backup<input type="file" accept=".json,application/json" onChange={e=>void select(e.target.files?.[0])}/></label>
+  {fileName&&<p className="field-help">Selected file: {fileName}</p>}
+  {selected&&selected!=='recovery'&&<button disabled={readOnly || unknown} onClick={()=>void prepare(selected)}>Preview replacement</button>}
+ </fieldset>
+ <section className="settings-fields" aria-labelledby="recovery-heading"><h3 id="recovery-heading">Local recovery copy</h3>{status?.recovery?<><p>The dataset from before the most recent successful replacement is available. Captured {new Date(status.recovery.createdAt).toLocaleString()}.</p><button disabled={readOnly || Boolean(busy)} onClick={()=>{setFileName('Local recovery copy');void prepare('recovery');}}>Restore recovery copy</button></>:<p className="field-help">{status?'No recovery copy yet. A validated copy is retained when the first replacement succeeds.':'Loading recovery information…'}</p>}<p className="field-help">One recovery copy is retained across restarts. Downloads exclude this local copy and restore-operation history.</p></section>
  {busy&&<p role="status" className="loading">{busy}</p>}{error&&<div role="alert" className="error-list"><p>{error}</p><p>Financial data changes only after a complete confirmed replacement. Check the operation result if the connection failed.</p></div>}{message&&<p role="status" className={unknown?'notice':'success'}>{message}</p>}
  <div className="form-actions"><button disabled={Boolean(busy)} onClick={()=>void loadStatus()}>Check operation result</button>{canRetry&&<button disabled={readOnly || Boolean(busy)} onClick={()=>void apply(attempt.recovery?'recovery':selected as PortableBackup,attempt)}>Retry same replacement</button>}{retainedRestoreOperation()&&!unknown&&<button disabled={Boolean(busy)} onClick={()=>{try{localStorage.removeItem(operationKey);localStorage.removeItem(attemptKey);setAttempt(null);setMessage('');}catch{setError('Browser storage is unavailable. Enable site storage before dismissing this result.');}}}>Dismiss operation result</button>}</div>
  {unknown&&attempt&&!canRetry&&<p className="notice">Select the same original backup file to retry this operation safely. The retry uses its original operation ID and confirmation.</p>}

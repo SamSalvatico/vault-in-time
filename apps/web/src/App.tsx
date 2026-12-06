@@ -34,6 +34,7 @@ const navigation = [
   ["Records", [["transactions", "Transactions"], ["income", "Investment income"], ["cash", "Cash snapshots"], ["prices", "Price history"]]],
   ["Manage", [["accounts", "Accounts"], ["instruments", "Instruments"], ["import", "Import"], ["eodhd", "Automatic pricing"], ["sync", "Sync"], ["settings", "Settings"]]],
 ] as const;
+const samplePortfolioPreference = "/api/preferences/sample-portfolio";
 
 function initialDestination(): View {
   if (retainedRestoreOperation()) return 'settings';
@@ -120,6 +121,40 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
     [instruments, setInstruments] = useState<Instrument[]>([]),
     [metadataLoaded, setMetadataLoaded] = useState(false),
     [error, setError] = useState("");
+  const [samplePortfolioEnabled, setSamplePortfolioEnabled] = useState<boolean>();
+  const [samplePortfolioLoadError, setSamplePortfolioLoadError] = useState("");
+  const [samplePortfolioRetry, setSamplePortfolioRetry] = useState(0);
+  const samplePortfolioRead = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    function load() {
+      samplePortfolioRead.current?.abort();
+      const controller = new AbortController();
+      samplePortfolioRead.current = controller;
+      request<{ enabled: boolean }>(samplePortfolioPreference, { signal: controller.signal })
+        .then(({ enabled }) => {
+          if (controller.signal.aborted) return;
+          setSamplePortfolioEnabled(enabled);
+          setSamplePortfolioLoadError("");
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setSamplePortfolioLoadError("Could not load the sample portfolio preference.");
+        });
+    }
+    load();
+    window.addEventListener("app-access-resumed", load);
+    return () => {
+      window.removeEventListener("app-access-resumed", load);
+      samplePortfolioRead.current?.abort();
+    };
+  }, [samplePortfolioRetry]);
+
+  async function changeSamplePortfolio(enabled: boolean) {
+    const saved = await write<{ enabled: boolean }>(samplePortfolioPreference, { enabled }, "PUT");
+    samplePortfolioRead.current?.abort();
+    setSamplePortfolioEnabled(saved.enabled);
+    setSamplePortfolioLoadError("");
+  }
   useEffect(() => {
     let live = true;
     Promise.all([
@@ -335,6 +370,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
                 </div>
               ))}
             <Overview active={view === "overview"} revision={revision} accounts={accounts} setupAccountId={setupAccountId}
+              samplePortfolioEnabled={samplePortfolioEnabled === true}
               onSelectAccount={setSetupAccountId} onCreateAccount={() => openGuidedMetadata("accounts")}
               onEntry={openGuidedEntry} onOpen={navigateTo}
               draftEntries={Object.values(guidedDrafts.current)
@@ -387,7 +423,12 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
             <div hidden={view !== "calendar"}><Calendar active={view === "calendar"} accounts={accounts} instruments={instruments} revision={revision} onSaved={changed} onPendingChange={setPending}/></div>
             <div hidden={view !== "review"}><Review active={view === "review"} instruments={instruments} revision={revision} onSaved={changed} onPendingChange={setPending} onCorrect={navigateTo}/></div>
             <div hidden={view !== "sync"}><Sync onStatus={setSyncStatus} currentStatus={syncStatus}/></div>
-            {view === "sync" || view === "overview" ? null : view === "settings" ? <Settings onPendingChange={setPending} onSaved={changed} onOpenGuide={() => openReference("instrument-guide", "settings")} onOpenTaxRules={() => openReference("shared-tax-rules", "settings")} />
+            {view === "sync" || view === "overview" ? null : view === "settings" ? <Settings onPendingChange={setPending} onSaved={changed} onOpenGuide={() => openReference("instrument-guide", "settings")} onOpenTaxRules={() => openReference("shared-tax-rules", "settings")}
+              samplePortfolioEnabled={samplePortfolioEnabled} samplePortfolioLoadError={samplePortfolioLoadError}
+              onSamplePortfolioChange={changeSamplePortfolio} onRetrySamplePortfolio={() => {
+                setSamplePortfolioLoadError("");
+                setSamplePortfolioRetry(attempt => attempt + 1);
+              }} />
               : view === "instrument-guide" ? <InstrumentGuide fromForm={referenceOrigin === "instruments"} onBack={closeReference} />
               : view === "shared-tax-rules" ? <SharedTaxRules fromForm={referenceOrigin === "instruments"} onBack={closeReference} />
               : view === "review" || view === "calendar" ? null : view === "income" ? <Income accounts={accounts} instruments={instruments} revision={revision} onSaved={changed} onPendingChange={setPending}/> : view === "accounts" || view === "instruments" || view === "import" || view === "eodhd" ? null : view === "reports" ? (

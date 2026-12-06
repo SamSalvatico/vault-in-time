@@ -5,6 +5,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type { Database } from '@financial-life/data/database';
+import { isSamplePortfolioEnabled, setSamplePortfolioEnabled } from '@financial-life/data/portable/sample-portfolio-preference';
 import { scheduleAutomaticSync } from '@financial-life/sync/automatic';
 import { readConfiguration } from './src/storage';
 import {Sync} from './src/screens/Sync';
@@ -30,10 +31,22 @@ const routes = [
   { key: 'prices', title: 'Prices', focusedIcon: 'tag-outline' },
   { key: 'settings', title: 'Settings', focusedIcon: 'cog-outline' },
 ] satisfies { key: Tab; title: string; focusedIcon: string }[];
+
+type Startup = { db: Database; samplePortfolioEnabled: boolean; error?: never } | { db?: never; error?: string };
+
+function openRecords(): Startup {
+  try {
+    const db = openCompanionDatabase();
+    return { db, samplePortfolioEnabled: isSamplePortfolioEnabled(db) };
+  } catch (error) {
+    return { error: ErrorMessage(error) };
+  }
+}
+
 function Companion(){
   const theme=useTheme();
   const brandSymbol=theme.dark?require('./assets/brand/vault-in-time-symbol-white.png'):require('./assets/brand/vault-in-time-symbol-graphite.png');
-  const [startup,setStartup]=useState<{db?:Database;error?:string}>({}),[revision,setRevision]=useState(0),[edit,setEdit]=useState<EditRequest|null>(null);
+  const [startup,setStartup]=useState<Startup>({}),[revision,setRevision]=useState(0),[edit,setEdit]=useState<EditRequest|null>(null);
   const [setupAccountId, setSetupAccountId] = useState('');
   const [creatingInstrument, setCreatingInstrument] = useState(false);
   const [createdInstrumentId, setCreatedInstrumentId] = useState<string>();
@@ -44,7 +57,7 @@ function Companion(){
   const isSettingsPage = screen in settingsTitles;
   const activeTab = isSettingsPage ? 'settings' : screen;
   const index = routes.findIndex(route => route.key === activeTab);
-  useEffect(()=>{try{setStartup({db:openCompanionDatabase()});}catch(e){setStartup({error:ErrorMessage(e)});}},[]);
+  useEffect(() => { setStartup(openRecords()); }, []);
   useEffect(() => {
     if (edit || priceRequest) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -76,8 +89,13 @@ function Companion(){
     });
     return () => { mounted = false; stop(); };
   }, [db]);
-  if(!db)return <View style={[styles.page,styles.grow,{paddingTop:insets.top+24,backgroundColor:theme.colors.background}]}><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Image source={brandSymbol} accessible={false} style={{width:32,height:32}} resizeMode="contain"/><Text variant="headlineMedium" accessibilityRole="header">Vault In Time</Text></View><Text accessibilityRole="alert">{startup.error??'Opening local records…'}</Text>{startup.error&&<Button onPress={()=>{try{setStartup({db:openCompanionDatabase()});}catch(e){setStartup({error:ErrorMessage(e)});}}}>Retry opening database</Button>}</View>;
+  if(!db)return <View style={[styles.page,styles.grow,{paddingTop:insets.top+24,backgroundColor:theme.colors.background}]}><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Image source={brandSymbol} accessible={false} style={{width:32,height:32}} resizeMode="contain"/><Text variant="headlineMedium" accessibilityRole="header">Vault In Time</Text></View><Text accessibilityRole="alert">{startup.error??'Opening local records…'}</Text>{startup.error&&<Button onPress={() => setStartup(openRecords())}>Retry opening database</Button>}</View>;
   const changed=()=>setRevision(v=>v+1),config=readConfiguration(db);
+  const { samplePortfolioEnabled } = startup;
+  const changeSamplePortfolio = (enabled: boolean) => {
+    setSamplePortfolioEnabled(db, enabled);
+    setStartup({ db, samplePortfolioEnabled: enabled });
+  };
   const syncBlocked = mobileSync(db).status().blocked;
   const clearSavedTransaction = () => setSavedTransactionId(undefined);
   const navigate = (next: Screen) => { clearSavedTransaction(); setPriceRequest(null); setScreen(next); };
@@ -122,7 +140,7 @@ function Companion(){
       <View style={styles.grow}>
         <View style={[styles.grow,screen!=='overview'?{display:'none'}:undefined]}>
           <Overview db={db} revision={revision} active={screen==='overview'&&!editorHidden} syncBlocked={syncBlocked}
-            setupAccountId={setupAccountId} onSelectAccount={setSetupAccountId}
+            samplePortfolioEnabled={samplePortfolioEnabled} setupAccountId={setupAccountId} onSelectAccount={setSetupAccountId}
             onCreateAccount={() => setEdit({ kind: 'accounts' })}
             onAddPurchase={(accountId,date) => setEdit({ kind: 'transactions', prefill: { accountId,date } })}
             onRestoreBackup={() => navigate('transfer')} onOpenSync={() => navigate('sync')} onOpenRecords={() => navigate('records')}
@@ -131,7 +149,8 @@ function Companion(){
         </View>
         {screen==='records'&&<Records db={db} savedTransactionId={savedTransactionId} onDismissSave={clearSavedTransaction} onEdit={request=>{clearSavedTransaction();setEdit(request);}}/>}
         {screen==='prices'&&<Prices db={db} config={config} onChanged={changed}/>}
-        {screen==='settings'&&<Settings syncBlocked={syncBlocked} onOpen={navigate}/>}
+        {screen==='settings'&&<Settings syncBlocked={syncBlocked} onOpen={navigate}
+          samplePortfolioEnabled={samplePortfolioEnabled} onSamplePortfolioChange={changeSamplePortfolio}/>}
         {screen==='transfer'&&<Transfer db={db} config={config} onChanged={changed}/>}
         {screen==='tax-residence'&&<TaxResidence db={db} syncBlocked={syncBlocked} onChanged={changed}/>}
         {screen==='instrument-guide'&&<InstrumentGuide/>}
