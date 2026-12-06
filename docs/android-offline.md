@@ -89,3 +89,34 @@ These checks require the phone and its owner. Emulator evidence cannot replace t
 - Install a rebuilt APK with the same signing key using an upgrade. Confirm records and the local provider credential remain.
 
 For optional encrypted Google Drive sync, see the [setup guide and remaining device checks](google-drive-product-setup.md).
+
+## Build and verify a public ARM64 APK
+
+Use the retained pilot keystore and signing configuration in a controlled
+environment. If the files are outside this checkout, set
+`FL_ANDROID_SIGNING_DIR` to the directory that holds both files.
+
+Use a known-good pilot APK. Read its signer, package ID, and version with
+`apksigner verify --print-certs` and `aapt dump badging` from Android SDK
+build-tools. Record the SHA-256 certificate fingerprint and version code in
+the release log. Keep the signing password and key private.
+
+Increase `expo.android.versionCode` in `apps/mobile/app.json` above both
+the pilot code and all previously published Android APK codes. Check out
+the exact reviewed release tag before the public build.
+
+```sh
+pnpm mobile:apk -- --public-release --tag v0.1.0-rc.1 \
+  --pilot-apk /path/to/known-good-pilot.apk \
+  --pilot-signer-sha256 RECORDED_SHA256
+```
+
+The public command disables pilot OAuth input and requires the same
+certificate and app ID as the pilot. It checks the completed APK before
+exporting the versioned APK and checksum in `apps/mobile/artifacts/`.
+
+On a supported Android device, check a clean install and a pilot-to-public
+update with fictional data. Keep the pilot installed for the update test.
+Verify device unlock, local records, backup, and the absence of pilot
+OAuth configuration. Record the device model, Android version, app ID,
+version code, and certificate fingerprint.
