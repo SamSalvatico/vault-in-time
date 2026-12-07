@@ -227,6 +227,7 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
     assert.equal(showsEmail(), false);
     await act(async () => { button('Sign in to Google').props.onPress(); });
     assert.equal(showsEmail(), true);
+    assert.ok(button('Switch Google account'));
     assert.match(JSON.stringify(tree.toJSON()), /Drive discovery failed/);
     assert.equal(button(tEn('setUpSync')), undefined);
     discover = async () => ({ action: 'create' });
@@ -280,6 +281,7 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
     await act(async () => { button('Sign out of Google').props.onPress(); });
     assert.equal(showsCode(), false);
     assert.equal(showsEmail(), false);
+    assert.ok(button('Sign in to Google'));
     await act(async () => { button(tEn('showSyncCode')).props.onPress(); });
     assert.equal(showsCode(), true);
     await act(async () => { button(tEn('hideSyncCode')).props.onPress(); });

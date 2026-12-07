@@ -32,6 +32,9 @@ export function createDesktopAuthorization({
   let exchangeToken: string | null = null,
     busy = false;
   const tokenId = (c: Configuration) => "google-refresh:" + c.clientId;
+  async function isSignedIn() {
+    return Boolean(await vault.get(tokenId(configuration())));
+  }
   async function signIn() {
     if (busy)
       throw new Error("A Google authorization operation is already running");
@@ -83,5 +86,5 @@ export function createDesktopAuthorization({
     await vault.delete(tokenId(configuration()));
     return { connected: false };
   }
-  return { signIn, signOut, accessToken, withAccess };
+  return { signIn, signOut, isSignedIn, accessToken, withAccess };
 }

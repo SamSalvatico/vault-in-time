@@ -51,6 +51,7 @@ async function setup(
   state: Record<string, unknown>,
   handler?: (action: string, body: any) => unknown,
 ) {
+  let googleConnected = typeof state.accountEmail === "string";
   await page.route("**/api/sync/**", async (route) => {
     const action = new URL(route.request().url()).pathname.replace(
       "/api/sync/",
@@ -58,7 +59,7 @@ async function setup(
     );
     let result: unknown;
     if (action === "status") result = state;
-    else if (action === "account") result = { email: state.accountEmail ?? null };
+    else if (action === "account") result = { connected: googleConnected, email: state.accountEmail ?? null };
     else if (action === "recoveries") result = [];
     else if (action === "resolution")
       result = {
@@ -74,6 +75,8 @@ async function setup(
         expect(route.request().headers()["x-app-pin"]).toBe("123456");
       }
       result = await handler?.(action, route.request().postDataJSON());
+      if (action === "sign-in" && (result as { connected?: boolean } | undefined)?.connected) googleConnected = true;
+      if (action === "sign-out" && !(result instanceof Error)) googleConnected = false;
     }
     if (result instanceof Error)
       await route.fulfill({
@@ -182,11 +185,20 @@ test("Sync shows the current Drive account and clears it on sign-out", async ({ 
   const personal = page.getByText("Signed in as personal@example.com");
   const work = page.getByText("Signed in as work@example.com");
   await expect(personal).toBeVisible();
-  await page.getByRole("button", { name: "Sign in to Google", exact: true }).click();
+  await page.getByRole("button", { name: "Switch Google account", exact: true }).click();
   await expect(work).toBeVisible();
   await expect(personal).toHaveCount(0);
-  await page.getByRole("button", { name: "Sign out of Google", exact: true }).click();
+  state.accountEmail = null;
+  await reloadApp(page);
+  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Switch Google account", exact: true })).toBeVisible();
   await expect(work).toHaveCount(0);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByLabel("App language").selectOption("it");
+  await page.getByRole("button", { name: "Sincronizzazione", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Cambia l’account Google", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Disconnetti l’account Google", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Accedi con Google", exact: true })).toBeVisible();
 });
 
 test("Google sign-in discovers an empty Drive and setup starts sync without revealing the code", async ({ page }) => {
@@ -368,7 +380,7 @@ test("joining with local records requires a preview, recovery-copy confirmation 
   await page.getByRole("button", { name: "Cancel replacement", exact: true }).click();
   await expect(preview).toHaveCount(0);
   expect(applies).toBe(0);
-  await signIn.click();
+  await page.getByRole("button", { name: "Switch Google account", exact: true }).click();
   await code.fill(syncCode);
   await connect.click();
   await expect(preview).toBeVisible();

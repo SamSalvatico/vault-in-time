@@ -39,8 +39,10 @@ test("desktop authorization is lazy, retains only the refresh token, and preserv
     },
   });
   assert.equal(configurationReads, 0);
+  assert.equal(await auth.isSignedIn(), false);
   await assert.rejects(() => auth.accessToken(), /Sign in/);
   await auth.signIn();
+  assert.equal(await auth.isSignedIn(), true);
   assert.equal(retained.size, 1);
   assert.ok([...retained.values()][0] === "fictional-refresh");
   assert.ok((await auth.accessToken()) === "fictional-renewed");
@@ -49,6 +51,8 @@ test("desktop authorization is lazy, retains only the refresh token, and preserv
   revoked = true;
   await assert.rejects(() => auth.accessToken(), /invalid_grant/);
   assert.equal(retained.size, 1);
+  await auth.signOut();
+  assert.equal(await auth.isSignedIn(), false);
 });
 test("secure storage failure cannot claim a connected account", async () => {
   const auth = createDesktopAuthorization({

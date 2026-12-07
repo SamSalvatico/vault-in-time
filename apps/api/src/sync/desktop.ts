@@ -73,7 +73,11 @@ export function createDesktopSync(db: Database) {
   });
   return {
     ...core,
-    accountEmail: () => drive.accountEmail().catch(() => null),
+    async googleAccount() {
+      const email = await drive.accountEmail().catch(() => null);
+      const connected = email !== null || await auth.isSignedIn().catch(() => false);
+      return { connected, email };
+    },
     signIn: async () => {
       const result = await auth.signIn();
       if (result.connected) {

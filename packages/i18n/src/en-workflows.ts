@@ -174,7 +174,7 @@ export const enWorkflows = {
   cashTrackingIsOffYouCanKeepOr: "Cash tracking is off. You can keep or remove the saved adjustment. Reports hide this account’s cash.",
   cashValuations: "Cash valuations",
   cashValue1: "Cash: {value1}",
-  changeGoogleAccount: "Change Google account",
+  changeGoogleAccount: "Switch Google account",
   changesRequireVerificationRecentAppPreviewsStayHidden: "Changes require verification. Recent-app previews stay hidden.",
   checkConnection: "Check connection",
   checkDecision: "Check decision",

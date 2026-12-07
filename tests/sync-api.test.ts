@@ -23,10 +23,10 @@ test("offline API startup initializes only the active replica without requesting
     db.close();
   }
 });
-test("the Drive account email is only returned to an unlocked app and cannot be cached", async () => {
+test("the Drive account state is only returned to an unlocked app and cannot be cached", async () => {
   const db = openDatabase(":memory:");
   const sync = createDesktopSync(db);
-  sync.accountEmail = async () => "drive@example.com";
+  sync.googleAccount = async () => ({ connected: true, email: null });
   const { app, inject } = await createAuthenticatedApi({ db, sync });
   try {
     const url = "/api/sync/account";
@@ -34,7 +34,7 @@ test("the Drive account email is only returned to an unlocked app and cannot be 
     assert.equal(locked.statusCode, 401, locked.body);
     const result = await inject(url);
     assert.equal(result.statusCode, 200, result.body);
-    assert.deepEqual(result.json(), { email: "drive@example.com" });
+    assert.deepEqual(result.json(), { connected: true, email: null });
     assert.equal(result.headers["cache-control"], "no-store");
   } finally {
     await app.close();

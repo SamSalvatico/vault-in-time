@@ -174,7 +174,7 @@ export const itWorkflows = {
   cashTrackingIsOffYouCanKeepOr: "Il monitoraggio della liquidità è disattivato. Puoi tenere o rimuovere il movimento salvato. I report non mostrano la liquidità di questo conto.",
   cashValuations: "Valutazioni della liquidità",
   cashValue1: "Liquidità: {value1}",
-  changeGoogleAccount: "Cambia account Google",
+  changeGoogleAccount: "Cambia l’account Google",
   changesRequireVerificationRecentAppPreviewsStayHidden: "Per modificare questa impostazione devi verificare la tua identità. Le anteprime delle app recenti restano nascoste.",
   checkConnection: "Verifica connessione",
   checkDecision: "Decisione sul controllo",

@@ -43,6 +43,7 @@ export function Sync({
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
   const [savingAutomatic, setSavingAutomatic] = useState<boolean | null>(null);
+  const [googleConnected, setGoogleConnected] = useState(false);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [accountRevision, setAccountRevision] = useState(0);
   const [setup, setSetup] = useState<"retry" | "create" | "unlock" | "restore" | null>(null);
@@ -91,9 +92,11 @@ export function Sync({
     setAccountEmail(null);
     if (!active) return;
     const controller = new AbortController();
-    void request<{ email: string | null }>("/api/sync/account", { signal: controller.signal })
-      .then(({ email }) => {
-        if (!controller.signal.aborted) setAccountEmail(email);
+    void request<{ connected: boolean; email: string | null }>("/api/sync/account", { signal: controller.signal })
+      .then(({ connected, email }) => {
+        if (controller.signal.aborted) return;
+        setGoogleConnected(connected);
+        setAccountEmail(email);
       })
       .catch(() => {
         // The account label is optional when Drive is unavailable.
@@ -336,13 +339,14 @@ export function Sync({
                 hideCode();
                 const result = await action<{ connected: boolean }>("sign-in");
                 if (result.connected) {
+                  setGoogleConnected(true);
                   setAccountEmail(null);
                   setAccountRevision((value) => value + 1);
                   await discover();
                 } else setMessage(googleSignInMessage(result));
               })
             }
-          >{appText("signInToGoogle")}</button>
+          >{appText(googleConnected ? "changeGoogleAccount" : "signInToGoogle")}</button>
           {setup === "retry" && (
             <button disabled={busy} onClick={() => void run(discover)}>{appText("tryAgain")}</button>
           )}
@@ -355,6 +359,7 @@ export function Sync({
               void run(async () => {
                 hideCode();
                 await action("sign-out");
+                setGoogleConnected(false);
                 setAccountEmail(null);
                 setAccountRevision((value) => value + 1);
                 clearSetup();
