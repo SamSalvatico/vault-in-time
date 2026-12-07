@@ -107,6 +107,30 @@ test("the production closure preserves nested dependency resolution and TypeScri
   for (const path of [".env", ".drive", "data", "apps/api/.env"]) assert.equal(existsSync(join(destination, path)), false);
 });
 
+test("desktop packaging keeps the cipher license and only the target native binary", async t => {
+  const directory = temporary(t), source = join(directory, "source"), destination = join(directory, "copy");
+  fixture(source);
+  const apiManifest = join(source, "apps/api/package.json");
+  const api = JSON.parse(readFileSync(apiManifest, "utf8"));
+  const name = "better-sqlite3-multiple-ciphers";
+  api.dependencies[name] = "13.2.0";
+  writeFileSync(apiManifest, JSON.stringify(api));
+  const dependency = join(source, "node_modules", name);
+  mkdirSync(join(dependency, "prebuilds"), { recursive: true });
+  writeFileSync(join(dependency, "package.json"), JSON.stringify({ name, version: "13.2.0" }));
+  const binary = `${process.platform}-${process.arch}.node`;
+  writeFileSync(join(dependency, "prebuilds", binary), "target binary fixture");
+  writeFileSync(join(dependency, "prebuilds", "another-platform.node"), "other binary fixture");
+  await assert.rejects(() => copyApplication(source, join(directory, "missing-license")), /license/i);
+  writeFileSync(join(dependency, "LICENSE"), "license fixture");
+  await copyApplication(source, destination);
+  const packaged = join(destination, "apps/api/node_modules", name);
+  assert.deepEqual(readdirSync(join(packaged, "prebuilds")), [binary]);
+  assert.equal(readFileSync(join(packaged, "LICENSE"), "utf8"), "license fixture");
+  rmSync(join(dependency, "prebuilds", binary));
+  await assert.rejects(() => copyApplication(source, join(directory, "missing-binary")), /prebuild/i);
+});
+
 test("only explicitly selected OAuth application fields enter the package", async t => {
   const directory = temporary(t), source = join(directory, "source"), destination = join(directory, "copy");
   fixture(source);

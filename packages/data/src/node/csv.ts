@@ -16,8 +16,12 @@ export function parseImportCsv(source: ImportSource): ParsedImport {
  catch (e) { return { rows, errors: [{ message: `Invalid CSV: ${(e as Error).message}`, messageKey: "csvInvalid" }] }; }
  records = records.filter(r => r.some(v => v.trim() !== ""));
  const headers = records.shift() ?? [], columns = importFormats[source.kind].columns;
- for (const header of headers) if (!columns.some(c => c.header === header) || headers.filter(h => h === header).length > 1) errors.push({ field: header, message: "Unknown or duplicate header", messageKey: "csvUnknownHeader" });
- for (const col of columns) if (col.required && !headers.includes(col.header)) errors.push({ field: col.header, message: "Required header missing", messageKey: "csvMissingHeader" });
+ if (headers.length > columns.length) return { rows, errors: [{ message: "Unknown or duplicate header", messageKey: "csvUnknownHeader" }] };
+ const columnsByHeader = new Map(columns.map(column => [column.header, column]));
+ const counts = new Map<string, number>();
+ for (const header of headers) counts.set(header, (counts.get(header) ?? 0) + 1);
+ for (const header of headers) if (!columnsByHeader.has(header) || counts.get(header)! > 1) errors.push({ field: header, message: "Unknown or duplicate header", messageKey: "csvUnknownHeader" });
+ for (const col of columns) if (col.required && !counts.has(col.header)) errors.push({ field: col.header, message: "Required header missing", messageKey: "csvMissingHeader" });
  if (!records.length) errors.push({ message: "The file must contain data rows", messageKey: "csvNoRows" });
  if (records.length > MAX_IMPORT_ROWS) errors.push({ message: `At most ${MAX_IMPORT_ROWS} data rows are allowed`, messageKey: "csvTooManyRows", messageValues: { limit: MAX_IMPORT_ROWS } });
  if (errors.length) return { rows, errors };
@@ -30,7 +34,7 @@ export function parseImportCsv(source: ImportSource): ParsedImport {
    rows.push({ row, values }); return;
   }
   for (let i = 0; i < headers.length; i++) {
-   const col = columns.find(c => c.header === headers[i])!, raw = record[i];
+   const col = columnsByHeader.get(headers[i])!, raw = record[i];
    let value = col.header === "note" ? raw : raw.trim();
    if (col.header === "isin" || col.type === "currency") value = value.toUpperCase();
    values[col.header] = value;

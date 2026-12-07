@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { Linking, ScrollView, Text } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
+import * as SQLite from 'expo-sqlite';
+import { openExpoDatabase } from '@financial-life/data/expo';
 import fixture from './native-fixture.json';
 import { backups, openLocalDatabase } from './storage';
 import { createMetadata, listRecords, mutateRecord, saveBatch, saveManualTransaction } from '@financial-life/data/portable/records';
@@ -14,6 +16,41 @@ const config={staleDays:7,priceDateGapDays:7};
 function equal(actual:unknown,expected:unknown,label:string){if(checksum({value:actual})!==checksum({value:expected}))throw new Error(label+' differs');}
 function expectThrow(operation:()=>unknown,label:string){try{operation();}catch{return;}throw new Error(label+' did not reject');}
 const marker=new File(Paths.document,'interruption-expected.json');
+function checkDatabaseEncryption() {
+  const name = `migration-check-${Date.now()}.sqlite`;
+  const encrypted = name + '.encrypted';
+  const file = (filename: string) => new File('file://' + SQLite.defaultDatabaseDirectory, filename);
+  const old = openExpoDatabase(fileName => SQLite.openDatabaseSync(fileName, { useNewConnection: true }), name);
+  try {
+    createMetadata(old, 'accounts', { name: 'Fictional previous record', institution: 'Example', kind: 'broker', holdsCash: true });
+    const preview = backups.previewRestore(old, fixture.backup, config);
+    backups.restoreBackup(old, fixture.backup, config, preview.token, 'encryption-migration');
+  } finally { old.close(); }
+  try {
+    const migrated = openLocalDatabase(name);
+    try {
+      equal(backups.createBackup(migrated, config).data, fixture.backup.data, 'encrypted database data');
+      const recovery = migrated.prepare('SELECT backup_json FROM backup_recovery WHERE singleton=1').get() as { backup_json: string };
+      if (!recovery?.backup_json.includes('Fictional previous record')) throw new Error('The previous recovery copy is missing.');
+    } finally { migrated.close(); }
+
+    for (const suffix of ['', '-wal', '-shm', '-journal'])
+      if (file(name + suffix).exists) throw new Error('Plaintext migration file was retained.');
+    const withoutKey = SQLite.openDatabaseSync(encrypted, { useNewConnection: true });
+    try { expectThrow(() => withoutKey.getFirstSync('SELECT name FROM accounts LIMIT 1'), 'encrypted read without key'); }
+    finally { withoutKey.closeSync(); }
+    const reopened = openLocalDatabase(name);
+    try { equal(backups.createBackup(reopened, config).data, fixture.backup.data, 'encrypted database after reopen'); }
+    finally { reopened.close(); }
+  } finally {
+    for (const filename of [name, encrypted])
+      for (const suffix of ['', '-wal', '-shm', '-journal']) {
+        const fixtureFile = file(filename + suffix);
+        if (fixtureFile.exists) fixtureFile.delete();
+      }
+  }
+}
+
 async function checks(phase:string,log:(message:string)=>void){
   const db=openLocalDatabase('native-checks.sqlite');
   try{
@@ -26,6 +63,8 @@ async function checks(phase:string,log:(message:string)=>void){
       log('PASS: force-stop rollback, previous dataset, recovery and not-applied receipt survive process death');
       return;
     }
+    checkDatabaseEncryption();
+    log('PASS: plaintext SQLite migration preserves financial records and recovery data, removes old files, and reopens only with the install key');
     await nativeSyncChecks(log);
     const preview=backups.previewRestore(db,fixture.backup,config);
     backups.restoreBackup(db,fixture.backup,config,preview.token,'native-'+Date.now());

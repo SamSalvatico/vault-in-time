@@ -11,11 +11,21 @@ test("public Android build requires both retained signing files", async () => {
   assert.throws(() => requireRetainedSigning("/missing/keystore", "/missing/signing.json"), /Retained Android keystore/);
 });
 
-test("public Android build suppresses pilot OAuth inputs and dotenv", async () => {
+test("public Android build discards local signing and OAuth settings", async () => {
   const { publicAndroidEnvironment } = await import(modulePath);
-  const env = publicAndroidEnvironment({ EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: "123-pilot.apps.googleusercontent.com" });
+  const env = publicAndroidEnvironment({
+    PATH: "/build-tools",
+    EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: "123-pilot.apps.googleusercontent.com",
+    FL_ANDROID_SIGNING_DIR: "/offline-signer",
+    FL_KEYSTORE: "/offline-signer/key",
+    FL_STORE_PASSWORD: "a fictional test value",
+  });
+  assert.equal(env.PATH, "/build-tools");
   assert.equal(env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID, "");
   assert.equal(env.EXPO_NO_DOTENV, "1");
+  assert.equal(env.FL_ANDROID_SIGNING_DIR, undefined);
+  assert.equal(env.FL_KEYSTORE, undefined);
+  assert.equal(env.FL_STORE_PASSWORD, undefined);
 });
 
 test("APK verification binds the checked pilot, signing key, package ID and increasing code", async () => {
@@ -28,6 +38,15 @@ test("APK verification binds the checked pilot, signing key, package ID and incr
   assert.throws(() => verifyPilot(known, signer, signer, { ...incoming, versionCode: 1 }), /version code must exceed/);
   assert.throws(() => verifyPilot(known, signer, signer, { ...incoming, versionCode: 0 }), /version code must exceed/);
   assert.doesNotThrow(() => verifyPilot(known, signer, signer, incoming));
+});
+
+test("APK verification reads certificate digests from current and earlier Android SDK output", async () => {
+  const { readSignerFingerprint } = await import(modulePath);
+  const current = `V3.0 Signer: certificate SHA-256 digest: ${signer}`;
+  assert.equal(readSignerFingerprint(current), signer);
+  assert.equal(readSignerFingerprint(`Signer #1 certificate SHA-256 digest: ${signer}`), signer);
+  assert.throws(() => readSignerFingerprint(`${current}\nV2 Signer: certificate SHA-256 digest: ${"b".repeat(64)}`),
+    /one verified signing certificate/);
 });
 
 test("final APK must retain the verified signer and configured ARM64 manifest", async () => {

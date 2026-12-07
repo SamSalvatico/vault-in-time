@@ -19,6 +19,11 @@ const actions = {
   setup: { properties: {}, run: (s: Sync) => s.setupSync() },
   join: { properties: { secret }, run: (s: Sync, b: any) => s.joinWithCode(b.secret) },
   "reveal-code": { properties: {}, run: (s: Sync) => s.revealSyncCode() },
+  "rotate-code": { properties: { confirmed: { ...confirmation, const: true } }, run: (s: Sync) => s.rotateSyncCode() },
+  "trash-history": {
+    properties: { folderId: text, confirmed: { ...confirmation, const: true } },
+    run: (s: Sync, body: unknown) => s.trashSyncHistory((body as { folderId: string }).folderId),
+  },
   "enroll/confirm": {
     properties: { token: text, confirmed: { ...confirmation, const: true } },
     run: (s: Sync, body: unknown) => {
@@ -108,10 +113,19 @@ export function syncAction(
       if (!sync) throw new DomainError("Sync is unavailable", 503);
       try {
         if(action==='now')return await sync.startSync(()=>verifyAction(access,request));
-        if(action==='join/confirm' || action==='replacement/confirm' || action==='reveal-code')await verifyAction(access,request);
-        if (action === "device-approval" && (request.body as DeviceApprovalCommand).type === "approve")
+        const approval = action === "device-approval" && (request.body as DeviceApprovalCommand).type === "approve";
+        if (approval || action === "setup" || action === "join/confirm" || action === "replacement/confirm" ||
+            action === "reveal-code" || action === "rotate-code" || action === "trash-history")
           await verifyAction(access, request);
-        return await spec.run(sync, request.body);
+        const result = await spec.run(sync, request.body);
+        if (action === "enroll/confirm" || (action === "setup" && result && "action" in result && result.action === "synced"))
+          access.recordEvent("sync_setup_completed");
+        if (action === "reveal-code") access.recordEvent("sync_code_revealed");
+        if (approval && result && "phase" in result && (result.phase === "confirmed" || result.phase === "complete")) access.recordEvent("sync_device_approved");
+        if (action === "replacement/confirm" || action === "join/confirm") access.recordEvent("sync_dataset_replaced");
+        if (action === "rotate-code") access.recordEvent("sync_code_rotated");
+        if (action === "trash-history") access.recordEvent("sync_history_trashed");
+        return result;
       } catch (error) {
         if(error instanceof DomainError)throw error;
         throw new DomainError(

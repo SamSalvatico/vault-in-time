@@ -1,12 +1,33 @@
 import * as SQLite from 'expo-sqlite';
 import * as Crypto from 'expo-crypto';
+import * as SecureStore from 'expo-secure-store';
+import { File } from 'expo-file-system';
+import { openEncryptedDatabase } from './database-encryption';
 import { openExpoDatabase } from '@financial-life/data/expo';
 import { configureRandomUUID } from '@financial-life/data/portable/crypto';
 import { createBackupService } from '@financial-life/data/portable/backups';
 import type { Database } from '@financial-life/data/database';
 import type { BackupConfiguration } from '@financial-life/data/backups';
 configureRandomUUID(Crypto.randomUUID);
-export const openLocalDatabase = (name: string): Database => openExpoDatabase(SQLite.openDatabaseSync, name);
+const keyId = 'financial-life.android-database-key';
+const keyOptions = { keychainService: 'app.financiallife.companion.database' };
+export function openLocalDatabase(name: string): Database {
+  if (name === ':memory:') return openExpoDatabase(SQLite.openDatabaseSync, name);
+  const path = (file: string) => SQLite.defaultDatabaseDirectory.replace(/\/$/, '') + '/' + file;
+  const fileAt = (file: string) => new File('file://' + path(file));
+  return openExpoDatabase(() => openEncryptedDatabase(name, {
+    open: file => SQLite.openDatabaseSync(file, { useNewConnection: true }),
+    path,
+    exists: file => fileAt(file).exists,
+    remove: file => fileAt(file).delete(),
+    getKey: () => SecureStore.getItem(keyId, keyOptions),
+    putKey: key => SecureStore.setItem(keyId, key, keyOptions),
+    generateKey: () => Array.from(
+      Crypto.getRandomValues(new Uint8Array(32)),
+      byte => byte.toString(16).padStart(2, '0'),
+    ).join(''),
+  }), name);
+}
 export const backups = createBackupService(() => openLocalDatabase(':memory:'), '0.1.0');
 export function readConfiguration(db: Database): BackupConfiguration {
   // Settings are device-local; backup format 1 keeps destination configuration on restore.

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {initializeReplica,enrollReplica,blockReplica} from '../packages/sync/src/local.ts';
@@ -8,15 +8,27 @@ import {createBackup} from '@financial-life/data/node/backups';
 import {openDatabase} from '@financial-life/data/node/db';
 import {buildApp} from '../apps/api/src/app.ts';
 import {createAppAccess} from '../apps/api/src/access.ts';
-async function fixture(t:{after:(fn:()=>Promise<void>)=>void}) {
+async function fixture(t:{after:(fn:()=>Promise<void>)=>void}, serveUI = false) {
  const dir=mkdtempSync(join(tmpdir(),'access-api-')),db=openDatabase(':memory:');
  const access=createAppAccess({statePath:join(dir,'state.json')});await access.replaceCredential('123456','123456');
- const app=buildApp({db,access,developmentOrigins:['http://localhost:5173']});
+ const uiDirectory = serveUI ? join(dir, 'ui') : undefined;
+ if (uiDirectory) {
+  mkdirSync(uiDirectory);
+  writeFileSync(join(uiDirectory, 'index.html'), '<!doctype html><title>Vault In Time</title>');
+ }
+ const app=buildApp({db,access,uiDirectory,developmentOrigins:['http://localhost:5173']});
  t.after(async()=>{await app.close();db.close();rmSync(dir,{recursive:true,force:true});});
  const {token,session}=await access.unlock('123456','http://localhost');
  const headers={host:'localhost',origin:'http://localhost',cookie:`app_session=${token}`,'x-app-csrf':session.csrf,'x-app-proof':session.proof};
  return {db,access,app,headers,lockRef:session.id};
 }
+test('the packaged desktop UI declares that browsers must not frame it', async t => {
+ const { app } = await fixture(t, true);
+ const response = await app.inject('/');
+ assert.equal(response.statusCode, 200);
+ assert.equal(response.headers['content-security-policy'], "frame-ancestors 'none'");
+ assert.equal(response.headers['x-frame-options'], 'DENY');
+});
 test('protects reads writes downloads and sync by default',async t=>{
  const {app,headers}=await fixture(t);
  for(const [method,url] of [['GET','/api/accounts'],['POST','/api/accounts'],['POST','/api/backups/download'],['GET','/api/sync/status'],['GET','/api/access/future'],['GET','/api/unknown']]) {

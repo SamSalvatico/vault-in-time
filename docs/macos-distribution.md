@@ -6,7 +6,7 @@ The current target is macOS 13.5 or later. Validate this minimum on a separate M
 
 ## Build
 
-Use an Apple Silicon Mac with Xcode command line tools, the official Node 26.13.0 arm64 distribution, and pnpm 12.18.0. Install the repository dependencies first.
+Use an Apple Silicon Mac with Xcode command line tools, the official Node 26.14.0 arm64 distribution, and pnpm 12.18.0. Install the repository dependencies first.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -15,7 +15,7 @@ pnpm desktop:package
 
 The command builds the web interface, compiles the native launcher, stages production resources, and tests native SQLite and Fastify autoload. It creates `dist/macos/vault-in-time-0.1.0-macos-arm64.zip`. The filename uses the root package version.
 
-Use `--node /path/to/node` if the build process runs under another Node installation. Use `--node-license /path/to/LICENSE` when the selected Node license is not beside its distribution. The packager rejects Node versions other than 26.13.0 and binaries that need non-system dynamic libraries.
+Use `--node /path/to/node` if the build process runs under another Node installation. Use `--node-license /path/to/LICENSE` when the selected Node license is not beside its distribution. The packager rejects Node versions other than 26.14.0 and binaries that need non-system dynamic libraries.
 
 The ZIP contains `Vault In Time.app` and `Read Me.txt`. When upgrading from `Financial Life.app`, quit it and replace it with `Vault In Time.app`. Both versions use the same local dataset. It has no Developer ID signature or Apple notarization. This is a deliberate pilot limit. Do not remove quarantine attributes or disable Gatekeeper in a delivery script. Give recipients [Apple's first-launch instructions](https://support.apple.com/en-us/102445).
 
@@ -107,12 +107,13 @@ Finder's default-browser launch, Google consent, and macOS 13.5 hardware remain 
 
 ## Sign a public macOS candidate
 
-Run **Build desktop release candidates** for the reviewed revision. Download
-the unsigned ZIP and `release-candidate.json` into the same directory.
-Check that the candidate commit is the commit for the reviewed local tag.
+Run **Build desktop release candidates** on the reviewed release tag.
+Select the tag as the workflow ref and enter the same tag in the `tag` field.
+Wait for the attestation job. Download the unsigned ZIP and
+`release-candidate.json` into the same directory.
 
-Use an Apple Silicon Mac with a Developer ID Application identity and a
-configured `notarytool` keychain profile.
+Use an Apple Silicon Mac with a Developer ID Application identity, a configured
+`notarytool` keychain profile, and an authenticated GitHub CLI.
 
 ```sh
 export MACOS_SIGN_IDENTITY='Developer ID Application: Name (TEAMID)'
@@ -120,7 +121,8 @@ export MACOS_NOTARY_PROFILE='vault-in-time-notary'
 node scripts/sign-macos-release.mjs --input /path/to/candidate.zip --tag v0.1.0-rc.1 --output dist/release
 ```
 
-The signing command checks the source commit and unsigned ZIP checksum.
+The signing command checks the unsigned ZIP checksum and verifies GitHub's
+attestation for the reviewed tag, source commit, and desktop release workflow.
 It signs the app, submits it to Apple, and staples the notarization ticket.
 It checks the signature, ticket, and Gatekeeper assessment on the extracted
 final app before it writes the ZIP and checksum. See Apple's [notarization guidance](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
@@ -137,8 +139,9 @@ Use the public repository `SamSalvatico/vault-in-time`. For each platform,
 record the tested OS and architecture, installation and update results,
 asset name, source commit, package version, and SHA-256. Include the
 Android app ID, version code, and certificate fingerprint for an APK.
-Include signing and notarization verification for a macOS ZIP and
-Authenticode verification for a Windows installer.
+Include signing and notarization verification for a macOS ZIP,
+Authenticode verification for a Windows installer, and artifact attestation
+verification for an Ubuntu package.
 
 1. Check that the existing remote tag resolves to the exact reviewed
    source commit. For an annotated tag, use the peeled commit from

@@ -4,6 +4,6 @@ Architecture: amd64
 Section: office
 Priority: optional
 Maintainer: Vault In Time <https://github.com/SamSalvatico/vault-in-time/issues>
-Depends: libc6 (>= 2.28), libstdc++6, libgcc-s1, xdg-utils, x-terminal-emulator
+Depends: libc6 (>= 2.28), libstdc++6, libgcc-s1, libsecret-tools, xdg-utils, x-terminal-emulator
 Description: Local financial tracking and backup
  Vault In Time starts a local server and opens the user's browser.

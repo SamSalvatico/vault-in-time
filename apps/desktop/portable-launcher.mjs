@@ -162,8 +162,17 @@ export async function runPortableLauncher({ node, api, directory, recover = fals
   try {
     const origin = await Promise.race([
       new Promise((resolve, reject) => {
-        timeout = setTimeout(() => reject(new Error("The local server did not become ready.")), 30_000);
+        let preparingDatabase = false;
+        function startupTimeout(milliseconds) {
+          clearTimeout(timeout);
+          timeout = setTimeout(() => reject(new Error("The local server did not become ready.")), milliseconds);
+        }
+        startupTimeout(30_000);
         lines.on("line", line => {
+          if (line === "Vault In Time: preparing database" && !preparingDatabase) {
+            preparingDatabase = true;
+            startupTimeout(180_000);
+          }
           if (!line.startsWith("Financial Life: ")) return;
           try { resolve(loopbackOrigin(line.slice("Financial Life: ".length))); }
           catch (error) { reject(error); }

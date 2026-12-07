@@ -219,6 +219,9 @@ test("Google sign-in discovers an empty Drive and setup starts sync without reve
   await expect(start).toBeEnabled();
   expect(calls).toEqual(["sign-in", "discover"]);
   await start.click();
+  await expect(page.getByRole("dialog", { name: "Confirm with your PIN" })).toBeVisible();
+  expect(calls).toEqual(["sign-in", "discover"]);
+  await confirmPin(page);
   await expect(page.getByRole("heading", { name: "Observed changes exchanged" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Show Sync code", exact: true })).toBeEnabled();
   await expect(page.locator("[data-private]")).toHaveCount(0);
@@ -251,6 +254,7 @@ test("setup offers code entry when Drive finds a dataset before publication", as
   });
   await page.getByRole("button", { name: "Sign in to Google", exact: true }).click();
   await page.getByRole("button", { name: "Set up sync", exact: true }).click();
+  await confirmPin(page);
   await expect(page.getByLabel("Sync code", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Set up sync", exact: true })).toHaveCount(0);
 });
@@ -281,6 +285,7 @@ test("an interrupted first publication retries through Sync now after local enro
   const sync = page.getByRole("button", { name: "Sync now", exact: true });
   await page.getByRole("button", { name: "Sign in to Google", exact: true }).click();
   await page.getByRole("button", { name: "Set up sync", exact: true }).click();
+  await confirmPin(page);
   await expect(page.getByRole("alert")).toContainText("Drive upload interrupted");
   await expect(page.getByRole("heading", { name: "Sync failed", exact: true })).toBeVisible();
   await expect(page.locator("[data-private]")).toHaveCount(0);

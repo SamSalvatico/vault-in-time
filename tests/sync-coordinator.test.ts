@@ -37,10 +37,12 @@ class Cloud {
       version: string;
       content: string;
       appProperties?: Record<string, string>;
+      trashed?: boolean;
     }
   >();
   afterCreate: ((name: string) => void | Promise<void>) | null = null;
   afterFolder: (() => Promise<void>) | null = null;
+  beforeMetadata: ((id: string) => void) | null = null;
   afterApproval: (() => void) | null = null;
   approvalWrites: string[] = [];
   approvals = new Map<string, { scope: string; requestId: string; index: boolean; content: string }>();
@@ -64,13 +66,14 @@ class Cloud {
   }
   async findFolders() {
     return [...this.files.values()].filter(
-      (f) => f.mimeType === "application/vnd.google-apps.folder",
+      (f) => f.mimeType === "application/vnd.google-apps.folder" && !f.trashed &&
+        (f.name === "Financial Life" || f.appProperties?.financialLifeSync === "1"),
     );
   }
   async allocateId() {
     return "remote-" + ++this.sequence;
   }
-  async createFolder(id: string, name: string, datasetId?: string) {
+  async createFolder(id: string, name: string, datasetId?: string, lineageId?: string) {
     if (!this.files.has(id))
       this.files.set(id, {
         id,
@@ -79,9 +82,38 @@ class Cloud {
         mimeType: "application/vnd.google-apps.folder",
         version: "1",
         content: "",
-        ...(datasetId ? { appProperties: { financialLifeSync: "1", financialLifeDataset: datasetId } } : {}),
+        ...(datasetId ? { appProperties: {
+          financialLifeSync: "1", financialLifeDataset: datasetId,
+          ...(lineageId ? { financialLifeLineage: lineageId } : {}),
+        } } : {}),
       });
     await this.afterFolder?.();
+  }
+  async metadata(id: string) {
+    this.beforeMetadata?.(id);
+    const file = this.files.get(id);
+    if (!file) throw new Error("Missing remote test folder");
+    return file;
+  }
+  async archiveFolder(source: { folderId: string; datasetId: string }, targetId: string) {
+    const folder = await this.metadata(source.folderId);
+    assert.equal(folder.appProperties?.financialLifeDataset, source.datasetId);
+    assert.ok(!folder.appProperties?.financialLifeArchivedFor || folder.appProperties.financialLifeArchivedFor === targetId);
+    folder.name = "Archived history";
+    folder.appProperties = { financialLifeDataset: source.datasetId, financialLifeArchivedFor: targetId };
+  }
+  async trashArchivedFolder(source: { folderId: string }, targetId: string) {
+    const folder = await this.metadata(source.folderId);
+    assert.equal(folder.appProperties?.financialLifeArchivedFor, targetId);
+    folder.trashed = true;
+  }
+  async trashEmptyRotationFolder(sourceId: string, target: { folderId: string; datasetId: string }, lineageId: string) {
+    assert.notEqual(sourceId, target.folderId);
+    const folder = await this.metadata(target.folderId);
+    assert.equal(folder.appProperties?.financialLifeDataset, target.datasetId);
+    assert.equal(folder.appProperties?.financialLifeLineage, lineageId);
+    assert.equal((await this.list(target.folderId)).length, 0);
+    folder.trashed = true;
   }
   async createImmutable(
     id: string,
@@ -116,6 +148,79 @@ class Cloud {
     return this.files.get(id)?.content ?? null;
   }
 }
+test("an exchange retains local edits when it observes the folder was archived before upload", async () => {
+  const cloud = new Cloud(), owner = device(cloud, true);
+  try {
+    await owner.sync.setupSync();
+    const { folderId } = owner.sync.connection()!;
+    const before = await cloud.list(folderId);
+    owner.db.prepare("UPDATE accounts SET institution=? WHERE id=?").run("Pending local edit", fixture.data.accounts[0].id);
+    cloud.beforeMetadata = (id) => {
+      if (id === folderId) cloud.files.get(id)!.appProperties!.financialLifeArchivedFor = "replacement";
+    };
+    await assert.rejects(() => owner.sync.syncNow(), /dataset is archived/i);
+    assert.deepEqual(await cloud.list(folderId), before);
+    assert.equal(createBackup(owner.db, config).data.accounts[0].institution, "Pending local edit");
+  } finally { owner.db.close(); }
+});
+
+test("Sync code rotation resumes after interruption and devices reconnect while old history is retained", async () => {
+  const cloud = new Cloud(), owner = device(cloud, true), other = device(cloud), waiting = device(cloud);
+  try {
+    await owner.sync.setupSync();
+    const source = owner.sync.connection()!;
+    const oldCode = await owner.sync.revealSyncCode();
+    await other.sync.joinWithCode(oldCode.code);
+    assert.deepEqual(await waiting.sync.discoverSync(), { action: "unlock" });
+    owner.db.prepare("UPDATE accounts SET institution=? WHERE id=?").run("Pending local edit", fixture.data.accounts[0].id);
+    const before = createBackup(owner.db, config).data;
+    const oldFiles = await cloud.list(source.folderId);
+    cloud.afterFolder = async () => { throw new Error("Drive interrupted"); };
+    await assert.rejects(() => owner.sync.rotateSyncCode(), /Drive interrupted/);
+    assert.equal(owner.sync.status().rotationPending, true);
+    await assert.rejects(() => owner.sync.revealSyncCode(), /finish rotating/i);
+    await assert.rejects(() => owner.sync.syncNow(), /resume sync code rotation/i);
+    assert.deepEqual(createBackup(owner.db, config).data, before);
+    assert.deepEqual(await cloud.list(source.folderId), oldFiles);
+    assert.ok((await cloud.findFolders()).some((folder) => folder.id === source.folderId));
+    cloud.afterFolder = null;
+    const resumed = owner.restart();
+    assert.equal((await resumed.rotateSyncCode()).phase, "up-to-date");
+    const newCode = await resumed.revealSyncCode();
+    assert.notEqual(newCode.code, oldCode.code);
+    assert.deepEqual(resumed.status().archivedHistory, [source.folderId]);
+    assert.equal((await cloud.metadata(source.folderId)).trashed, undefined);
+    assert.equal((await cloud.findFolders()).length, 1);
+    const preview = await other.sync.joinWithCode(newCode.code);
+    assert.ok(preview.replacing);
+    await other.sync.confirmJoin(preview.token, true);
+    assert.deepEqual(createBackup(other.db, config).data, before);
+    assert.deepEqual(await waiting.sync.joinWithCode(newCode.code), { replacing: false });
+    assert.deepEqual(createBackup(waiting.db, config).data, before);
+    await resumed.trashSyncHistory(source.folderId);
+    assert.equal((await cloud.metadata(source.folderId)).trashed, true);
+    assert.equal((await cloud.findFolders()).length, 1);
+  } finally { owner.db.close(); other.db.close(); waiting.db.close(); }
+});
+
+test("a competing reservation only clears this device's empty rotation folder", async () => {
+  const cloud = new Cloud(), owner = device(cloud, true);
+  try {
+    await owner.sync.setupSync();
+    const source = owner.sync.connection()!;
+    const competingId = await cloud.allocateId();
+    cloud.afterFolder = async () => {
+      cloud.afterFolder = null;
+      await cloud.createFolder(competingId, "Financial Life", "competing-dataset");
+    };
+    await assert.rejects(() => owner.sync.rotateSyncCode(), /another sync folder/i);
+    assert.deepEqual(owner.sync.connection(), source);
+    assert.equal(owner.sync.status().rotationPending, undefined);
+    assert.deepEqual((await cloud.findFolders()).map(({ id }) => id).sort(), [source.folderId, competingId].sort());
+    assert.equal(owner.keys.keys.size, 1);
+  } finally { owner.db.close(); }
+});
+
 test("Drive discovery waits for explicit setup and an empty device joins with the code", async () => {
   const cloud = new Cloud(), first = device(cloud, true), second = device(cloud);
   try {

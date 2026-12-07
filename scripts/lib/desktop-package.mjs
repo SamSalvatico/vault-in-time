@@ -70,14 +70,22 @@ function productionGraph(sourceRoot) {
 
 function copyPackage(from, to) {
   mkdirSync(dirname(to), { recursive: true });
-  const sqlitePrebuilds = basename(from) === "better-sqlite3" ? join(from, "prebuilds") : null;
+  const name = basename(from);
+  const sqlitePrebuilds = ["better-sqlite3", "better-sqlite3-multiple-ciphers"].includes(name) ? join(from, "prebuilds") : null;
+  const nativeBinary = `${process.platform}-${process.arch}.node`;
+  if (sqlitePrebuilds) {
+    const prebuild = join(sqlitePrebuilds, nativeBinary);
+    if (!existsSync(prebuild) || !lstatSync(prebuild).isFile()) throw new Error(`Missing ${name} prebuild for ${process.platform}-${process.arch}.`);
+    const license = join(from, "LICENSE");
+    if (!existsSync(license) || !lstatSync(license).isFile()) throw new Error(`Missing ${name} license.`);
+  }
   cpSync(from, to, {
     recursive: true,
     verbatimSymlinks: true,
     filter(path) {
       const file = basename(path);
       if (path === join(from, "node_modules") || [".env", ".drive", ".android-signing.json"].includes(file)) return false;
-      return dirname(path) !== sqlitePrebuilds || file === `${process.platform}-${process.arch}.node`;
+      return dirname(path) !== sqlitePrebuilds || file === nativeBinary;
     },
   });
 }

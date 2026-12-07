@@ -410,6 +410,9 @@ export function Sync({
               contentStyle={{ minHeight: 48 }}
             >{appText("showSyncCode")}</Button>
           )}
+          {signedIn && <Button disabled={busy} onPress={() => setSetup("unlock")} contentStyle={{ minHeight: 48 }}>
+            {appText("reconnectWithNewSyncCode")}
+          </Button>}
         </Section>
       )}
       {status.enrolled && !setupPending && (

@@ -268,7 +268,7 @@ test('a pending lock without storage clears only after the server invalidates th
 });
 
 test('Vite proxy keeps an origin-scoped session across reload',async({page,baseURL})=>{
- await page.goto('http://127.0.0.1:5173');await unlockApp(page);
+ await page.goto(`http://127.0.0.1:${process.env.FINANCIAL_LIFE_TEST_VITE_PORT ?? 5173}`);await unlockApp(page);
  await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();
  await page.reload();await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();
  await page.goto(baseURL!);

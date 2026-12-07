@@ -13,7 +13,7 @@ import type { BatchWire, DocumentWire } from "./replica-store.ts";
 export type Drive = Pick<
   ReturnType<typeof createDrive>,
   "allocateId" | "list" | "read" | "createFolder" | "createImmutable" | "findFolders" | "accountId"
->;
+> & Partial<Pick<ReturnType<typeof createDrive>, "metadata" | "archiveFolder" | "trashArchivedFolder" | "trashEmptyRotationFolder">>;
 export type Connection = {
   version: 1;
   datasetId: string;
@@ -194,6 +194,13 @@ export async function uploadPending(
   key: Uint8Array,
   connection: Connection,
 ) {
+  async function checkActiveFolder() {
+    if (!drive.metadata) return;
+    const folder = await drive.metadata(connection.folderId);
+    if (folder.trashed || folder.appProperties?.financialLifeArchivedFor ||
+        (folder.appProperties?.financialLifeDataset && folder.appProperties.financialLifeDataset !== connection.datasetId))
+      throw new Error("This Drive dataset is archived or has changed. Local changes were retained.");
+  }
   for (const item of queuedBatches(db)) {
     let wire = item.envelope,
       remoteId = item.remoteId;
@@ -202,6 +209,7 @@ export async function uploadPending(
       remoteId = await drive.allocateId();
       retainUpload(db, item.batch.id, remoteId, wire);
     }
+    await checkActiveFolder();
     await drive.createImmutable(
       remoteId,
       connection.folderId,
@@ -241,6 +249,7 @@ export async function uploadPending(
         "UPDATE sync_documents SET envelope_json=?,remote_id=? WHERE id=?",
       ).run(wire, remoteId, item.id);
     }
+    await checkActiveFolder();
     await drive.createImmutable(
       remoteId,
       connection.folderId,

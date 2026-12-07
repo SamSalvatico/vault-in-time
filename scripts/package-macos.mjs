@@ -22,13 +22,13 @@ if (values.help) {
 
 let temporary;
 try {
-  if (process.platform !== "darwin" || process.arch !== "arm64") throw new Error("Build the pilot on an Apple Silicon Mac with Node 26.13.0 and Xcode command line tools.");
+  if (process.platform !== "darwin" || process.arch !== "arm64") throw new Error("Build the pilot on an Apple Silicon Mac with Node 26.14.0 and Xcode command line tools.");
   const node = realpathSync(values.node ?? process.execPath);
   const environment = { ...process.env };
   delete environment.NODE_OPTIONS;
   delete environment.NODE_PATH;
   const runtime = JSON.parse(execFileSync(node, ["-p", "JSON.stringify({version:process.version,platform:process.platform,arch:process.arch})"], { env: environment, encoding: "utf8" }));
-  if (runtime.version !== "v26.13.0" || runtime.platform !== "darwin" || runtime.arch !== "arm64") throw new Error("Select the official Node 26.13.0 macOS arm64 runtime with --node.");
+  if (runtime.version !== "v26.14.0" || runtime.platform !== "darwin" || runtime.arch !== "arm64") throw new Error("Select the official Node 26.14.0 macOS arm64 runtime with --node.");
   const libraries = execFileSync("/usr/bin/otool", ["-L", node], { encoding: "utf8" }).trim().split("\n").slice(1);
   if (libraries.some(line => !/^\s*\/(usr\/lib\/|System\/Library\/)/.test(line))) throw new Error("This Node binary needs non-system libraries. Use the official standalone Node distribution.");
   const license = resolve(values["node-license"] ?? join(dirname(node), "../LICENSE"));

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -7,20 +7,27 @@ import { exportAsset, fileSha256, releaseVersion } from "./lib/release-asset.mjs
 
 const runTool = (command, args) => execFileSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 const appName = "Vault In Time.app";
+const releaseRepository = "SamSalvatico/vault-in-time";
 
-export function signMacosRelease({ input, output, version, commit, identity, profile }, run = runTool) {
+export function signMacosRelease({ input, output, tag, version, commit, identity, profile }, run = runTool) {
   if (!identity?.startsWith("Developer ID Application:") || !profile) {
     throw new Error("Set MACOS_SIGN_IDENTITY to a Developer ID Application identity and MACOS_NOTARY_PROFILE to a notarytool keychain profile.");
   }
   const candidate = JSON.parse(readFileSync(join(dirname(input), "release-candidate.json"), "utf8"));
-  if (candidate.commit !== commit || candidate.sha256 !== fileSha256(input)) {
-    throw new Error("The candidate commit or ZIP checksum does not match the reviewed release input.");
-  }
-
   const temporary = mkdtempSync(join(tmpdir(), "vault-in-time-macos-release-"));
   try {
+    const unsigned = join(temporary, "unsigned.zip");
+    copyFileSync(input, unsigned);
+    if (candidate.commit !== commit || candidate.sha256 !== fileSha256(unsigned)) {
+      throw new Error("The candidate commit or ZIP checksum does not match the reviewed release input.");
+    }
+    run("gh", ["attestation", "verify", unsigned,
+      "--repo", releaseRepository,
+      "--signer-workflow", `${releaseRepository}/.github/workflows/desktop-release.yml`,
+      "--signer-digest", commit, "--source-digest", commit, "--source-ref", `refs/tags/${tag}`,
+      "--deny-self-hosted-runners"]);
     const payload = join(temporary, "payload");
-    run("/usr/bin/ditto", ["-x", "-k", input, payload]);
+    run("/usr/bin/ditto", ["-x", "-k", unsigned, payload]);
     const app = join(payload, appName);
     const resources = join(app, "Contents/Resources");
     if (existsSync(join(resources, "app/.drive"))) throw new Error("The candidate contains pilot OAuth configuration.");
@@ -28,6 +35,10 @@ export function signMacosRelease({ input, output, version, commit, identity, pro
     if (!existsSync(manifest)) throw new Error("The candidate does not contain the bundled Vault In Time application.");
     const appVersion = JSON.parse(readFileSync(manifest, "utf8")).version;
     if (appVersion !== version.split("-")[0]) throw new Error("The tag does not match the bundled desktop application version.");
+    const sqlite = join(resources, "app/packages/data/node_modules/better-sqlite3-multiple-ciphers");
+    if (!existsSync(join(sqlite, "prebuilds/darwin-arm64.node")) || !existsSync(join(sqlite, "LICENSE"))) {
+      throw new Error("The candidate is missing the encrypted SQLite binary or its license.");
+    }
 
     const entitlements = join(temporary, "node-entitlements.plist");
     writeFileSync(entitlements, `<?xml version="1.0" encoding="UTF-8"?>
@@ -81,7 +92,7 @@ if (import.meta.main) {
     if (process.platform !== "darwin" || process.arch !== "arm64") throw new Error("Sign the release on Apple Silicon.");
     const version = releaseVersion(values.tag);
     const commit = runTool("git", ["rev-parse", "--verify", `refs/tags/${values.tag}^{commit}`]).trim();
-    console.log(signMacosRelease({ input: resolve(values.input), output: resolve(values.output), version, commit, identity, profile }));
+    console.log(signMacosRelease({ input: resolve(values.input), output: resolve(values.output), tag: values.tag, version, commit, identity, profile }));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

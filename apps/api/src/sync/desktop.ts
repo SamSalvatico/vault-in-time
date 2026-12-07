@@ -12,7 +12,7 @@ import { createNodeDevicePairing } from "@financial-life/sync/node-device-pairin
 import type { DeviceApprovalCommand } from "@financial-life/sync/presentation";
 import { createSecureKeys } from "@financial-life/sync/secure-keys";
 import { repositoryRoot } from "../paths.ts";
-import { createKeychainStore } from "./keychain.ts";
+import { desktopKeychain } from "./keychain.ts";
 import { createDesktopAuthorization } from "./authorization.ts";
 import type { Configuration } from "./authorization.ts";
 export function loadSyncConfiguration(): Configuration {
@@ -49,7 +49,7 @@ export function loadSyncConfiguration(): Configuration {
   return raw;
 }
 export function createDesktopSync(db: Database) {
-  const vault = createKeychainStore(),
+  const vault = desktopKeychain(),
     auth = createDesktopAuthorization({
       vault,
       configuration: loadSyncConfiguration,
@@ -96,6 +96,8 @@ export function createDesktopSync(db: Database) {
     startSync: (beforeCreate?:()=>Promise<void>) => auth.withAccess(()=>core.startSync(beforeCreate)),
     discoverSync: () => auth.withAccess(core.discoverSync),
     setupSync: () => auth.withAccess(core.setupSync),
+    rotateSyncCode: () => auth.withAccess(core.rotateSyncCode),
+    trashSyncHistory: (folderId: string) => auth.withAccess(() => core.trashSyncHistory(folderId)),
     joinWithCode: (code: string) => auth.withAccess(() => core.joinWithCode(code)),
     deviceApproval: (command: DeviceApprovalCommand) =>
       auth.withAccess(() => core.deviceApproval(command), command.type !== "list"),

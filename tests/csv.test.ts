@@ -22,6 +22,15 @@ test("CSV rejects invalid structure and strict scalar formats", () => {
   ]) assert.ok(parseImportCsv({ kind: "cash", csv }).errors.length, csv);
 });
 
+test("CSV reports one header error when the file has more columns than its format", () => {
+  const parsed = parseImportCsv({
+    kind: "cash",
+    csv: "date,account,balance,currency,bank_reference,source\n2024-01-01,Broker,1,EUR,42,Statement",
+  });
+  assert.deepEqual(parsed.rows, []);
+  assert.deepEqual(parsed.errors.map(error => error.messageKey), ["csvUnknownHeader"]);
+});
+
 test("quoted multiline notes preserve text", () => {
   const csv = 'date,account,instrument,action,quantity,quote,note\n2024-01-01,Broker,ETF,buy,1,2,"  first,\n""second""  "';
   const p = parseImportCsv({ kind: "transactions", csv });

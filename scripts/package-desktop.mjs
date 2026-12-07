@@ -15,8 +15,8 @@ const windows = process.platform === "win32";
 function checkHost() {
   const ubuntu = process.platform === "linux" && /^ID=ubuntu$/m.test(readFileSync("/etc/os-release", "utf8"))
     && /^VERSION_ID="?24\.04"?$/m.test(readFileSync("/etc/os-release", "utf8"));
-  if ((!windows && !ubuntu) || process.arch !== "x64" || process.version !== "v26.13.0") {
-    throw new Error("Build on Windows x64 or Ubuntu 24.04 x64 with official Node 26.13.0.");
+  if ((!windows && !ubuntu) || process.arch !== "x64" || process.version !== "v26.14.0") {
+    throw new Error("Build on Windows x64 or Ubuntu 24.04 x64 with official Node 26.14.0.");
   }
 }
 

@@ -8,8 +8,8 @@ import { DomainError } from '@financial-life/domain/contracts';
 
 const N = 131072, r = 8, p = 1;
 type Credential = {version:1; salt:string; key:string; N:number; r:number; p:number; failures:number; retryAt:number};
-const eventTypes=['pin_cooldown','pin_recovered','pin_changed'] as const;
-type PinEvent={type:typeof eventTypes[number];at:string};
+const eventTypes=['pin_cooldown','pin_recovered','pin_changed','sync_setup_completed','sync_code_revealed','sync_device_approved','sync_dataset_replaced','sync_code_rotated','sync_history_trashed'] as const;
+type SecurityEvent={type:typeof eventTypes[number];at:string};
 export const accessError = (message:string, status=401, code='app_locked') => new DomainError(message,status,undefined,code);
 function derive(pin:string,salt:string):Promise<Buffer> {
   return new Promise((resolve,reject) => scrypt(pin,Buffer.from(salt,'hex'),32,{N,r,p,maxmem:256*1024*1024},(error,key)=>error?reject(error):resolve(key)));
@@ -40,17 +40,17 @@ export function createAppAccess({statePath, now=Date.now}:{statePath:string;now?
       state=next; corrupt=false;
     } catch { corrupt=true; try {unlinkSync(temporary);} catch {} throw accessError('Local access state is unavailable',503,'access_unavailable'); }
   }
-  function recordEvent(type:PinEvent['type']) {
+  function recordEvent(type:SecurityEvent['type']) {
     try {
-      let history:PinEvent[]=[];
+      let history:SecurityEvent[]=[];
       try {history=JSON.parse(readFileSync(eventPath,'utf8'));}
       catch(error) {if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
       if(!Array.isArray(history)||history.some(event=>!event||!eventTypes.includes(event.type)||
-        typeof event.at!=='string'||new Date(event.at).toISOString()!==event.at))throw Error('Invalid PIN history');
+        typeof event.at!=='string'||new Date(event.at).toISOString()!==event.at))throw Error('Invalid security history');
       const events=history.slice(-99).map(event=>({type:event.type,at:event.at}));
       events.push({type,at:new Date(now()).toISOString()});
       writePrivateJson(eventPath,events);
-    } catch {console.warn('Could not record local PIN security history. Check access directory permissions.');}
+    } catch {console.warn('Could not record local security history. Check access directory permissions.');}
   }
   function observeRecovery() {
     const c=control?.read();
@@ -89,6 +89,7 @@ export function createAppAccess({statePath, now=Date.now}:{statePath:string;now?
   }
   return {
     ...sessions,
+    recordEvent,
     require:requireSession,
     status(token:string|undefined) {observeRecovery();return corrupt || recoveryPending?{unlocked:false}:sessions.status(token);},
     presence(token:string,input:import('./access-sessions.ts').Presence) {requireSession(token);return sessions.presence(token,input);},

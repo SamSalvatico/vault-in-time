@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import Security
 
 struct LauncherLanguage {
     let resourcesDirectory: URL
@@ -31,6 +32,100 @@ struct LauncherLanguage {
     }
 }
 
+enum LauncherKeychain {
+    static let prefix = "Vault In Time Keychain: "
+    static let lineLimit = 22000
+
+    struct Request: Decodable, Sendable {
+        enum Action: String, Decodable, Sendable { case get, set, delete }
+        let id: String
+        let action: Action
+        let key: String
+        let value: String?
+    }
+
+    static func execute(_ request: Request) throws -> String? {
+        let legacy = "app.financiallife.sync." + request.key
+        let current = legacy + ".native"
+        switch request.action {
+        case .get:
+            if let value = try read(current) {
+                try remove(legacy)
+                return value
+            }
+            if let value = try read(legacy) {
+                try write(current, value)
+                try remove(legacy)
+                return value
+            }
+        case .set:
+            guard let value = request.value else { throw Failure() }
+            try write(current, value)
+            try remove(legacy)
+        case .delete:
+            try remove(legacy)
+            try remove(current)
+        }
+        return nil
+    }
+
+    static func reply(to request: Request, using execute: (Request) throws -> String?) -> Data? {
+        var response: [String: Any] = ["id": request.id, "value": NSNull()]
+        do {
+            if let value = try execute(request) { response["value"] = value }
+        } catch {
+            response["error"] = true
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: response, options: .withoutEscapingSlashes) else { return nil }
+        return Data(prefix.utf8) + data + Data([10])
+    }
+
+    private struct Failure: Error {}
+
+    private static func query(_ service: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrAccount as String: "financial-life",
+         kSecAttrService as String: service]
+    }
+
+    private static func valid(_ value: String) -> Bool {
+        guard value.utf8.count <= 21336, let decoded = Data(base64Encoded: value) else { return false }
+        return !decoded.isEmpty && decoded.count <= 16000 && decoded.base64EncodedString() == value
+    }
+
+    private static func read(_ service: String) throws -> String? {
+        var attributes = query(service)
+        attributes[kSecReturnData as String] = true
+        attributes[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(attributes as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let bytes = result as? Data,
+              let value = String(data: bytes, encoding: .utf8), valid(value) else { throw Failure() }
+        return value
+    }
+
+    private static func write(_ service: String, _ value: String) throws {
+        guard valid(value) else { throw Failure() }
+        let attributes = query(service)
+        // A nil trusted list restricts protected access to this native launcher.
+        var access: SecAccess?
+        guard SecAccessCreate("Vault In Time" as CFString, nil, &access) == errSecSuccess,
+              let access else { throw Failure() }
+        let payload: [String: Any] = [kSecValueData as String: Data(value.utf8), kSecAttrAccess as String: access]
+        var status = SecItemUpdate(attributes as CFDictionary, payload as CFDictionary)
+        if status == errSecItemNotFound {
+            status = SecItemAdd(attributes.merging(payload) { _, value in value } as CFDictionary, nil)
+        }
+        guard status == errSecSuccess, try read(service) == value else { throw Failure() }
+    }
+
+    private static func remove(_ service: String) throws {
+        let status = SecItemDelete(query(service) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure() }
+    }
+}
+
 /// Owns one local server. All callbacks and mutable state stay on the main actor.
 @MainActor
 final class ServerProcess {
@@ -48,18 +143,24 @@ final class ServerProcess {
     private var input: Pipe?
     private var output: Pipe?
     private var log: FileHandle?
-    private var pendingOutput = ""
+    private var pendingOutput = Data()
+    private var droppingLine = false
+    private let keychainQueue = DispatchQueue(label: "app.financiallife.keychain")
+    private let keychain: @Sendable (LauncherKeychain.Request) throws -> String?
     private var startupTimer: Timer?
+    private var preparingDatabase = false
     private(set) var startupTimedOut = false
 
     var isRunning: Bool { child?.isRunning ?? false }
     var processIdentifier: Int32 { child?.processIdentifier ?? 0 }
 
-    init(resourcesDirectory: URL, dataDirectory: URL, port: Int? = nil, useBrandedHostname: Bool = false) {
+    init(resourcesDirectory: URL, dataDirectory: URL, port: Int? = nil, useBrandedHostname: Bool = false,
+         keychain: @escaping @Sendable (LauncherKeychain.Request) throws -> String? = LauncherKeychain.execute) {
         self.resourcesDirectory = resourcesDirectory
         self.dataDirectory = dataDirectory
         self.port = port
         self.useBrandedHostname = useBrandedHostname
+        self.keychain = keychain
     }
 
     var needsSetup: Bool {
@@ -127,6 +228,7 @@ final class ServerProcess {
         environment["PORT"] = port.map { String($0) } ?? "auto"
         environment["FINANCIAL_LIFE_DB"] = dataDirectory.appendingPathComponent("financial-life.sqlite").path
         environment["FINANCIAL_LIFE_LAUNCHER"] = "1"
+        environment["FINANCIAL_LIFE_NATIVE_KEYCHAIN"] = "1"
         environment["FINANCIAL_LIFE_APP_LANGUAGE_PATH"] = dataDirectory.appendingPathComponent(Self.languagePreferenceFile).path
         environment["FINANCIAL_LIFE_APP_LANGUAGE_DEFAULT"] = LauncherLanguage(
             resourcesDirectory: resourcesDirectory, preferenceURL: nil, preferredLanguages: Locale.preferredLanguages
@@ -154,14 +256,19 @@ final class ServerProcess {
             self.child = nil
             throw error
         }
-        startupTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: false) { [weak self] _ in
+        scheduleStartupTimeout(20)
+        return true
+    }
+
+    private func scheduleStartupTimeout(_ seconds: TimeInterval) {
+        startupTimer?.invalidate()
+        startupTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.serverURL == nil, !self.isStopping else { return }
                 self.startupTimedOut = true
                 self.stop()
             }
         }
-        return true
     }
 
     func stop() {
@@ -173,11 +280,39 @@ final class ServerProcess {
     }
 
     private func consume(_ data: Data) {
-        try? log?.write(contentsOf: data)
-        pendingOutput += String(decoding: data, as: UTF8.self)
-        while let newline = pendingOutput.firstIndex(of: "\n") {
-            let line = String(pendingOutput[..<newline])
-            pendingOutput.removeSubrange(...newline)
+        for byte in data {
+            if byte == 10 {
+                if !droppingLine { consumeLine(pendingOutput) }
+                droppingLine = false
+                pendingOutput.removeAll(keepingCapacity: true)
+            } else if !droppingLine {
+                if pendingOutput.count < LauncherKeychain.lineLimit { pendingOutput.append(byte) }
+                else { droppingLine = true; pendingOutput.removeAll(keepingCapacity: true) }
+            }
+        }
+    }
+
+    private func consumeLine(_ data: Data) {
+        let line = String(decoding: data, as: UTF8.self)
+        if line == "Vault In Time: preparing database", serverURL == nil, !isStopping, !preparingDatabase {
+            preparingDatabase = true
+            scheduleStartupTimeout(180)
+        }
+        if line.hasPrefix(LauncherKeychain.prefix) {
+            let payload = Data(line.dropFirst(LauncherKeychain.prefix.count).utf8)
+            guard !isStopping,
+                  let request = try? JSONDecoder().decode(LauncherKeychain.Request.self, from: payload),
+                  request.id.wholeMatch(of: /[0-9a-f]{32}/) != nil,
+                  request.key.wholeMatch(of: /[0-9a-f]{64}/) != nil else { return }
+            keychainQueue.async { [weak self, keychain] in
+                guard let response = LauncherKeychain.reply(to: request, using: keychain) else { return }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, !self.isStopping else { return }
+                    try? self.input?.fileHandleForWriting.write(contentsOf: response)
+                }
+            }
+        } else {
+            try? log?.write(contentsOf: data + Data([10]))
             let prefix = "Financial Life: "
             guard serverURL == nil, !isStopping, line.hasPrefix(prefix),
                   let url = URL(string: String(line.dropFirst(prefix.count))),
@@ -185,12 +320,11 @@ final class ServerProcess {
                   url.path.isEmpty, url.query == nil, url.fragment == nil,
                   url.host == "127.0.0.1" || (useBrandedHostname && url.host == Self.brandedHostname),
                   let actualPort = url.port, actualPort > 0,
-                  port == nil || port == 0 || actualPort == port else { continue }
+                  port == nil || port == 0 || actualPort == port else { return }
             startupTimer?.invalidate()
             serverURL = url
             onReady?(url)
         }
-        if pendingOutput.count > 8192 { pendingOutput = "" }
     }
 
     private func finished(_ status: Int32) {

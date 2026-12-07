@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=26.13.0"
+    "node": ">=26.14.0"
   },
   "exports": {
     "./backups": "./src/backups.ts",
@@ -19,6 +19,7 @@
     "@financial-life/domain": "workspace:*",
     "@noble/hashes": "2.4.0",
     "better-sqlite3": "13.2.0",
+    "better-sqlite3-multiple-ciphers": "13.2.0",
     "csv-parse": "7.0.3"
   },
   "devDependencies": {

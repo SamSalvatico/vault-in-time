@@ -76,7 +76,7 @@ test('an event write failure reports a sanitized warning and keeps PIN revocatio
   const warning=t.mock.method(console,'warn',()=>{});
   await access.changePin(token,'123456','654321','654321');
   assert.equal(access.status(token).unlocked,false);
-  assert.deepEqual(warning.mock.calls.map(call=>call.arguments),[['Could not record local PIN security history. Check access directory permissions.']]);
+  assert.deepEqual(warning.mock.calls.map(call=>call.arguments),[['Could not record local security history. Check access directory permissions.']]);
   assert.deepEqual(readdirSync(dirname(f.eventPath)),['state.json']);
   await assert.rejects(access.unlock('123456'),{code:'invalid_pin'});
   await access.unlock('654321');

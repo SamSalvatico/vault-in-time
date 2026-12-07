@@ -34,4 +34,8 @@ Open **Sync** on desktop or **Google Drive sync** in Android **Settings**. Sign 
 
 On a connected device, choose **Show Sync code** and verify your identity. On another device, sign in to the same Google account and enter the code. If that device has local records, check the incoming records before you confirm replacement. The app keeps a local recovery copy.
 
+If a Sync code is compromised, open **Sync** on the desktop, choose **Rotate Sync code**, and confirm your PIN. The app uploads the current dataset with a new key. Use **Show Sync code** to get the new code. On each other device, choose **Reconnect with a new Sync code** and review the incoming records.
+
+The previous encrypted history stays in an archived Drive folder. Reconnect your other devices and check their local changes before you choose **Move archived history to Trash** on the desktop. An exchange that was already sending data can finish in the old folder. A copy someone already downloaded can still be opened with the old code.
+
 Next, [set up app access and try fictional data](../get-started/).

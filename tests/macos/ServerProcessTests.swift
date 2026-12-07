@@ -19,7 +19,11 @@ struct ServerProcessTests {
             resourcesDirectory: URL(fileURLWithPath: arguments[1]),
             dataDirectory: URL(fileURLWithPath: arguments[2]),
             port: Int(arguments[3]),
-            useBrandedHostname: arguments[4] == "true"
+            useBrandedHostname: arguments[4] == "true",
+            keychain: { request in
+                guard request.action == .get else { return nil }
+                return Data(String(repeating: "ab", count: 32).utf8).base64EncodedString()
+            }
         )
         server.onReady = { url in
             print("READY:\(url.absoluteString)")

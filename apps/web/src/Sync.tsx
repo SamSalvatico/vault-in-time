@@ -122,7 +122,8 @@ export function Sync({
     }
   }
   async function action<T>(name: string, body: unknown = {}): Promise<T> {
-    const pin = name === "join/confirm" || name === "replacement/confirm"
+    const pin = name === "join/confirm" || name === "replacement/confirm" ||
+      name === "rotate-code" || name === "trash-history"
       ? await pinConfirmation.confirm()
       : undefined;
     return write<T>("/api/sync/" + name, body, "POST", pin);
@@ -219,7 +220,7 @@ export function Sync({
         <div className="form-actions">
           <button
             className="primary"
-            disabled={busy || !status?.enrolled || setupPending}
+            disabled={busy || !status?.enrolled || setupPending || status.rotationPending}
             onClick={() =>
               void run(async () => {
                 const result = await action<SyncStart>("now");
@@ -377,8 +378,9 @@ export function Sync({
               disabled={busy}
               onClick={() =>
                 void run(async () => {
+                  const pin = await pinConfirmation.confirm();
                   setSetup(null);
-                  const result = await action<Setup>("setup");
+                  const result = await write<Setup>("/api/sync/setup", {}, "POST", pin);
                   if (result.action === "unlock") setSetup("unlock");
                   else showStatus(result.status);
                 })
@@ -412,8 +414,36 @@ export function Sync({
               </div>
             </>
           ) : (
-            <button disabled={busy} onClick={() => void run(revealCode)}>{appText("showSyncCode")}</button>
+            <button disabled={busy || status.rotationPending} onClick={() => void run(revealCode)}>{appText("showSyncCode")}</button>
           )}
+          <div className="form-actions">
+            <button disabled={busy || setupPending} onClick={() => {
+              if (!status.rotationPending && !window.confirm(appText("confirmSyncCodeRotation"))) return;
+              hideCode();
+              void run(async () => {
+                showStatus(await action<SyncStatus>("rotate-code", { confirmed: true }));
+                setMessage(appText("syncCodeRotationComplete"));
+              });
+            }}>{appText(status.rotationPending ? "retrySyncCodeRotation" : "rotateSyncCode")}</button>
+            <button disabled={busy || setupPending || status.rotationPending} onClick={() => setSetup("unlock")}>
+              {appText("reconnectWithNewSyncCode")}
+            </button>
+          </div>
+          {status.archivedHistory?.length ? (
+            <ul>
+              {status.archivedHistory.map((folderId) => (
+                <li key={folderId}>
+                  <a href={`https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}`} target="_blank" rel="noreferrer">
+                    {appText("viewArchivedSyncHistory")}
+                  </a>{" "}
+                  <button disabled={busy || status.rotationPending} onClick={() => {
+                    if (!window.confirm(appText("confirmTrashSyncHistory"))) return;
+                    void run(async () => showStatus(await action<SyncStatus>("trash-history", { folderId, confirmed: true })));
+                  }}>{appText("trashArchivedSyncHistory")}</button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </section>
       )}
       {(setup === "unlock" || setup === "restore") && (

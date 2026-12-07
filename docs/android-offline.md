@@ -10,7 +10,7 @@ Requirements verified for this checkout:
 
 | Component | Version |
 | --- | --- |
-| Node | 26.13.0 or newer |
+| Node | 26.14.0 or newer |
 | pnpm | 12.18.0 |
 | Expo | 58.1.0 (SDK 58) |
 | React Native | 0.88.1 |
@@ -92,29 +92,42 @@ For optional encrypted Google Drive sync, see the [setup guide and remaining dev
 
 ## Build and verify a public ARM64 APK
 
-Use the retained pilot keystore and signing configuration in a controlled
-environment. If the files are outside this checkout, set
-`FL_ANDROID_SIGNING_DIR` to the directory that holds both files.
+Build on a machine or under an account that cannot read the retained pilot
+keystore or signing configuration. Use a fresh checkout of the exact reviewed
+release tag. Install dependencies with `pnpm install --frozen-lockfile`.
 
 Use a known-good pilot APK. Read its signer, package ID, and version with
 `apksigner verify --print-certs` and `aapt dump badging` from Android SDK
 build-tools. Record the SHA-256 certificate fingerprint and version code in
 the release log. Keep the signing password and key private.
 
-Increase `expo.android.versionCode` in `apps/mobile/app.json` above both
-the pilot code and all previously published Android APK codes. Check out
-the exact reviewed release tag before the public build. Use a clean
-checkout. The command records the commit in its output.
+Increase `expo.android.versionCode` in `apps/mobile/app.json` above the pilot
+code and all previously published Android APK codes before you tag the release.
 
 ```sh
-pnpm mobile:apk -- --public-release --tag v0.1.0-rc.1 \
-  --pilot-apk /path/to/known-good-pilot.apk \
-  --pilot-signer-sha256 RECORDED_SHA256
+pnpm mobile:apk -- --public-release --tag v0.1.0-rc.1
 ```
 
-The public command disables pilot OAuth input and requires the same
-certificate and app ID as the pilot. It checks the completed APK before
-exporting the versioned APK and checksum in `apps/mobile/artifacts/`.
+The build disables pilot OAuth input and exports a candidate APK with
+`-unsigned.apk` in its filename. Record the source commit and SHA-256 from the
+build output. Transfer the reviewed candidate to the signing host.
+
+On the signing host, use a separate clean checkout of the reviewed tag.
+Set `FL_ANDROID_SIGNING_DIR` to the absolute path where that host keeps
+`financial-life.keystore` and `.android-signing.json`. Keep the retained
+key on the signing host for future public updates. Use separate keys for local builds.
+
+```sh
+node scripts/sign-android-release.mjs --tag v0.1.0-rc.1 \
+  --input /path/to/vault-in-time-0.1.0-rc.1-android-arm64-unsigned.apk \
+  --sha256 REVIEWED_CANDIDATE_SHA256 \
+  --pilot-apk /path/to/known-good-pilot.apk \
+  --pilot-signer-sha256 RECORDED_SIGNER_SHA256 --output dist/release
+```
+
+The signing command checks the candidate checksum, app ID, version, and
+architecture before signing. It verifies the pilot certificate and the signed APK
+before exporting the public APK and checksum in `dist/release/`.
 
 On a supported Android device, check a clean install and a pilot-to-public
 update with fictional data. Keep the pilot installed for the update test.

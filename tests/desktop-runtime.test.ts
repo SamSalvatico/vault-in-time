@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { openDatabase } from "@financial-life/data/node/db";
 import type { TestContext } from "node:test";
 
-const entry = fileURLToPath(new URL("../apps/api/src/index.ts", import.meta.url));
+const entry = fileURLToPath(new URL("./helpers/start-test-api.ts", import.meta.url));
 
 function start(t: TestContext, database: string, port: number | "auto" = 0, launcher = true, umask?: number, branded = false) {
   const preload = umask === undefined ? [] : ['--import', `data:text/javascript,process.umask(${umask})`];

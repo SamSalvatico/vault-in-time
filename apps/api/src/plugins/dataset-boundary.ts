@@ -11,20 +11,23 @@ declare module "fastify" {
     financialReadOnly?: boolean;
   }
 }
-export default async function (app: FastifyInstance, { db, sync }: RouteOptions) {
-  const generations = new WeakMap<FastifyRequest, string>(),
-    active = new Set<FastifyRequest>(),
-    exchanges = new Set<FastifyRequest>();
-  const excluded = (request:FastifyRequest) => request.routeOptions.url === "/api/health" || request.routeOptions.url === appLanguagePath || request.routeOptions.url?.startsWith("/api/access/");
-  app.addHook("onRequest", async (request) => {
-    if(excluded(request))return;
-    generations.set(request, datasetGeneration(db));
-  });
-  app.addHook("preHandler", async (request) => {
-    if (!request.url.startsWith("/api/") || excluded(request)) return;
-    const current = datasetGeneration(db),
-      provided = request.headers["x-dataset-generation"];
-    if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+function isDatasetRoute(url = "") {
+  return url.startsWith("/api/") && url !== "/api/health" &&
+    url !== appLanguagePath && !url.startsWith("/api/access/");
+}
+
+export function trackDatasetHandlers(app: FastifyInstance, db: RouteOptions["db"]) {
+  const generations = new WeakMap<FastifyRequest, string>();
+  let active = 0;
+  let exchanges = 0;
+  app.addHook("onRoute", (route) => {
+    const readMethods = ["GET", "HEAD", "OPTIONS"];
+    if (!isDatasetRoute(route.url) || [route.method].flat().every(method => readMethods.includes(method))) return;
+    const handler = route.handler;
+    route.handler = async function (request, reply) {
+      if (readMethods.includes(request.method)) return handler.call(this, request, reply);
+      const current = datasetGeneration(db),
+        provided = request.headers["x-dataset-generation"];
       if (
         generations.get(request) !== current ||
         (provided !== undefined && provided !== current)
@@ -37,7 +40,7 @@ export default async function (app: FastifyInstance, { db, sync }: RouteOptions)
         );
       const { syncControl, syncExchange, financialReadOnly } =
         request.routeOptions.config;
-      if (financialReadOnly) return;
+      if (financialReadOnly) return handler.call(this, request, reply);
       if (!syncControl && replicaStatus(db).blocked)
         throw new DomainError(
           "Financial data is read-only until sync conflicts are resolved.",
@@ -45,35 +48,43 @@ export default async function (app: FastifyInstance, { db, sync }: RouteOptions)
           undefined,
           "sync_read_only",
         );
-      if (
-        ((syncExchange ||
-          request.routeOptions.url === "/api/backups/restore") &&
-          active.size) ||
-        (!syncControl && exchanges.size)
-      )
+      const exclusive = syncExchange || route.url === "/api/backups/restore";
+      if ((exclusive && active) || (!syncControl && exchanges))
         throw new DomainError(
           "Another write is pending. Wait for it to finish, then retry.",
           409,
           undefined,
           "dataset_busy",
         );
-      active.add(request);
-      if (syncExchange) exchanges.add(request);
-    }
+      active++;
+      if (syncExchange) exchanges++;
+      try {
+        const result = await handler.call(this, request, reply);
+        if (exclusive) generations.set(request, datasetGeneration(db));
+        return result;
+      } finally {
+        // A client can disconnect before its accepted operation finishes.
+        active--;
+        if (syncExchange) exchanges--;
+      }
+    };
+  });
+  return generations;
+}
+
+export default async function (app: FastifyInstance, { db, sync, generations }: RouteOptions & {
+  generations: WeakMap<FastifyRequest, string>;
+}) {
+  app.addHook("onRequest", async (request) => {
+    if (isDatasetRoute(request.routeOptions.url)) generations.set(request, datasetGeneration(db));
   });
   app.addHook("onSend", async (request, reply, payload) => {
-    if (request.url.startsWith("/api/") && !excluded(request) && reply.statusCode < 400) {
-      const observed = request.routeOptions.url === "/api/backups/restore" || request.routeOptions.config.syncExchange
-        ? datasetGeneration(db)
-        : (generations.get(request) ?? datasetGeneration(db));
+    if (isDatasetRoute(request.routeOptions.url) && reply.statusCode < 400) {
+      const observed = generations.get(request) ?? datasetGeneration(db);
       reply.header("x-dataset-generation", observed);
       if (sync?.isAutomaticSyncGeneration?.(observed))
         reply.header("x-dataset-change", "automatic-sync");
     }
     return payload;
-  });
-  app.addHook("onResponse", async (request) => {
-    active.delete(request);
-    exchanges.delete(request);
   });
 }

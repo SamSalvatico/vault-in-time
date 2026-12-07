@@ -50,7 +50,7 @@ Open **Settings → App unlock**. **Lock now** revokes the shared browser sessio
 
 Restore requires browser storage for its operation receipt. If that storage is unavailable, the UI shows an error before sending a replacement.
 
-Confirm the PIN for each backup export, backup restore, sync recovery-copy export, sync dataset replacement, and new sync recovery-secret creation. Ordinary edits and normal sync exchanges use the existing session.
+Confirm the PIN for each backup export, backup restore, sync recovery-copy export, sync dataset replacement, and Sync code setup, reveal, or rotation. Moving archived Drive history to Trash also requires the PIN. Ordinary edits and normal sync exchanges use the existing session.
 
 Accepted work can finish after locking. The UI hides late responses and never automatically replays an interrupted write. Unlock, check the operation result, then choose whether to retry.
 
@@ -76,9 +76,9 @@ The API binds to `127.0.0.1`. The macOS app also binds to `::1` when it uses `va
 
 The API stores a salted scrypt PIN verifier and attempt limits in `<database-path>.access/state.json`, outside the financial dataset. The database and its SQLite sidecars use mode `0600`. A new data directory uses `0700`. An existing parent directory keeps its current permissions. Restore and sync preserve the device PIN.
 
-Open `<database-path>.access/events.json` to inspect the latest 100 PIN cooldowns, recoveries, and changes. Each entry contains an event type and a UTC timestamp. The file uses mode `0600`. Backups and sync exclude both access files. If the API cannot record an event, it writes a warning to the terminal or the macOS launcher's `server.log`.
+Open `<database-path>.access/events.json` to inspect the latest 100 local security events. These include PIN changes and cooldowns, Sync code reveals and rotations, and device approvals. Each entry contains an event type and a UTC timestamp. The file uses mode `0600`. Backups and sync exclude both access files. If the API cannot record an event, it writes a warning to the terminal or the macOS launcher's `server.log`.
 
-This access boundary does not encrypt stored financial files. OS permissions and disk encryption protect them. Someone who controls the owner's OS account can access unencrypted database copies. Keep the service on loopback.
+The desktop app encrypts its SQLite database. It stores the key using macOS Keychain, Windows DPAPI, or Linux Secret Service. On Ubuntu, unlock the desktop keyring before you start the app. Keep the OS credential store available when you upgrade. Use backup and restore to move records to another OS account or device, or between a macOS source checkout and the packaged app. Exported JSON backups contain plain text.
 
 ## Verification
 

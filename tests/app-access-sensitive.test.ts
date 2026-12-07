@@ -41,6 +41,18 @@ test('initial sync verifies before creating its recovery secret',async t=>{
  const missing=await inject({method:'POST',url:'/api/sync/now',payload:{}});assert.equal(missing.statusCode,409);assert.equal(missing.json().code,'pin_required');assert.equal(keys.length,0);
  assert.equal((await inject({method:'POST',url:'/api/sync/now',payload:{},headers:{'x-app-pin':'123456'}})).statusCode,200);assert.equal(keys.length,1);
 });
+test('desktop sync setup verifies the PIN and records a completed setup',async t=>{
+ const events:string[]=[];
+ const {inject,access}=await fixture(t,{setupSync:async()=>{
+   events.push('setup');return {action:'synced'};
+ }});
+ const verify=access.verifySensitive;
+ access.verifySensitive=async(...args)=>{await verify(...args);events.push('verified');};
+ Object.assign(access,{recordEvent:(event:string)=>events.push(event)});
+ const request=await inject({method:'POST',url:'/api/sync/setup',payload:{},headers:{'x-app-pin':'123456'}});
+ assert.equal(request.statusCode,200,request.body);
+ assert.deepEqual(events,['verified','setup','sync_setup_completed']);
+});
 test('accepted replacement finishes once after lock and blocks new work',async t=>{
  let started!:()=>void,release!:()=>void,calls=0;
  const entered=new Promise<void>(r=>started=r),waiting=new Promise<void>(r=>release=r);

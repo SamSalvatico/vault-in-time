@@ -3,16 +3,20 @@ import { once } from "node:events";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 
 const modulePath = new URL("../apps/desktop/portable-launcher.mjs", import.meta.url).href;
-const api = resolve(import.meta.dirname, "../apps/api");
 
 test("portable launcher selects its own port, owns one dataset and issues private setup and recovery", { timeout: 60_000 }, async () => {
   const { runPortableLauncher } = await import(modulePath);
   const temp = mkdtempSync(join(tmpdir(), "Vault In Time launcher test "));
   const directory = join(temp, "user data");
+  const api = join(temp, "test-api");
+  mkdirSync(join(api, "src"), { recursive: true });
+  writeFileSync(join(api, "package.json"), '{"type":"module"}');
+  writeFileSync(join(api, "src/index.ts"), `import ${JSON.stringify(new URL("./helpers/start-test-api.ts", import.meta.url).href)};`);
+  writeFileSync(join(api, "src/access-cli.ts"), `import ${JSON.stringify(new URL("../apps/api/src/access-cli.ts", import.meta.url).href)};`);
   const occupied = createServer();
   occupied.listen(3000, "127.0.0.1");
   try { await once(occupied, "listening"); }

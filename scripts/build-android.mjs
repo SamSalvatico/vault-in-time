@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
-import { exportAsset, releaseVersion, verifyReleaseCheckout } from "./lib/release-asset.mjs";
-import { publicAndroidEnvironment, readApk, requireRetainedSigning, retainedFingerprint, verifyPilot, verifyPublicApk } from "./lib/android-release.mjs";
+import { exportAsset, fileSha256, releaseVersion, verifyReleaseCheckout } from "./lib/release-asset.mjs";
+import { publicAndroidEnvironment } from "./lib/android-release.mjs";
 import { configureVariants } from "./lib/android-variants.ts";
 import { androidWebClientId } from "./lib/android-oauth.ts";
 import { spawnSync } from "node:child_process";
@@ -21,16 +21,12 @@ if (args[0] === "--") args.shift();
 const { values } = parseArgs({ args, options: {
   checks: { type: "boolean" }, "drive-probe": { type: "boolean" },
   "public-release": { type: "boolean" }, tag: { type: "string" },
-  "pilot-apk": { type: "string" }, "pilot-signer-sha256": { type: "string" },
 } });
-const check = values.checks, probe = values["drive-probe"], publicRelease = values["public-release"];
+const check = values.checks, probe = values["drive-probe"], publicRelease = values["public-release"] === true;
 if ([check, probe, publicRelease].filter(Boolean).length > 1) throw new Error("Choose one Android build mode.");
-if (publicRelease && (!values.tag || !values["pilot-apk"] || !values["pilot-signer-sha256"])) {
-  throw new Error("Public releases require --tag, --pilot-apk, and --pilot-signer-sha256.");
-}
-if (!publicRelease && (values.tag || values["pilot-apk"] || values["pilot-signer-sha256"])) throw new Error("Release arguments require --public-release.");
+if (Boolean(values.tag) !== publicRelease) throw new Error("Public candidate builds require --public-release and --tag.");
 const version = publicRelease ? releaseVersion(values.tag) : undefined;
-const env = {
+let env = {
   ...process.env,
   ANDROID_HOME:
     process.env.ANDROID_HOME ??
@@ -45,64 +41,25 @@ const env = {
           resolve(app, "../../.drive/desktop-client.json"),
         ),
 };
-if (publicRelease) Object.assign(env, publicAndroidEnvironment(env));
+if (publicRelease) env = publicAndroidEnvironment(env);
 function run(command, args, cwd = app) {
   const result = spawnSync(command, args, { cwd, env, stdio: "inherit" });
   if (result.status !== 0)
     throw new Error(`${command} failed (${result.status})`);
 }
-// Keep the personal signing identity stable across local rebuilds and APK upgrades.
-const signingDir = publicRelease ? resolve(process.env.FL_ANDROID_SIGNING_DIR ?? app) : app;
-const signingPath = resolve(signingDir, ".android-signing.json"),
-  keystore = resolve(signingDir, "financial-life.keystore");
-if (publicRelease) requireRetainedSigning(keystore, signingPath);
-let signing;
-if (existsSync(signingPath))
-  signing = JSON.parse(readFileSync(signingPath, "utf8"));
-else {
-  if (existsSync(keystore))
-    throw new Error(
-      "Signing configuration is missing. Recover .android-signing.json before rebuilding.",
-    );
-  signing = { password: randomBytes(32).toString("hex") };
-  writeFileSync(signingPath, JSON.stringify(signing), { mode: 0o600 });
-}
-env.FL_STORE_PASSWORD = signing.password;
-env.FL_KEYSTORE = keystore;
 env.FL_NATIVE_CHECKS = check ? "1" : "0";
 env.FL_PROBE_SUFFIX = probe ? ".driveprobe" : check ? ".checks" : "";
-const expo = publicRelease ? JSON.parse(readFileSync(resolve(app, "app.json"), "utf8")).expo : undefined;
-let pilot;
+const signingPath = resolve(app, ".android-signing.json"), keystore = resolve(app, "financial-life.keystore");
 if (publicRelease) {
+  if (existsSync(signingPath) || existsSync(keystore) || existsSync(resolve(app, "android"))) {
+    throw new Error("Build the unsigned public APK in a fresh checkout without a signing key or generated Android project.");
+  }
+  const { expo } = JSON.parse(readFileSync(resolve(app, "app.json"), "utf8"));
   if (expo.version !== version.split("-")[0]) throw new Error("The release tag must match the configured Android application version.");
-  const caller = process.env.INIT_CWD ?? process.cwd();
-  pilot = readApk(resolve(caller, values["pilot-apk"]), env.ANDROID_HOME, env);
-  verifyPilot(pilot, values["pilot-signer-sha256"], retainedFingerprint(keystore, env), expo.android);
   const root = fileURLToPath(new URL("../", import.meta.url));
   const commit = verifyReleaseCheckout(values.tag, root);
   console.log(`Release source commit: ${commit}`);
-  console.log(`Verified pilot APK: ${pilot.packageId}, version code ${pilot.versionCode}, certificate ${pilot.signer}`);
 }
-if (!existsSync(keystore))
-  run("keytool", [
-    "-genkeypair",
-    "-keystore",
-    keystore,
-    "-alias",
-    "financial-life",
-    "-keyalg",
-    "RSA",
-    "-keysize",
-    "3072",
-    "-validity",
-    "10000",
-    "-storepass:env",
-    "FL_STORE_PASSWORD",
-    "-keypass:env",
-    "FL_STORE_PASSWORD",
-    "-dname",
-    "CN=Financial Life Personal Android",
-  ]);
 run("pnpm", [
   "exec",
   "expo",
@@ -113,8 +70,23 @@ run("pnpm", [
 ]);
 const gradlePath = resolve(app, "android/app/build.gradle");
 let gradle = readFileSync(gradlePath, "utf8");
-if (!gradle.includes("FL_KEYSTORE")) {
-  gradle = gradle.replace(
+if (publicRelease) {
+  gradle = gradle.replace(/(\brelease\s*\{[\s\S]*?)signingConfig signingConfigs\.debug/, "$1");
+} else {
+  // Keep the personal signing identity stable across local rebuilds and APK upgrades.
+  if (!existsSync(signingPath)) {
+    if (existsSync(keystore)) throw new Error("Signing configuration is missing. Recover .android-signing.json before rebuilding.");
+    writeFileSync(signingPath, JSON.stringify({ password: randomBytes(32).toString("hex") }), { mode: 0o600 });
+  }
+  const { password } = JSON.parse(readFileSync(signingPath, "utf8"));
+  env.FL_STORE_PASSWORD = password;
+  env.FL_KEYSTORE = keystore;
+  if (!existsSync(keystore)) run("keytool", [
+    "-genkeypair", "-keystore", keystore, "-alias", "financial-life", "-keyalg", "RSA", "-keysize", "3072",
+    "-validity", "10000", "-storepass:env", "FL_STORE_PASSWORD", "-keypass:env", "FL_STORE_PASSWORD",
+    "-dname", "CN=Financial Life Personal Android",
+  ]);
+  if (!gradle.includes("FL_KEYSTORE")) gradle = gradle.replace(
     "signingConfigs {",
     `signingConfigs {
         personal {
@@ -123,8 +95,7 @@ if (!gradle.includes("FL_KEYSTORE")) {
             keyAlias 'financial-life'
             keyPassword System.getenv('FL_STORE_PASSWORD')
         }`,
-  );
-  gradle = gradle.replace(
+  ).replace(
     /(release\s*\{[\s\S]*?)signingConfig signingConfigs.debug/,
     "$1signingConfig signingConfigs.personal",
   );
@@ -144,14 +115,13 @@ run(
   resolve(app, "android"),
 );
 const destination = resolve(app, "artifacts");
-const builtApk = resolve(app, "android/app/build/outputs/apk/release/app-release.apk");
+const apkDirectory = resolve(app, "android/app/build/outputs/apk/release");
 if (publicRelease) {
-  const candidate = readApk(builtApk, env.ANDROID_HOME, env);
-  verifyPublicApk(candidate, pilot, expo.android, expo.version);
-  const output = exportAsset(builtApk, destination, `vault-in-time-${version}-android-arm64.apk`);
-  console.log(`APK: ${output}\nVersion code: ${candidate.versionCode}\nCertificate SHA-256: ${candidate.signer}`);
+  const output = exportAsset(resolve(apkDirectory, "app-release-unsigned.apk"), destination, `vault-in-time-${version}-android-arm64-unsigned.apk`);
+  console.log(`Unsigned APK candidate: ${output}\nSHA-256: ${fileSha256(output)}`);
   process.exit(0);
 }
+const builtApk = resolve(apkDirectory, "app-release.apk");
 mkdirSync(destination, { recursive: true });
 const output = resolve(
   destination,

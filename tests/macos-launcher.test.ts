@@ -120,6 +120,33 @@ test("the native launcher sanitizes inherited configuration and waits for gracef
   await launcher.quit();
 });
 
+test("the native Keychain bridge accepts requests before readiness and keeps them out of the log", { skip: !supported }, async t => {
+  const { resource, data } = resources(t);
+  const encoded = Buffer.from("synthetic test credential").toString("base64");
+  writeFileSync(join(resource, "app/apps/api/src/index.ts"), String.raw`
+    import { once } from "node:events";
+    import { createInterface } from "node:readline";
+    const lines = createInterface({ input: process.stdin });
+    const prefix = "Vault In Time Keychain: ";
+    const operation = { id: "1".repeat(32), key: "2".repeat(64), action: "set", value: "${encoded}" };
+    const reply = once(lines, "line");
+    process.stdout.write(prefix.slice(0, 15));
+    process.stdout.write(prefix.slice(15) + JSON.stringify(operation) + "\n");
+    const [line] = await reply;
+    const response = JSON.parse(line.slice(prefix.length));
+    if (response.id !== operation.id || response.error || response.value !== null) throw new Error("Keychain bridge failed");
+    process.on("SIGTERM", () => process.exit(0));
+    console.log("Financial Life: http://127.0.0.1:3000");
+  `);
+  const launcher = launch(t, resource, data);
+  assert.equal(await launcher.ready(), "http://127.0.0.1:3000");
+  const log = readFileSync(join(data, "server.log"), "utf8");
+  assert.ok(log.includes("Financial Life:"));
+  assert.equal(log.includes("Vault In Time Keychain:"), false);
+  assert.equal(log.includes(encoded), false);
+  await launcher.quit();
+});
+
 test("a second launcher cannot start a second server for the same data directory", { skip: !supported }, async t => {
   const { resource, data } = resources(t);
   const first = launch(t, resource, data), address = await first.ready();
@@ -259,9 +286,13 @@ test("the delivered ZIP runs after relocation with bundled Node, persistent data
   assert.equal(setupLinks().length, 2, "Launcher issued setup after a PIN was already set");
   const log = readFileSync(join(data, "server.log"), "utf8");
   assert.equal(log.includes(abandonedCapability) || log.includes(freshCapability), false, "launcher never logs capability URLs");
+  assert.equal(log.includes("Vault In Time Keychain:"), false, "launcher never logs Keychain messages");
   const auth={cookie,'x-app-proof':proof,'x-app-csrf':csrf,'x-app-pin':'123456',"content-type":"application/json"};
   const saved = await fetch(address + "/api/accounts", {method:"POST", headers:auth, body:JSON.stringify({name:"Pilot account", institution:"Test bank", kind:"bank"})});
   assert.equal(saved.status, 201, await saved.text());
+  const storedDatabase = readFileSync(join(data, "financial-life.sqlite"));
+  assert.ok(storedDatabase.length >= 16);
+  assert.notDeepEqual(storedDatabase.subarray(0, 16), Buffer.from("SQLite format 3\0"));
   const post = (path: string, value: unknown) => fetch(address + path, { method: "POST", headers: auth, body: JSON.stringify(value) });
   const configuration = { staleDays: 7, priceDateGapDays: 7 };
   const downloaded = await post("/api/backups/download", { configuration });

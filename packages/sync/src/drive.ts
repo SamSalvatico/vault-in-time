@@ -271,7 +271,7 @@ export function createDrive(
     }
     throw new Error("Drive: too many listing pages");
   }
-  async function createFolder(id: string, name: string, datasetId?: string) {
+  async function createFolder(id: string, name: string, datasetId?: string, lineageId?: string) {
     identifier(id);
     if (
       datasetId !== undefined &&
@@ -293,6 +293,7 @@ export function createDrive(
                 appProperties: {
                   financialLifeSync: "1",
                   financialLifeDataset: datasetId,
+                  ...(lineageId ? { financialLifeLineage: lineageId } : {}),
                 },
               }),
         }),
@@ -305,6 +306,7 @@ export function createDrive(
       if (
         old.name !== name ||
         old.mimeType !== "application/vnd.google-apps.folder" ||
+        (lineageId !== undefined && old.appProperties?.financialLifeLineage !== lineageId) ||
         (datasetId !== undefined &&
           (old.appProperties?.financialLifeSync !== undefined ||
             old.appProperties?.financialLifeDataset !== undefined) &&
@@ -314,6 +316,57 @@ export function createDrive(
         throw new Error("Drive: immutable folder identity mismatch");
     } else if (JSON.parse(response.text).id !== id)
       throw new Error("Drive: created folder identity mismatch");
+  }
+  async function archiveFolder(source: { folderId: string; datasetId: string }, targetId: string) {
+    const folder = await metadata(source.folderId);
+    if (folder.trashed || folder.mimeType !== "application/vnd.google-apps.folder")
+      throw new Error("Drive: the old sync folder is unavailable");
+    const properties = folder.appProperties;
+    if (properties?.financialLifeArchivedFor === targetId && properties.financialLifeDataset === source.datasetId) return;
+    if ((folder.name !== "Financial Life" && properties?.financialLifeSync !== "1") ||
+        (properties?.financialLifeDataset && properties.financialLifeDataset !== source.datasetId))
+      throw new Error("Drive: the old sync folder changed");
+    const updated = await json(`files/${identifier(source.folderId)}?fields=id`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Vault In Time — archived sync history",
+        appProperties: { financialLifeSync: null, financialLifeDataset: source.datasetId, financialLifeArchivedFor: targetId },
+      }),
+    });
+    if (updated.id !== source.folderId) throw new Error("Drive: could not verify the archived folder");
+  }
+  async function trashArchivedFolder(source: { folderId: string; datasetId: string }, targetId: string) {
+    const folder = await metadata(source.folderId);
+    if (folder.mimeType !== "application/vnd.google-apps.folder" ||
+        folder.appProperties?.financialLifeSync === "1" ||
+        folder.appProperties?.financialLifeDataset !== source.datasetId ||
+        folder.appProperties?.financialLifeArchivedFor !== targetId)
+      throw new Error("Drive: the selected folder is no longer the archived sync history");
+    if (folder.trashed) return;
+    const updated = await json(`files/${identifier(source.folderId)}?fields=id`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ trashed: true }),
+    });
+    if (updated.id !== source.folderId) throw new Error("Drive: could not verify the folder moved to Trash");
+  }
+  async function trashEmptyRotationFolder(sourceId: string, target: { folderId: string; datasetId: string }, lineageId: string) {
+    if (sourceId === target.folderId) throw new Error("Drive: the active folder cannot be removed");
+    const folder = await metadata(target.folderId);
+    if (folder.mimeType !== "application/vnd.google-apps.folder" ||
+        folder.appProperties?.financialLifeDataset !== target.datasetId ||
+        folder.appProperties.financialLifeLineage !== lineageId)
+      throw new Error("Drive: the unfinished rotation folder changed");
+    if (folder.trashed) return;
+    if ((await list(target.folderId)).length)
+      throw new Error("Drive: the unfinished rotation folder contains data and was kept");
+    const updated = await json(`files/${identifier(target.folderId)}?fields=id`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ trashed: true }),
+    });
+    if (updated.id !== target.folderId) throw new Error("Drive: could not verify cleanup of the unfinished rotation");
   }
   async function createImmutable(
     id: string,
@@ -420,6 +473,9 @@ export function createDrive(
     readOptional,
     metadata,
     createFolder,
+    archiveFolder,
+    trashArchivedFolder,
+    trashEmptyRotationFolder,
     createImmutable,
     listApprovals,
     readApproval,

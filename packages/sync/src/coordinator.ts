@@ -92,6 +92,8 @@ type Enrollment = {
   fingerprint: string;
   keyFingerprint: string;
 };
+type Rotation = { source: Connection; target: Connection; lineageId: string; generationId: string; keyFingerprint: string };
+type ArchivedHistory = { source: Connection; targetId: string };
 type Join = {
   token: string;
   connection: Connection;
@@ -165,14 +167,18 @@ export function createCoordinator(options: Options) {
       p = progress(),
       automaticSync = property<boolean>(db, "automaticSync") ?? true,
       automaticSyncError = property<string>(db, "automaticSyncError") ?? null,
+      rotationPending = !!property<Rotation>(db, "pendingRotation"),
+      archivedHistory = property<ArchivedHistory[]>(db, "archivedHistory") ?? [],
       canExchangeAutomatically = automaticSync && local.enrolled && !!p.lastSyncAt &&
-        !local.blocked && !automaticSyncError && !operations.has(db) &&
+        !local.blocked && !automaticSyncError && !operations.has(db) && !rotationPending &&
         !property(db, "pendingJoin") && !property(db, "pendingReplacement");
     return {
       ...local,
       ...p,
       automaticSync,
       automaticSyncError,
+      ...(rotationPending ? { rotationPending } : {}),
+      ...(archivedHistory.length ? { archivedHistory: archivedHistory.map(({ source }) => source.folderId) } : {}),
       pendingRevision: (db.prepare("SELECT seq FROM sqlite_sequence WHERE name='sync_journal'").get() as { seq: number } | undefined)?.seq ?? 0,
       canAutoSync: canExchangeAutomatically &&
         !!(local.pendingChanges || local.pendingUploads || property(db, "automaticSyncRetry") ||
@@ -214,9 +220,11 @@ export function createCoordinator(options: Options) {
       "pending",
       "The previous exchange was interrupted; retry the retained changes",
     );
-  async function run<T>(operation: () => Promise<T>): Promise<T> {
+  async function run<T>(operation: () => Promise<T>, { resumeRotation = false } = {}): Promise<T> {
     if (operations.has(db))
       throw new Error("A sync operation is already running");
+    if (!resumeRotation && property<Rotation>(db, "pendingRotation"))
+      throw new Error("Resume Sync code rotation before changing the Drive connection.");
     operations.add(db);
     try {
       return await operation();
@@ -250,21 +258,28 @@ export function createCoordinator(options: Options) {
   async function newId() {
     return hex(await crypto.randomBytes(16));
   }
-  async function inspectDiscovery(expected?: Connection, allowMissing = false) {
+  async function inspectDiscovery(expected?: Connection, allowMissing = false, allowRotation = false) {
     const account = await drive.accountId();
     const retained = property<string>(db, "googleAccount");
     if (retained && retained !== account)
       throw new Error("The Google account changed. Sign in to the original Google account and retry. Local records were retained.");
     const observedKey = "observedDataset:" + sha256(account);
-    const known = expected ?? property<Pick<Connection, "datasetId" | "folderId">>(db, observedKey);
+    const observed = property<Pick<Connection, "datasetId" | "folderId"> & { lineageId?: string }>(db, observedKey);
+    const known = expected ?? observed;
     const pending = property<boolean>(db, "initialPublicationPending") ? expected : undefined;
     const found = await discoverDataset(drive, expected?.webClientId ?? options.webClientId, pending);
     if (known && (!found || found.datasetId !== known.datasetId || found.folderId !== known.folderId)) {
-      if (found || !expected || !allowMissing)
+      const successor = allowRotation && found && drive.metadata &&
+        (await drive.metadata(found.folderId)).appProperties?.financialLifeLineage === (observed?.lineageId ?? sha256(known.datasetId));
+      if (!successor && (found || !expected || !allowMissing))
         throw new Error("The connected dataset is missing or another dataset was found. Check the Google account and restore access to the original Drive folder. Local records were retained.");
     }
-    if (found && !known)
-      putProperty(db, observedKey, { datasetId: found.datasetId, folderId: found.folderId });
+    if (found && !known) {
+      const metadata = await drive.metadata?.(found.folderId);
+      const lineageId = metadata?.appProperties?.financialLifeLineage;
+      putProperty(db, observedKey, { datasetId: found.datasetId, folderId: found.folderId,
+        ...(lineageId && /^[a-f0-9]{64}$/.test(lineageId) ? { lineageId } : {}) });
+    }
     putProperty(db, "googleAccount", account);
     return found;
   }
@@ -306,12 +321,12 @@ export function createCoordinator(options: Options) {
   }
   async function joinWithCode(code: string) {
     return run(async () => {
-      if (connection()) throw new Error("This device is already enrolled");
       requireNoRecordConflict();
-      const found = await inspectDiscovery();
+      const current = connection();
+      const found = current ? await replacementConnection(current) : await inspectDiscovery(undefined, false, true);
       if (!found) throw new Error("No synchronized dataset was found in Google Drive.");
       const preview = await previewJoinOperation(found, code.trim());
-      if (preview.replacing) return { ...preview, replacing: true as const };
+      if (preview.replacing || current) return { ...preview, replacing: true as const };
       try {
         await confirmJoinOperation(preview.token, true);
       } catch (error) {
@@ -321,7 +336,19 @@ export function createCoordinator(options: Options) {
       return { replacing: false as const };
     });
   }
+  async function replacementConnection(current: Connection) {
+    const account = await drive.accountId();
+    if (account !== property<string>(db, "googleAccount"))
+      throw new Error("Sign in to the original Google account before reconnecting.");
+    const found = await discoverDataset(drive, current.webClientId);
+    const lineage = property<string>(db, "syncLineage") ?? sha256(current.datasetId);
+    if (!found || found.datasetId === current.datasetId || found.folderId === current.folderId ||
+        !drive.metadata || (await drive.metadata(found.folderId)).appProperties?.financialLifeLineage !== lineage)
+      throw new Error("A rotated sync dataset could not be verified. Your records were retained.");
+    return found;
+  }
   async function revealSyncCode() {
+    if (property(db, "pendingRotation")) throw new Error("Finish rotating the Sync code before showing it.");
     const current = connection();
     if (!current) throw new Error("Financial sync is not connected");
     return { code: formatRecoverySecret(await keyFor(current)) };
@@ -476,8 +503,12 @@ export function createCoordinator(options: Options) {
   }
   function resetForReplacement() {
     const account = property<string>(db, "googleAccount");
+    const history = property<ArchivedHistory[]>(db, "archivedHistory");
+    const rotation = property<Rotation>(db, "pendingRotation");
     resetReplicaState(db);
     if (account) putProperty(db, "googleAccount", account);
+    if (history) putProperty(db, "archivedHistory", history);
+    if (rotation) putProperty(db, "pendingRotation", rotation);
   }
   function initializeGeneration(
     c: Connection,
@@ -488,6 +519,7 @@ export function createCoordinator(options: Options) {
     replace: boolean,
   ) {
     db.transaction(() => {
+      const priorLineage = connection()?.datasetId === c.datasetId ? property<string>(db, "syncLineage") : undefined;
       if (replace) {
         archiveReplica(db, capture());
         resetForReplacement();
@@ -504,6 +536,9 @@ export function createCoordinator(options: Options) {
       );
       stageDocument(db, generation);
       bind(c, generation, key);
+      const rotation = property<Rotation>(db, "pendingRotation");
+      if (rotation?.target.datasetId === c.datasetId) putProperty(db, "syncLineage", rotation.lineageId);
+      else if (priorLineage) putProperty(db, "syncLineage", priorLineage);
       putProperty(db, "initialPublicationPending", true);
       setProgress("pending", "Initial encrypted data is ready to upload");
     }).immediate();
@@ -638,7 +673,12 @@ export function createCoordinator(options: Options) {
     const p = property<Join>(db, "pendingJoin");
     if (!confirmed || !p || p.token !== token)
       throw new Error("Confirm the replacement and retained recovery copy");
-    if (property<string>(db, "googleAccount")) await inspectDiscovery(p.connection);
+    const current = connection();
+    if (current && current.datasetId !== p.connection.datasetId) {
+      const found = await replacementConnection(current);
+      if (found.datasetId !== p.connection.datasetId || found.folderId !== p.connection.folderId)
+        throw new Error("The rotated dataset changed. Preview the connection again.");
+    } else if (property<string>(db, "googleAccount")) await inspectDiscovery(p.connection);
     const key = await keys.getKey(p.connection.datasetId);
     if (!key)
       throw new Error("The recovery secret is missing from secure storage");
@@ -656,6 +696,8 @@ export function createCoordinator(options: Options) {
         p.remoteFingerprint
     )
       throw new Error("Shared data changed; preview the connection again");
+    const remoteMetadata = drive.metadata && property(db, "googleAccount") ? await drive.metadata(p.connection.folderId) : undefined;
+    const lineage = remoteMetadata?.appProperties?.financialLifeLineage;
     await check?.();
     if (fingerprint() !== p.fingerprint)
       throw new Error("Local records changed; preview the connection again");
@@ -674,6 +716,7 @@ export function createCoordinator(options: Options) {
         validate,
       );
       bind(p.connection, generation, key);
+      if (lineage && /^[a-f0-9]{64}$/.test(lineage)) putProperty(db, "syncLineage", lineage);
       setProgress(
         "up-to-date",
         "Shared financial data applied; previous records retained",
@@ -681,6 +724,75 @@ export function createCoordinator(options: Options) {
       );
     }).immediate();
     return status();
+  }
+  async function rotateSyncCode() {
+    return run(async () => {
+      if (!drive.archiveFolder) throw new Error("Sync code rotation is unavailable.");
+      let rotation = property<Rotation>(db, "pendingRotation");
+      const current = connection();
+      if (!current) throw new Error("Connect a shared dataset before rotating its Sync code.");
+      const account = property<string>(db, "googleAccount");
+      if (!account || (await drive.accountId()) !== account)
+        throw new Error("Sign in to the original Google account before rotating the Sync code.");
+      if (!rotation) {
+        if ((await performSync(false, { readOnly: true })).blocked)
+          throw new Error("Resolve sync conflicts before rotating the code.");
+        await discardSetupPreviews();
+        const key = await crypto.randomBytes(32);
+        const target = validateConnection({ ...current, datasetId: await newId(), folderId: await drive.allocateId() });
+        rotation = { source: current, target, lineageId: property<string>(db, "syncLineage") ?? sha256(current.datasetId),
+          generationId: await newId(), keyFingerprint: sha256(hex(key)) };
+        await keys.setKey(target.datasetId, key);
+        putProperty(db, "pendingRotation", rotation);
+      }
+      const { source, target, generationId, keyFingerprint } = rotation;
+      const key = await keys.getKey(target.datasetId);
+      if (!key || sha256(hex(key)) !== keyFingerprint) throw new Error("The new Sync code is missing from secure storage.");
+      if (current.datasetId === source.datasetId) {
+        await drive.createFolder(target.folderId, "Financial Life", target.datasetId, rotation.lineageId);
+        const folders = await drive.findFolders();
+        if (!folders.some((folder) => folder.id === target.folderId))
+          throw new Error("The new sync folder is not visible yet. Retry rotation.");
+        if (folders.some((folder) => folder.id !== source.folderId && folder.id !== target.folderId)) {
+          const sourceFolder = await drive.metadata?.(source.folderId);
+          if (sourceFolder && sourceFolder.appProperties?.financialLifeArchivedFor !== target.datasetId && drive.trashEmptyRotationFolder) {
+            await drive.trashEmptyRotationFolder(source.folderId, target, rotation.lineageId);
+            deleteProperty(db, "pendingRotation");
+            await keys.deleteKey(target.datasetId);
+          }
+          throw new Error("Another sync folder was found. Resume rotation from one device when Drive shows a single active dataset.");
+        }
+        await drive.archiveFolder(source, target.datasetId);
+        await inspectDiscovery(target);
+        if ((await performSync(false, { discoveryChecked: true, readOnly: true })).blocked)
+          throw new Error("Resolve sync conflicts before continuing rotation.");
+        initializeGeneration(target, { datasetId: target.datasetId, generationId }, capture(), [], key, true);
+      } else if (current.datasetId !== target.datasetId) {
+        throw new Error("The connected dataset changed during rotation.");
+      }
+      const result = await performSync(false, { discoveryChecked: true });
+      if (result.phase !== "up-to-date") throw new Error("The new dataset was not fully published. Retry rotation.");
+      await keys.deleteKey(source.datasetId);
+      db.transaction(() => {
+        const history = property<ArchivedHistory[]>(db, "archivedHistory") ?? [];
+        putProperty(db, "archivedHistory", [...history, { source, targetId: target.datasetId }]);
+        deleteProperty(db, "pendingRotation");
+      }).immediate();
+      return status();
+    }, { resumeRotation: true });
+  }
+  async function trashSyncHistory(folderId: string) {
+    return run(async () => {
+      const history = property<ArchivedHistory[]>(db, "archivedHistory") ?? [];
+      const entry = history.find(({ source }) => source.folderId === folderId);
+      const current = connection();
+      if (!entry || !current || current.folderId === folderId || !drive.trashArchivedFolder || property(db, "pendingRotation"))
+        throw new Error("The selected sync history cannot be moved to Trash.");
+      await inspectDiscovery(current);
+      await drive.trashArchivedFolder(entry.source, entry.targetId);
+      putProperty(db, "archivedHistory", history.filter((item) => item !== entry));
+      return status();
+    });
   }
   function blockedReplacement(reason: string, details: unknown) {
     const prior = replicaStatus(db);
@@ -700,7 +812,7 @@ export function createCoordinator(options: Options) {
     setProgress("replacement-required", reason);
     return status();
   }
-  async function performSync(automatic = false, { discoveryChecked = false } = {}) {
+  async function performSync(automatic = false, { discoveryChecked = false, readOnly = false } = {}) {
     const c = connection();
     if (!c) throw new Error("Financial sync is not connected");
     const discovered = !!property<string>(db, "googleAccount");
@@ -715,7 +827,9 @@ export function createCoordinator(options: Options) {
         { localReplacement: true },
       );
     if (property<boolean>(db, "initialPublicationPending")) {
-      await drive.createFolder(c.folderId, "Financial Life", c.datasetId);
+      if (readOnly) throw new Error("Complete the initial publication before rotating the Sync code.");
+      const rotation = property<Rotation>(db, "pendingRotation");
+      await drive.createFolder(c.folderId, "Financial Life", c.datasetId, rotation?.lineageId);
       if (discovered) await inspectDiscovery(c);
       await uploadPending(db, drive, crypto, key, c);
       putProperty(db, "initialPublicationPending", false);
@@ -814,6 +928,7 @@ export function createCoordinator(options: Options) {
           ).run(canonical(result.frontier));
       }
     }
+    if (readOnly) return status();
     if (queuedBatches(db).length) {
       const publication = makePublication(
         id,
@@ -1125,6 +1240,8 @@ export function createCoordinator(options: Options) {
     setupSync,
     joinWithCode,
     revealSyncCode,
+    rotateSyncCode,
+    trashSyncHistory,
     previewDiscoveredJoin,
     deviceApproval,
     resetDeviceApproval: () => approval?.reset(),

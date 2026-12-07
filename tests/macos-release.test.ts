@@ -19,6 +19,36 @@ test("macOS signing refuses to create any asset without both signing credentials
   assert.equal(existsSync("unused-release-output"), false);
 });
 
+test("an unattested macOS candidate never reaches extraction or signing", async () => {
+  const { signMacosRelease } = await import(script.href);
+  const dir = mkdtempSync(join(tmpdir(), "mac-release-test-"));
+  try {
+    const input = join(dir, "candidate.zip"), output = join(dir, "assets");
+    const commit = "a".repeat(40);
+    const data = Buffer.from("unsigned candidate");
+    writeFileSync(input, data);
+    writeFileSync(join(dir, "release-candidate.json"), JSON.stringify({
+      commit, sha256: createHash("sha256").update(data).digest("hex"),
+    }));
+    const commands: string[][] = [];
+    assert.throws(() => signMacosRelease({
+      input, output, tag: "v0.1.0", version: "0.1.0", commit,
+      identity: "Developer ID Application: Example", profile: "notary",
+    }, (command: string, args: string[]) => {
+      commands.push([command, ...args]);
+      if (command === "gh") throw new Error("No trusted candidate attestation");
+      return "";
+    }), /trusted candidate attestation/);
+    assert.equal(commands.length, 1);
+    assert.deepEqual(commands[0].slice(0, 3), ["gh", "attestation", "verify"]);
+    assert.ok(commands[0].includes("refs/tags/v0.1.0"));
+    assert.ok(commands[0].includes(commit));
+    assert.equal(existsSync(output), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("rejected notarization never reaches stapling or export", { skip: process.platform !== "darwin" }, async () => {
   const { signMacosRelease } = await import(script.href);
   const dir = mkdtempSync(join(tmpdir(), "mac-release-test-"));
@@ -34,18 +64,23 @@ test("rejected notarization never reaches stapling or export", { skip: process.p
     }));
     const commands: string[][] = [];
     assert.throws(() => signMacosRelease({
-      input, output, version: "0.1.0", commit: "a".repeat(40),
+      input, output, tag: "v0.1.0", version: "0.1.0", commit: "a".repeat(40),
       identity: "Developer ID Application: Example", profile: "notary",
     }, (command: string, args: string[]) => {
       commands.push([command, ...args]);
       if (command.endsWith("ditto") && args[0] === "-x") {
-        mkdirSync(join(args.at(-1)!, "Vault In Time.app/Contents/Resources/app"), { recursive: true });
-        writeFileSync(join(args.at(-1)!, "Vault In Time.app/Contents/Resources/app/package.json"), '{"version":"0.1.0"}');
+        const packaged = join(args.at(-1)!, "Vault In Time.app/Contents/Resources/app");
+        const sqlite = join(packaged, "packages/data/node_modules/better-sqlite3-multiple-ciphers");
+        mkdirSync(join(sqlite, "prebuilds"), { recursive: true });
+        writeFileSync(join(sqlite, "prebuilds/darwin-arm64.node"), "native binary fixture");
+        writeFileSync(join(sqlite, "LICENSE"), "license fixture");
+        writeFileSync(join(packaged, "package.json"), '{"version":"0.1.0"}');
       }
       if (args[0] === "notarytool") return '{"status":"Invalid","id":"example-id"}';
       return "";
     }), /Notarization.*Invalid/);
     assert.ok(commands.some(command => command.includes("notarytool")));
+    assert.ok(commands.some(command => command[0].endsWith("codesign") && command.at(-1)?.endsWith("darwin-arm64.node")));
     assert.ok(!commands.some(command => command.includes("stapler")));
     assert.equal(existsSync(output), false);
   } finally {

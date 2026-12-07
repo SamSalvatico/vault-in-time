@@ -12,7 +12,9 @@ export function requireRetainedSigning(keystore, configuration) {
 }
 
 export function publicAndroidEnvironment(env) {
-  return { ...env, EXPO_NO_DOTENV: "1", EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: "" };
+  const build = { ...env, EXPO_NO_DOTENV: "1", EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: "" };
+  for (const key of ["FL_ANDROID_SIGNING_DIR", "FL_KEYSTORE", "FL_STORE_PASSWORD"]) delete build[key];
+  return build;
 }
 
 function fingerprint(input) {
@@ -21,25 +23,38 @@ function fingerprint(input) {
   return value;
 }
 
-export function readApk(file, sdk, env) {
-  if (!existsSync(file)) throw new Error("Pilot APK or candidate APK does not exist.");
+export function androidBuildTools(sdk, required) {
   const directory = join(sdk, "build-tools");
   const tools = readdirSync(directory)
     .filter(version => /^\d+\.\d+\.\d+$/.test(version))
     .sort((a, b) => b.localeCompare(a, "en", { numeric: true }))
     .map(version => join(directory, version))
-    .find(path => existsSync(join(path, "apksigner")) && existsSync(join(path, "aapt")));
-  if (!tools) throw new Error("Install Android SDK build-tools with apksigner and aapt.");
+    .find(path => required.every(tool => existsSync(join(path, tool))));
+  if (!tools) throw new Error(`Install Android SDK build-tools with ${required.join(", ")}.`);
+  return tools;
+}
+
+export function readApk(file, sdk, env) {
+  if (!existsSync(file)) throw new Error("Pilot APK or candidate APK does not exist.");
+  const tools = androidBuildTools(sdk, ["apksigner", "aapt"]);
   const verify = execFileSync(join(tools, "apksigner"), ["verify", "--print-certs", file], { env, encoding: "utf8" });
-  const signers = new Set([...verify.matchAll(/^(?:Signer #\d+|V\d+ Signer): certificate SHA-256 digest: ([0-9a-f]{64})\s*$/gim)].map(match => fingerprint(match[1])));
+  return { ...readApkMetadata(file, tools, env), signer: readSignerFingerprint(verify) };
+}
+
+export function readSignerFingerprint(verification) {
+  const signers = new Set([...verification.matchAll(/^(?:Signer #\d+|V\d+(?:\.\d+)* Signer):? certificate SHA-256 digest: ([0-9a-f]{64})\s*$/gim)]
+    .map(match => fingerprint(match[1])));
   if (signers.size !== 1) throw new Error("The APK must have one verified signing certificate.");
+  return [...signers][0];
+}
+
+export function readApkMetadata(file, tools, env) {
   const manifest = execFileSync(join(tools, "aapt"), ["dump", "badging", file], { env, encoding: "utf8" });
   const fields = /^package: name='([^']+)' versionCode='(\d+)' versionName='([^']*)'/m.exec(manifest);
   if (!fields) throw new Error("Cannot read the APK package ID and version.");
   const nativeCode = /^native-code:(.*)$/m.exec(manifest)?.[1] ?? "";
   return {
     packageId: fields[1], versionCode: Number(fields[2]), versionName: fields[3],
-    signer: [...signers][0],
     architectures: [...nativeCode.matchAll(/'([^']+)'/g)].map(match => match[1]),
   };
 }
@@ -60,6 +75,10 @@ export function verifyPilot(pilot, recorded, retained, configured) {
 
 export function verifyPublicApk(candidate, pilot, configured, versionName) {
   if (candidate.signer !== pilot.signer) throw new Error("The completed APK signing certificate differs from the verified pilot certificate.");
+  verifyApkMetadata(candidate, configured, versionName);
+}
+
+export function verifyApkMetadata(candidate, configured, versionName) {
   if (candidate.packageId !== appId || candidate.versionCode !== configured.versionCode || candidate.versionName !== versionName) {
     throw new Error("The completed APK package ID or version differs from the release configuration.");
   }

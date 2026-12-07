@@ -1,6 +1,6 @@
 # Windows and Ubuntu installer verification
 
-Use Node 26.13.0 and pnpm 12.18.0 on the target architecture. Check out
+Use Node 26.14.0 and pnpm 12.18.0 on the target architecture. Check out
 the exact reviewed release tag. Keep the installation directory separate
 from user data.
 
@@ -34,8 +34,9 @@ to check that the user cannot read either file.
 ## Ubuntu
 
 Build on Ubuntu 24.04 x64 from a clean checkout of the reviewed tag.
-Set the workflow revision to that tag. For a prerelease, the Debian
-version uses a tilde so it sorts before the stable version.
+Select that tag as the desktop release workflow ref and enter the same `tag`
+input. For a prerelease, the Debian version uses a tilde so it sorts before
+the stable version.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -45,7 +46,22 @@ dpkg-deb --contents dist/ubuntu/vault-in-time-0.1.0-rc.1-ubuntu-amd64.deb
 dpkg --compare-versions '0.1.0~rc.1' lt '0.1.0'
 ```
 
+Use the package from the desktop release workflow for distribution. Verify
+its attestation against the reviewed tag and its exact commit before installation.
+
+```sh
+tag=v0.1.0-rc.1
+commit=$(git rev-parse "refs/tags/$tag^{commit}")
+repo=SamSalvatico/vault-in-time
+gh attestation verify vault-in-time-0.1.0-rc.1-ubuntu-amd64.deb --repo "$repo" \
+  --signer-workflow "$repo/.github/workflows/desktop-release.yml" \
+  --signer-digest "$commit" --source-digest "$commit" --source-ref "refs/tags/$tag" \
+  --deny-self-hosted-runners
+```
+
 Install on Ubuntu 24.04 Desktop x64 without a system Node installation.
+The package installs `libsecret-tools`. The app uses your desktop session's
+Secret Service to store the database key.
 Open **Vault In Time** from the app menu. Use its **Recover app PIN**
 action for PIN recovery. Press Enter in the app terminal to stop the server.
 Check that a second ordinary user cannot read the SQLite database or

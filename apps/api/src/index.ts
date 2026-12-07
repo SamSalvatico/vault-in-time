@@ -2,24 +2,34 @@ import { once } from "node:events";
 import { createServer as createHttpServer } from "node:http";
 import { resolve } from "node:path";
 import { buildApp, createServer } from "./app.ts";
-import { openDatabase } from "@financial-life/data/node/db";
+import { openDesktopDatabase } from "./desktop-database.ts";
+import type { openDatabase } from "@financial-life/data/node/db";
 import { loadServerEnvironment } from "./env.ts";
 import { repositoryRoot, defaultDatabasePath, uiDirectory } from './paths.ts';
 import {createAppAccess} from "./access.ts";
 import {listenerHosts} from "./access-http.ts";
 import {acquireDatasetOwnership} from "./dataset-ownership.ts";
+
+export async function runServer({
+  loadDatabase = openDesktopDatabase,
+  developmentOrigins: selectedDevelopmentOrigins,
+}: {
+  loadDatabase?: (path: string) => ReturnType<typeof openDatabase> | Promise<ReturnType<typeof openDatabase>>;
+  developmentOrigins?: string[];
+} = {}) {
 const server = createServer();
 await loadServerEnvironment(server);
 const ownership=acquireDatasetOwnership(resolve(repositoryRoot, process.env.FINANCIAL_LIFE_DB || defaultDatabasePath));
 const {databasePath}=ownership;
-try {
-const db = openDatabase(databasePath);
-const access=createAppAccess({statePath:databasePath+".access/state.json"});
 const launched = process.env.FINANCIAL_LIFE_LAUNCHER === "1";
+try {
+if (launched) console.log("Vault In Time: preparing database");
+const db = await loadDatabase(databasePath);
+const access=createAppAccess({statePath:databasePath+".access/state.json"});
 const automaticPort = launched && process.env.PORT === "auto";
 const port = automaticPort ? 3000 : Number(process.env.PORT || 3000);
 const brandedHostname = "vault-in-time.localhost";
-const developmentOrigins=process.env.FINANCIAL_LIFE_DEV ? ["http://127.0.0.1:5173", "http://localhost:5173"] : [];
+const developmentOrigins = selectedDevelopmentOrigins ?? (process.env.FINANCIAL_LIFE_DEV ? ["http://127.0.0.1:5173", "http://localhost:5173"] : []);
 const allowedHosts: string[] = [];
 const app = buildApp({
   access,
@@ -109,3 +119,6 @@ try {
   ownership.close();
   throw error;
 }
+}
+
+if (import.meta.main) await runServer();

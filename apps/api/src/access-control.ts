@@ -10,7 +10,7 @@ const forbidden=()=>new DomainError('Use a new local setup or recovery link',403
 const hash=(token:string)=>createHash('sha256').update(token).digest('hex');
 export function writePrivateJson(path:string,value:unknown) {
  const temporary=path+'.'+randomBytes(8).toString('hex')+'.tmp';
- try {writeFileSync(temporary,JSON.stringify(value),{mode:0o600,flag:'wx'});renameSync(temporary,path);}
+ try {writeFileSync(temporary,JSON.stringify(value),{mode:0o600,flag:'wx',flush:true});renameSync(temporary,path);}
  finally {try {unlinkSync(temporary);}catch{}}
 }
 export function createLocalControl(directory:string,origin:string,uiOrigins:string[],now:()=>number) {

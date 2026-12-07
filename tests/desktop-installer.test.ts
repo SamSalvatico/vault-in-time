@@ -11,7 +11,7 @@ const root = resolve(import.meta.dirname, "..");
 const ubuntu = process.platform === "linux" && existsSync("/etc/os-release")
   && /^ID=ubuntu$/m.test(readFileSync("/etc/os-release", "utf8"))
   && /^VERSION_ID="?24\.04"?$/m.test(readFileSync("/etc/os-release", "utf8"));
-const releaseHost = (process.platform === "win32" || ubuntu) && process.arch === "x64" && process.version === "v26.13.0";
+const releaseHost = (process.platform === "win32" || ubuntu) && process.arch === "x64" && process.version === "v26.14.0";
 
 test("the relocatable desktop payload boots its bundled API and SQLite outside the checkout", { timeout: 180_000 }, async () => {
   const temp = mkdtempSync(join(tmpdir(), "Vault In Time package test "));
@@ -43,13 +43,18 @@ test("the relocatable desktop payload boots its bundled API and SQLite outside t
     const sqliteBindings = new Set(entries
       .filter(entry => entry.isFile() && entry.name.endsWith(".node") && entry.parentPath.endsWith(sep + "prebuilds"))
       .map(entry => realpathSync(join(entry.parentPath, entry.name))));
-    assert.deepEqual([...sqliteBindings].map(path => basename(path)), [`${process.platform}-${process.arch}.node`]);
+    assert.ok([...sqliteBindings].some(path => path.includes("better-sqlite3-multiple-ciphers")));
+    assert.ok([...sqliteBindings].every(path => basename(path) === `${process.platform}-${process.arch}.node`));
     assert.ok(existsSync(join(moved, "Node-LICENSE.txt")));
     const node = join(moved, "bin", executable);
     const api = join(moved, "app", "apps", "api");
     const env = { ...process.env, FINANCIAL_LIFE_DB: database, FINANCIAL_LIFE_LAUNCHER: "1", PORT: "auto" };
     delete (env as NodeJS.ProcessEnv).NODE_PATH;
-    child = spawn(node, ["src/index.ts"], { cwd: api, env, stdio: ["pipe", "pipe", "pipe"] });
+    child = spawn(node, ["--input-type=module", "--eval", `
+      import { runServer } from "./src/index.ts";
+      import { openEncryptedDatabase } from "@financial-life/data/node/db";
+      await runServer({ loadDatabase: path => openEncryptedDatabase(path, "1".repeat(64)) });
+    `], { cwd: api, env, stdio: ["pipe", "pipe", "pipe"] });
     const output = createInterface({ input: child.stdout! });
     const url = await new Promise<string>((ready, reject) => {
       const errors: string[] = [];
@@ -68,7 +73,9 @@ test("the relocatable desktop payload boots its bundled API and SQLite outside t
     const exit = once(child, "exit");
     child.stdin!.end();
     assert.deepEqual(await exit, [0, null]);
-    assert.ok(existsSync(database));
+    const stored = readFileSync(database);
+    assert.ok(stored.length > 16);
+    assert.notDeepEqual(stored.subarray(0, 16), Buffer.from("SQLite format 3\0"));
 
     const sqlite = join(temp, "user data", "native-test.sqlite");
     execFileSync(node, ["--input-type=module", "-e", `

@@ -6,7 +6,8 @@ minimumReleaseAgeExclude:
   - playwright-core@1.65.2
 
 overrides:
-  '@expo/fingerprint@0.22.0>minimatch': 11.0.9
+  '@expo/fingerprint@0.22.0>minimatch': 11.0.10
+  'glob@14.0.6>minimatch': 11.0.10
 
 patchedDependencies:
   react-native-nitro-google-signin@2.3.1: patches/react-native-nitro-google-signin@2.3.1.patch

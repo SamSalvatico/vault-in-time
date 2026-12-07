@@ -7,6 +7,7 @@ import type Database from "better-sqlite3";
 import autoload from "@fastify/autoload";
 import { fileURLToPath } from "node:url";
 import type { AppLanguagePreference } from "./app-language-preference.ts";
+import { trackDatasetHandlers } from "./plugins/dataset-boundary.ts";
 
 type AppOptions = {
   access: import("./access.ts").AppAccess;
@@ -41,11 +42,12 @@ export function buildApp({
   app = createServer(),
 }: AppOptions) {
   const base = new URL("./", import.meta.url);
+  const generations = trackDatasetHandlers(app, db);
   app.register(autoload, {
     dir: fileURLToPath(new URL("plugins", base)),
     encapsulate: false,
     forceESM: true,
-    options: { db, sync, access, allowedHosts, developmentOrigins },
+    options: { db, sync, access, allowedHosts, developmentOrigins, generations },
   });
   app.register(autoload, {
     dir: fileURLToPath(new URL("routes", base)),
@@ -53,6 +55,12 @@ export function buildApp({
     forceESM: true,
     options: { db, sync, access, appLanguagePreference },
   });
-  if (uiDirectory) app.register(fastifyStatic, { root: uiDirectory });
+  if (uiDirectory) app.register(fastifyStatic, {
+    root: uiDirectory,
+    setHeaders(reply) {
+      reply.header("Content-Security-Policy", "frame-ancestors 'none'");
+      reply.header("X-Frame-Options", "DENY");
+    },
+  });
   return app;
 }
