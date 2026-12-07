@@ -43,6 +43,8 @@ export function Sync({
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
   const [savingAutomatic, setSavingAutomatic] = useState<boolean | null>(null);
+  const [accountEmail, setAccountEmail] = useState<string | null>(null);
+  const [accountRevision, setAccountRevision] = useState(0);
   const [setup, setSetup] = useState<"retry" | "create" | "unlock" | "restore" | null>(null);
   const [code, setCode] = useState<string | null>(null);
   const revealVersion = useRef(0);
@@ -85,6 +87,19 @@ export function Sync({
   useEffect(() => {
     void refresh().catch((e) => setError(e.message));
   }, []);
+  useEffect(() => {
+    setAccountEmail(null);
+    if (!active) return;
+    const controller = new AbortController();
+    void request<{ email: string | null }>("/api/sync/account", { signal: controller.signal })
+      .then(({ email }) => {
+        if (!controller.signal.aborted) setAccountEmail(email);
+      })
+      .catch(() => {
+        // The account label is optional when Drive is unavailable.
+      });
+    return () => controller.abort();
+  }, [active, accountRevision]);
   async function run(action: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -312,6 +327,7 @@ export function Sync({
       <section>
         <h2>{appText("googleDriveConnection")}</h2>
         <p>{appText("googleSignInGrantsAccessToAppCreated")}</p>
+        {active && accountEmail && <p className="sync-account-email">{appText("signedInAs", { email: accountEmail })}</p>}
         <div className="form-actions">
           <button
             disabled={busy || setupPending}
@@ -319,8 +335,11 @@ export function Sync({
               void run(async () => {
                 hideCode();
                 const result = await action<{ connected: boolean }>("sign-in");
-                if (result.connected) await discover();
-                else setMessage(googleSignInMessage(result));
+                if (result.connected) {
+                  setAccountEmail(null);
+                  setAccountRevision((value) => value + 1);
+                  await discover();
+                } else setMessage(googleSignInMessage(result));
               })
             }
           >{appText("signInToGoogle")}</button>
@@ -336,6 +355,8 @@ export function Sync({
               void run(async () => {
                 hideCode();
                 await action("sign-out");
+                setAccountEmail(null);
+                setAccountRevision((value) => value + 1);
                 clearSetup();
                 setMessage(
                   "Signed out on this desktop. Financial data and pending changes are retained.",

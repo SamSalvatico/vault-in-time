@@ -152,6 +152,11 @@ export function createDrive(
       throw new Error("Drive: invalid account identity");
     return id;
   }
+  async function accountEmail(): Promise<string | null> {
+    const value = await json("about?fields=user(emailAddress)");
+    const email = value?.user?.emailAddress;
+    return typeof email === "string" && email.length <= 254 ? email.trim() || null : null;
+  }
   async function findFolders(): Promise<DriveFile[]> {
     const folders = new Map<string, DriveFile>(),
       seen = new Set<string>();
@@ -408,6 +413,7 @@ export function createDrive(
   return {
     allocateId,
     accountId,
+    accountEmail,
     findFolders,
     list,
     read,

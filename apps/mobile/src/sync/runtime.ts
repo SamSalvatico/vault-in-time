@@ -113,6 +113,7 @@ function buildMobileSync(db: Database) {
       return result;
     },
     isSignedIn: auth.isSignedIn,
+    accountEmail: () => GoogleOneTapSignIn.getCurrentUser()?.user.email ?? null,
     discoverSync: () => exchange(core.discoverSync),
     setupSync: () => exchange(core.setupSync),
     joinWithCode: (code: string) => exchange(() => core.joinWithCode(code)),

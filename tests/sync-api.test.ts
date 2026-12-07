@@ -23,6 +23,24 @@ test("offline API startup initializes only the active replica without requesting
     db.close();
   }
 });
+test("the Drive account email is only returned to an unlocked app and cannot be cached", async () => {
+  const db = openDatabase(":memory:");
+  const sync = createDesktopSync(db);
+  sync.accountEmail = async () => "drive@example.com";
+  const { app, inject } = await createAuthenticatedApi({ db, sync });
+  try {
+    const url = "/api/sync/account";
+    const locked = await app.inject({ url, headers: { host: "localhost" } });
+    assert.equal(locked.statusCode, 401, locked.body);
+    const result = await inject(url);
+    assert.equal(result.statusCode, 200, result.body);
+    assert.deepEqual(result.json(), { email: "drive@example.com" });
+    assert.equal(result.headers["cache-control"], "no-store");
+  } finally {
+    await app.close();
+    db.close();
+  }
+});
 test("API conflicts block financial entry points while reviews and backups remain readable without derived writes", async () => {
   const db = openDatabase(":memory:"),
     {app, inject} = await createAuthenticatedApi({ db });

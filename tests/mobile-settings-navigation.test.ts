@@ -45,6 +45,7 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
     status: () => ({ phase: 'not-connected', blocked: false, automaticSync, enrolled }),
     setAutomaticSync: (enabled: boolean) => { automaticSync = enabled; },
     isSignedIn: () => signedIn,
+    accountEmail: () => 'drive@example.com',
     recoveryCopies: () => [],
     signIn: async () => { signedIn = true; return { connected: true }; },
     signOut: async () => { signedIn = false; },
@@ -216,13 +217,16 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
     const tEn = localization.createTranslator('en');
     const button = (label: string) => tree.root.findAllByType('Button').find((item: any) => item.props.children === label);
     const showsCode = () => tree.root.findAllByType('Text').some((item: any) => item.props.children === 'FL1-test-code');
+    const showsEmail = () => tree.root.findAllByType('Text').some((item: any) => item.props.children === 'Signed in as drive@example.com');
     const foreground = (state: string) => {
       appState.currentState = state;
       appStateListeners.forEach(listener => listener(state));
     };
 
     discover = async () => { throw new Error('Drive discovery failed'); };
+    assert.equal(showsEmail(), false);
     await act(async () => { button('Sign in to Google').props.onPress(); });
+    assert.equal(showsEmail(), true);
     assert.match(JSON.stringify(tree.toJSON()), /Drive discovery failed/);
     assert.equal(button(tEn('setUpSync')), undefined);
     discover = async () => ({ action: 'create' });
@@ -275,6 +279,7 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
     await act(async () => { button(tEn('showSyncCode')).props.onPress(); });
     await act(async () => { button('Sign out of Google').props.onPress(); });
     assert.equal(showsCode(), false);
+    assert.equal(showsEmail(), false);
     await act(async () => { button(tEn('showSyncCode')).props.onPress(); });
     assert.equal(showsCode(), true);
     await act(async () => { button(tEn('hideSyncCode')).props.onPress(); });

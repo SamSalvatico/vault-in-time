@@ -131,6 +131,7 @@ export function syncRead(
   { sync, access }: RouteOptions,
   action:
     | "status"
+    | "account"
     | "resolution"
     | "recoveries"
     | "recoveries/:id",
@@ -139,6 +140,7 @@ export function syncRead(
     reply.header("Cache-Control", "no-store");
     if (!sync) throw new DomainError("Sync is unavailable", 503);
     if (action === "status") return sync.status();
+    if (action === "account") return { email: await sync.accountEmail() };
     if (action === "resolution") return sync.resolution();
     if (action === "recoveries") return sync.recoveryCopies();
     await verifyAction(access,request);

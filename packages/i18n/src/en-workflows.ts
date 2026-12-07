@@ -975,6 +975,7 @@ export const enWorkflows = {
   signInToGoogle: "Sign in to Google",
   signInToGoogleThenChooseSyncNow: "Sign in to Google, then choose Sync now to set up this phone or check for incoming changes.",
   signOutOfGoogle: "Sign out of Google",
+  signedInAs: "Signed in as {email}",
   skip: "Skip",
   skipToContent: "Skip to content",
   snapshot: "Snapshot",

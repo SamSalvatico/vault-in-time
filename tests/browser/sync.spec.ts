@@ -58,6 +58,7 @@ async function setup(
     );
     let result: unknown;
     if (action === "status") result = state;
+    else if (action === "account") result = { email: state.accountEmail ?? null };
     else if (action === "recoveries") result = [];
     else if (action === "resolution")
       result = {
@@ -165,6 +166,29 @@ test("an automatic merge retains a blurred draft in another browser tab and prev
     await expect(reload).toHaveCount(0);
   } finally { await other.close(); }
 });
+test("Sync shows the current Drive account and clears it on sign-out", async ({ page }) => {
+  const state = { ...base, accountEmail: "personal@example.com" as string | null };
+  await setup(page, state, (action) => {
+    if (action === "sign-in") {
+      state.accountEmail = "work@example.com";
+      return { connected: true };
+    }
+    if (action === "discover") return new Error("Drive discovery failed");
+    if (action === "sign-out") {
+      state.accountEmail = null;
+      return { connected: false };
+    }
+  });
+  const personal = page.getByText("Signed in as personal@example.com");
+  const work = page.getByText("Signed in as work@example.com");
+  await expect(personal).toBeVisible();
+  await page.getByRole("button", { name: "Sign in to Google", exact: true }).click();
+  await expect(work).toBeVisible();
+  await expect(personal).toHaveCount(0);
+  await page.getByRole("button", { name: "Sign out of Google", exact: true }).click();
+  await expect(work).toHaveCount(0);
+});
+
 test("Google sign-in discovers an empty Drive and setup starts sync without revealing the code", async ({ page }) => {
   const state = { ...base };
   const calls: string[] = [];

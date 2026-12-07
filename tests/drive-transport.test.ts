@@ -272,6 +272,19 @@ test("Drive account identity is private, stable metadata and must be nonempty an
   }
 });
 
+test("Drive can read the signed-in email with the existing access token", async () => {
+  const drive = createDrive(async () => "token", async (url, init) => {
+    const parsed = new URL(url);
+    assert.equal(parsed.pathname, "/drive/v3/about");
+    assert.equal(parsed.searchParams.get("fields"), "user(emailAddress)");
+    assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer token");
+    return json({ user: { emailAddress: "drive@example.com" } });
+  });
+  assert.equal(await drive.accountEmail(), "drive@example.com");
+  const privateProfile = createDrive(async () => "token", async () => json({ user: {} }));
+  assert.equal(await privateProfile.accountEmail(), null);
+});
+
 test("folder creation stores the dataset reservation and verifies it on retries", async () => {
   let body: any;
   const drive = createDrive(async () => "token", async (_url, init) => {

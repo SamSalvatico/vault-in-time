@@ -975,6 +975,7 @@ export const itWorkflows = {
   signInToGoogle: "Accedi con Google",
   signInToGoogleThenChooseSyncNow: "Accedi a Google, quindi scegli Sincronizza ora per configurare questo telefono o controllare se ci sono aggiornamenti.",
   signOutOfGoogle: "Disconnetti l’account Google",
+  signedInAs: "Accesso effettuato come {email}",
   skip: "Salta",
   skipToContent: "Vai al contenuto",
   snapshot: "Rilevazione",

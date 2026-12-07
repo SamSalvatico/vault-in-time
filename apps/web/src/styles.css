@@ -1257,6 +1257,7 @@ input[aria-invalid="true"]:hover {
 .sync-settings dl > div { min-width: 12rem; }
 .sync-settings .sync-status-details > div { display: grid; gap: var(--space-1); min-width: 0; }
 .sync-settings .form-actions { padding-inline: 0; }
+.sync-account-email { overflow-wrap: anywhere; }
 .sync-settings pre, .sync-secret { white-space: pre-wrap; overflow-wrap: anywhere; padding: 1rem; background: var(--canvas); border: 1px solid var(--border); }
 .sync-settings textarea { width: 100%; min-height: 7rem; font-family: monospace; }
 .sync-versions { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,24rem),1fr)); gap: 1.5rem; }

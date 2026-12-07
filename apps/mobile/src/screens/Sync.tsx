@@ -42,6 +42,7 @@ export function Sync({
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
   const signedIn = sync.isSignedIn();
+  const accountEmail = signedIn ? sync.accountEmail() : null;
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const [code, setCode] = useState("");
   const revealRequest = useRef<CodeReveal | null>(null);
@@ -154,6 +155,7 @@ export function Sync({
   return (
     <Page>
       <Section title={appText("googleAccount")}>
+        {accountEmail && <Text>{appText("signedInAs", { email: accountEmail })}</Text>}
         <Button
           mode={signedIn ? "outlined" : "contained"}
           disabled={busy}
