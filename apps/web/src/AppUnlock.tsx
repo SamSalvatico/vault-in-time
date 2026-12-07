@@ -41,7 +41,7 @@ function PinForm({ kind, onCancel }: { kind: 'setup' | 'unlock' | 'change'; onCa
       <p className="field-help" id={`${kind}-pin-help`}>{kind === 'unlock' ? t("enterSixDigitPin") : t("chooseSixDigitPin")}</p>
       {state.error && <p className="error-list" role="alert">{language === "en" ? state.error : t("unlockFailure")}</p>}
       {remaining > 0 && <p role="status">{t("retryIn", { count: remaining })}</p>}
-      <div className="form-actions">
+      <div className="form-actions flush-actions">
         <button className="primary" disabled={remaining > 0} type="submit">{state.busy ? t("verifying") : kind === 'setup' ? t("createPin") : kind === 'change' ? t("savePin") : t("unlock")}</button>
         {onCancel && <button type="button" onClick={onCancel}>{t("cancelPinChange")}</button>}
       </div>
@@ -101,7 +101,7 @@ export function AppUnlock({ children }: { children: ReactNode }) {
               </>}
           </>}
         <AppLanguageControl />
-        <p className="field-help app-unlock-help">{state.mode === 'setup' ? t("devicePinProtection") : t("forgotPin")}</p>
+        <p className="field-help">{state.mode === 'setup' ? t("devicePinProtection") : t("forgotPin")}</p>
       </div>
     </main>}
   </>;

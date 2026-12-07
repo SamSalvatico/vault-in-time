@@ -79,11 +79,17 @@ body {
   border-radius: var(--radius-panel);
   background: var(--surface);
 }
-.app-unlock-panel > .brand-logo {
-  margin-bottom: var(--space-6);
+.app-unlock-panel > * {
+  margin-block: 0;
 }
-.app-unlock-panel h1 {
+.app-unlock-panel > * + * {
+  margin-block-start: var(--space-5);
+}
+.app-unlock-panel > h1 {
   font-size: var(--text-headline);
+}
+.app-unlock-panel > h1 + p {
+  margin-block-start: var(--space-3);
 }
 .fresh-pin-dialog {
   width: min(28rem, calc(100% - var(--space-6)));
@@ -107,9 +113,15 @@ body {
 .app-pin-form .field {
   margin-top: var(--space-4);
 }
-.app-unlock-help {
-  margin-top: var(--space-6);
-  margin-bottom: 0;
+.app-unlock-panel .app-pin-form .field:first-child {
+  margin-block-start: 0;
+}
+.app-unlock-panel .app-pin-form p {
+  margin-block: var(--space-2) 0;
+}
+.app-unlock-panel .app-pin-form .form-actions {
+  margin-block-start: var(--space-4);
+  padding-block: 0;
 }
 button,
 input,

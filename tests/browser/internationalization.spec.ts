@@ -24,6 +24,20 @@ test("can switch while locked and keeps the choice on reload", async ({ page }) 
   await expect(page.locator("html")).toHaveAttribute("lang", "it");
 });
 
+test("the Settings language dropdown matches the tax residence dropdown width", async ({ page }) => {
+  await openApp(page);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const language = page.getByRole("combobox", { name: "App language", exact: true });
+  const residence = page.getByRole("combobox", { name: "Country of tax residence", exact: true });
+
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const languageWidth = await language.evaluate(select => select.getBoundingClientRect().width);
+    const residenceWidth = await residence.evaluate(select => select.getBoundingClientRect().width);
+    expect(languageWidth, `Dropdown width at ${width}px`).toBe(residenceWidth);
+  }
+});
+
 test("changing language keeps a PIN setup draft", async ({ page }) => {
   await page.route("**/api/access/status", route => route.fulfill({ json: { configured: false, unlocked: false } }));
   await page.goto("/#purpose=setup&capability=" + "a".repeat(64));

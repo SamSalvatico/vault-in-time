@@ -37,6 +37,51 @@ async function retryUntilLocked(page:Page) {
  if(await retry.isVisible())await retry.click({timeout:1000}).catch(async error=>{if(!await pinField.isVisible())throw error;});
  await expect(pinField).toBeVisible();
 }
+test('Unlock aligns with the PIN field on wide and narrow screens', async ({page}) => {
+ await page.goto('/');
+ const field = page.getByLabel('PIN', {exact: true});
+ const unlock = page.getByRole('button', {name: 'Unlock', exact: true});
+ await expect(field).toBeVisible();
+ await expect(unlock).toBeVisible();
+
+ for (const width of [1440, 390]) {
+  await page.setViewportSize({width, height: 1000});
+  const fieldBounds = await field.boundingBox();
+  const buttonBounds = await unlock.boundingBox();
+  expect(buttonBounds?.x, `Left edge at ${width}px`).toBe(fieldBounds!.x);
+ }
+});
+
+test('lock screen sections use consistent vertical spacing', async ({page}) => {
+ await page.goto('/');
+ const sections = [
+  page.getByRole('img', {name: 'Vault In Time', exact: true}),
+  page.getByRole('heading', {name: 'Unlock Vault In Time', exact: true}),
+  page.getByText('Your local records are locked. Enter your PIN to continue.'),
+  page.locator('label').filter({has: page.getByLabel('PIN', {exact: true})}),
+  page.getByText('Enter your six-digit PIN.'),
+  page.getByRole('button', {name: 'Unlock', exact: true}),
+  page.locator('label').filter({has: page.getByRole('combobox', {name: 'App language'})}),
+  page.getByText('Forgot your PIN?', {exact: false}),
+ ];
+
+ for (const width of [1440, 390]) {
+  await page.setViewportSize({width, height: 1000});
+  const [logo, heading, intro, pin, hint, unlock, language, recovery] = await Promise.all(
+   sections.map(section => section.evaluate(element => {
+    const {top, bottom} = element.getBoundingClientRect();
+    return {top, bottom};
+   })),
+  );
+  const gap = heading.top - logo.bottom;
+  expect(pin.top - intro.bottom, `Intro to PIN at ${width}px`).toBeCloseTo(gap);
+  expect(language.top - unlock.bottom, `Unlock to language at ${width}px`).toBeCloseTo(gap);
+  expect(recovery.top - language.bottom, `Language to recovery at ${width}px`).toBeCloseTo(gap);
+  expect(hint.top - pin.bottom).toBeLessThan(unlock.top - hint.bottom);
+  expect(unlock.top - hint.bottom).toBeLessThan(gap);
+ }
+});
+
 test('direct unauthenticated API rejection and reload session reuse',async({page,playwright,baseURL})=>{
  const raw=await playwright.request.newContext({baseURL});try{for(const path of ['/api/accounts','/api/sync/status','/api/sync/recoveries/one'])expect((await raw.get(path)).status()).toBe(401);}finally{await raw.dispose();}
  const financial:string[]=[];page.on('request',r=>{const path=new URL(r.url()).pathname;if(path.startsWith('/api/')&&!path.startsWith('/api/access/')&&path!=='/api/preferences/app-language')financial.push(path);});

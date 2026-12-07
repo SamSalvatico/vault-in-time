@@ -64,7 +64,7 @@ export function Settings({
 
  return <div className="settings-page">
  <h1>{appText("settings")}</h1>
- <AppLanguageControl/>
+ <AppLanguageControl compact/>
  <AppUnlockSettings/>
  <TaxResidence onPendingChange={onPendingChange} onSaved={onSaved} onOpenTaxRules={onOpenTaxRules}/>
  <section aria-labelledby="instrument-guide-settings">

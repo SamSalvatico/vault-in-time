@@ -116,10 +116,10 @@ export function useAppLanguage(): LanguageContext {
   return context;
 }
 
-export function AppLanguageControl() {
+export function AppLanguageControl({ compact = false }: { compact?: boolean }) {
   const { language, setLanguage, t, saving, saveFailed } = useAppLanguage();
   return <div data-app-language-control>
-    <label className="field">{t("appLanguage")}
+    <label className={compact ? "field field-short" : "field"}>{t("appLanguage")}
       <select value={language} disabled={saving} onChange={event => {
         if (isAppLanguage(event.target.value)) void setLanguage(event.target.value);
       }}>
