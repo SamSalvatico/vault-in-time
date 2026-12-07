@@ -1,28 +1,22 @@
-import { appLabel, dataRecordLabel, syncStatusText } from "@financial-life/i18n";
-import { formatTimestamp } from "@financial-life/i18n";
+import { appLabel, dataRecordLabel, formatTimestamp, syncStatusText } from "@financial-life/i18n";
 import { useAppLanguage } from "./AppLanguage.tsx";
-import { useEffect, useRef, useState } from "react";
-import {useFreshPin} from "./FreshPin.tsx";
-import { RequestError } from "./api.ts";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useFreshPin } from "./FreshPin.tsx";
 import { request, write } from "./api.ts";
 import { appUnlock } from "./app-unlock.ts";
-import {
-  chooseVersion,
-  approvalMessage,
-  isApprovalActive,
-  replacementSources,
-} from "@financial-life/sync/presentation";
+import { chooseVersion, googleSignInMessage, replacementSources } from "@financial-life/sync/presentation";
 import type {
   SyncStatus,
   SyncStart,
   Resolution,
-  EnrollmentPreview,
   JoinPreview,
   ReplacementPreview,
-  DeviceApprovalCommand,
-  DeviceApprovalProgress,
-  DeviceApprovalState,
 } from "@financial-life/sync/presentation";
+
+type Discovery = { action: "create" | "unlock" | "connected" };
+type Setup = { action: "unlock" } | { action: "synced"; status: SyncStatus };
+type Join = { replacing: false } | (JoinPreview & { replacing: true });
+
 export function downloadSync(value: unknown, label: string) {
   const url = URL.createObjectURL(
     new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }),
@@ -43,20 +37,16 @@ export function Sync({
   active: boolean;
 }) {
   const { language: appLanguage, t: appText } = useAppLanguage();
-  const pinConfirmation=useFreshPin();
+  const pinConfirmation = useFreshPin();
   const [status, setStatus] = useState<SyncStatus | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
   const [savingAutomatic, setSavingAutomatic] = useState<boolean | null>(null);
-  const [enrollment, setEnrollment] = useState<EnrollmentPreview | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [approval, setApproval] = useState<DeviceApprovalProgress | null>(null);
-  const [requests, setRequests] = useState<Extract<DeviceApprovalState, { phase: "list" }>["requests"]>([]);
-  const [checkRequests, setCheckRequests] = useState(true);
-  const polling = useRef<Promise<void> | null>(null);
-  const [unlock, setUnlock] = useState(false),
-    [secret, setSecret] = useState(""),
+  const [setup, setSetup] = useState<"retry" | "create" | "unlock" | "restore" | null>(null);
+  const [code, setCode] = useState<string | null>(null);
+  const revealVersion = useRef(0);
+  const [secret, setSecret] = useState(""),
     [join, setJoin] = useState<JoinPreview | null>(null),
     [replacement, setReplacement] = useState<ReplacementPreview | null>(null),
     [confirmed, setConfirmed] = useState(false);
@@ -68,11 +58,28 @@ export function Sync({
   useEffect(() => {
     if (currentStatus) setStatus(currentStatus);
   }, [currentStatus]);
+  function hideCode() {
+    revealVersion.current++;
+    setCode(null);
+  }
+  useLayoutEffect(() => {
+    function clearCodes() {
+      hideCode();
+      setSecret("");
+    }
+    if (!active) clearCodes();
+    const unsubscribe = appUnlock.subscribe(() => {
+      if (appUnlock.snapshot().covered) clearCodes();
+    });
+    return () => {
+      unsubscribe();
+      revealVersion.current++;
+    };
+  }, [active]);
   async function refresh() {
     const s = await request<SyncStatus>("/api/sync/status");
     setStatus(s);
     onStatus(s);
-    if (s.enrolled) setEnrollment(null);
     setRecoveries(await request("/api/sync/recoveries"));
   }
   useEffect(() => {
@@ -84,7 +91,6 @@ export function Sync({
     setError("");
     setMessage("");
     try {
-      await polling.current;
       await action();
     } catch (e) {
       setError((e as Error).message);
@@ -97,75 +103,48 @@ export function Sync({
       setBusy(false);
     }
   }
-  const action = async <T,>(name: string, body: unknown = {}):Promise<T> => {
-    if(name==='join/confirm'||name==='replacement/confirm')return write<T>('/api/sync/'+name,body,'POST',await pinConfirmation.confirm());
-    try {return await write<T>('/api/sync/'+name,body);}
-    catch(error) {
-      if(!(error instanceof RequestError) || error.code!=='pin_required')throw error;
-      const pin=await pinConfirmation.confirm();
-      return write<T>('/api/sync/'+name,body,'POST',pin);
-    }
-  };
+  async function action<T>(name: string, body: unknown = {}): Promise<T> {
+    const pin = name === "join/confirm" || name === "replacement/confirm"
+      ? await pinConfirmation.confirm()
+      : undefined;
+    return write<T>("/api/sync/" + name, body, "POST", pin);
+  }
   function clearSetup() {
-    setEnrollment(null);
-    setUnlock(false);
+    setSetup(null);
     setSecret("");
     setJoin(null);
     setReplacement(null);
     setConfirmed(false);
-    setAdding(false);
-    setApproval(null);
-    setRequests([]);
   }
-  async function showApproval(result: DeviceApprovalState) {
-    if (result.phase === "list") {
-      setRequests(result.requests);
-    } else if (result.phase === "preview") {
-      setJoin(result.preview);
-      setAdding(false);
-      setApproval(null);
-      setConfirmed(false);
-    } else if (result.phase === "complete") {
-      setAdding(false);
-      setApproval(null);
-      setRequests((current) => current.filter((value) => value.requestId !== result.requestId));
-      setMessage(adding ? "Shared dataset connected." : "New device approved.");
-      if (adding) await refresh();
-    } else {
-      setApproval(result);
+  async function discover() {
+    setSetup("retry");
+    const result = await action<Discovery>("discover");
+    setSetup(result.action === "connected" ? null : result.action);
+  }
+  function showStatus(next: SyncStatus) {
+    setStatus(next);
+    onStatus(next);
+  }
+  async function revealCode() {
+    const version = revealVersion.current;
+    const pin = await pinConfirmation.confirm();
+    if (version !== revealVersion.current) return;
+    const result = await write<{ code: string }>("/api/sync/reveal-code", {}, "POST", pin);
+    if (version === revealVersion.current) setCode(result.code);
+  }
+  async function copyCode() {
+    if (!code) return;
+    setError("");
+    setMessage("");
+    try {
+      await navigator.clipboard.writeText(code);
+      setMessage(appText("syncCodeCopied"));
+    } catch {
+      setError(appText("syncCodeCopyFailed"));
     }
   }
-  const approvalAction = async (command: DeviceApprovalCommand) =>
-    showApproval(await action<DeviceApprovalState>("device-approval", command));
-  const requestId = isApprovalActive(approval) ? approval?.requestId : undefined;
-  useEffect(() => {
-    if (!active || busy || (!requestId && (!status?.enrolled || !checkRequests || approval || unlock || join || replacement))) return;
-    const command: DeviceApprovalCommand = requestId ? { type: "poll", requestId } : { type: "list" };
-    let pollingEnabled = true;
-    let timer: ReturnType<typeof setTimeout>;
-    function tick() {
-      if (document.visibilityState === "hidden" || appUnlock.requestEpoch() === null) {
-        timer = setTimeout(tick, 1000);
-        return;
-      }
-      const current = write<DeviceApprovalState>("/api/sync/device-approval", command).then(async (result) => {
-        if (pollingEnabled) await showApproval(result);
-      }).catch((failure: unknown) => {
-        if (pollingEnabled && requestId && !(failure instanceof RequestError && failure.code === "dataset_busy")) {
-          setApproval(null);
-          setError(failure instanceof Error ? failure.message : "Could not check device approval.");
-        }
-      }).finally(() => {
-        if (polling.current === current) polling.current = null;
-        if (pollingEnabled) timer = setTimeout(tick, requestId ? 1500 : 6000);
-      });
-      polling.current = current;
-    }
-    timer = setTimeout(tick, requestId ? 1000 : 500);
-    return () => { pollingEnabled = false; clearTimeout(timer); };
-  }, [active, busy, requestId, status?.enrolled, checkRequests, approval?.phase, unlock, join, replacement]);
 
-  const setupPending = !!enrollment || unlock || !!join || !!replacement || adding || isApprovalActive(approval);
+  const setupPending = setup === "create" || setup === "unlock" || setup === "restore" || !!join || !!replacement;
   const counts = join?.counts ?? replacement?.counts;
   return (
     <div className="sync-settings">
@@ -222,19 +201,12 @@ export function Sync({
         <div className="form-actions">
           <button
             className="primary"
-            disabled={busy || !status || setupPending}
+            disabled={busy || !status?.enrolled || setupPending}
             onClick={() =>
               void run(async () => {
                 const result = await action<SyncStart>("now");
-                if (result.action === "create") {
-                  setEnrollment(result);
-                } else if (result.action === "unlock") {
-                  setAdding(true);
-                  await approvalAction({ type: "begin" });
-                } else {
-                  setStatus(result.status);
-                  onStatus(result.status);
-                }
+                if (result.action === "synced") showStatus(result.status);
+                if (result.action === "unlock") setSetup("unlock");
               })
             }
           >{appText("syncNow")}</button>
@@ -244,7 +216,7 @@ export function Sync({
       {busy && <p role="status">{appText("workingYourLocalDataRemainsAvailable")}</p>}
       {error && (
         <p role="alert" className="error-list">
-          {error}
+          {appLabel(appText, error)}
         </p>
       )}
       {message && (
@@ -345,20 +317,25 @@ export function Sync({
             disabled={busy || setupPending}
             onClick={() =>
               void run(async () => {
-                await action("sign-in");
-                setCheckRequests(true);
-                setMessage(
-                  "Google sign-in completed. Choose Sync now when ready.",
-                );
+                hideCode();
+                const result = await action<{ connected: boolean }>("sign-in");
+                if (result.connected) await discover();
+                else setMessage(googleSignInMessage(result));
               })
             }
           >{appText("signInToGoogle")}</button>
+          {setup === "retry" && (
+            <button disabled={busy} onClick={() => void run(discover)}>{appText("tryAgain")}</button>
+          )}
+          {status && !status.enrolled && !setupPending && setup !== "retry" && (
+            <button disabled={busy} onClick={() => void run(discover)}>{appText("checkGoogleDrive")}</button>
+          )}
           <button
             disabled={busy}
             onClick={() =>
               void run(async () => {
+                hideCode();
                 await action("sign-out");
-                setCheckRequests(false);
                 clearSetup();
                 setMessage(
                   "Signed out on this desktop. Financial data and pending changes are retained.",
@@ -367,166 +344,97 @@ export function Sync({
             }
           >{appText("signOutOfGoogle")}</button>
         </div>
-        {enrollment && (
-          <fieldset disabled={busy}>
-            <legend>{appText("retainYourRecoverySecret")}</legend>
-            <p>{appText("saveTheCompleteSecretInAPasswordManager")}</p>
-            <p className="sync-secret" data-private>
-              {enrollment.secret}
-            </p>
-            <div className="form-actions">
-              <button
-                onClick={async () => {
-                  setError("");
-                  setMessage("");
-                  try {
-                    await navigator.clipboard.writeText(enrollment.secret);
-                    setMessage("Recovery secret copied.");
-                  } catch {
-                    setError("Could not copy the recovery secret. Select and copy it manually.");
-                  }
-                }}
-              >{appText("copyRecoverySecret")}</button>
-              <button
-                className="primary"
-                onClick={() =>
-                  void run(async () => {
-                    await action("enroll/confirm", {
-                      token: enrollment.token,
-                      confirmed: true,
-                    });
-                    clearSetup();
-                  })
-                }
-              >{appText("iSavedMyRecoverySecret")}</button>
-              <button
-                onClick={() =>
-                  void run(async () => {
-                    await action("cancel", { token: enrollment.token });
-                    clearSetup();
-                  })
-                }
-              >{appText("cancelEnrollment")}</button>
-            </div>
-          </fieldset>
+        {setup === "create" && (
+          <div className="form-actions">
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  setSetup(null);
+                  const result = await action<Setup>("setup");
+                  if (result.action === "unlock") setSetup("unlock");
+                  else showStatus(result.status);
+                })
+              }
+            >{appText("setUpSync")}</button>
+            <button
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await action("cancel");
+                  clearSetup();
+                })
+              }
+            >{appText("cancelConnection")}</button>
+          </div>
         )}
         {status?.enrolled && !setupPending && (
-          <button disabled={busy} onClick={() => setUnlock(true)}>{appText("recoverSyncConnection")}</button>
+          <button disabled={busy} onClick={() => setSetup("restore")}>{appText("recoverSyncConnection")}</button>
         )}
       </section>
-      {status?.enrolled && !setupPending && !approval && requests.length > 0 && (
+      {status?.enrolled && (
         <section>
-          <h2>{appText("deviceApprovalRequests")}</h2>
-          <ul>
-            {requests.map((item) => (
-              <li key={item.requestId}>
-                <button disabled={busy} onClick={() => void run(() => approvalAction({ type: "inspect", requestId: item.requestId }))}>{appText("reviewRequest")}</button>{" "}
-                <span className="field-help">{appText("expiresAtValue1", { value1: formatTimestamp(appLanguage, new Date(item.expiresAt), true) })}</span>
-              </li>
-            ))}
-          </ul>
+          <h2>{appText("syncCode")}</h2>
+          <p>{appText("syncCodeHelp")}</p>
+          {code ? (
+            <>
+              <p className="sync-secret" data-private>{code}</p>
+              <div className="form-actions">
+                <button onClick={() => void copyCode()}>{appText("copySyncCode")}</button>
+                <button onClick={hideCode}>{appText("hideSyncCode")}</button>
+              </div>
+            </>
+          ) : (
+            <button disabled={busy} onClick={() => void run(revealCode)}>{appText("showSyncCode")}</button>
+          )}
         </section>
       )}
-      {(adding || approval) && (
+      {(setup === "unlock" || setup === "restore") && (
         <section>
-          <h2>{adding ? appText("approveThisDevice") : appText("approveANewDevice")}</h2>
-          <p role="status">{appLabel(appText, approvalMessage(approval, adding))}</p>
-          {approval?.phase === "compare" && <p className="sync-secret" aria-live="polite">{approval.code}</p>}
-          <div className="form-actions">
-            {approval?.phase === "compare" && (
-              <button className="primary" disabled={busy} onClick={() => void run(() => approvalAction({
-                type: "approve", requestId: approval.requestId, code: approval.code,
-              }))}>{adding ? appText("codesMatch") : appText("approve")}</button>
-            )}
-            {requestId && (
-              <button disabled={busy} onClick={() => void run(() => approvalAction({ type: "cancel", requestId }))}>
-                {approval?.phase === "compare" ? appText("codesDoNotMatch") : appText("cancelApproval")}
-              </button>
-            )}
-            {adding && !requestId && (
-              <button className="primary" disabled={busy} onClick={() => void run(() => approvalAction({ type: "begin" }))}>{appText("tryAgain")}</button>
-            )}
-            {adding && (
-              <button disabled={busy} onClick={() => void run(async () => {
-                if (requestId) {
-                  try {
-                    const result = await action<DeviceApprovalState>("device-approval", { type: "cancel", requestId });
-                    if (result.phase === "complete" || result.phase === "preview") return showApproval(result);
-                  }
-                  catch { await action("cancel"); }
-                }
-                setAdding(false);
-                setApproval(null);
-                setUnlock(true);
-              })}>{appText("useRecoverySecret")}</button>
-            )}
-            {adding && !requestId && (
-              <button disabled={busy} onClick={() => void run(async () => { await action("cancel"); clearSetup(); })}>{appText("cancelConnection")}</button>
-            )}
-            {!adding && !requestId && <button onClick={() => setApproval(null)}>{appText("backToRequests")}</button>}
-          </div>
-        </section>
-      )}
-      {unlock && (
-        <section>
-          <h2>{appText("unlockSharedDataset")}</h2>
-          <p>{appText("enterTheRecoverySecretSavedWhenTheDataset")}</p>
-          <fieldset disabled={busy}>
-            <legend>{appText("recoverySecret")}</legend>
-            <label className="field">{appText("recoverySecret")}<input
-                type="password"
-                autoComplete="off"
-                value={secret}
-                onChange={(e) => setSecret(e.target.value)}
-              />
-            </label>
-            <div className="form-actions">
-              <button
-                className="primary"
-                disabled={!secret || status?.phase === "conflict"}
-                onClick={() =>
-                  void run(async () => {
-                    const preview = await action<JoinPreview>("join/preview", {
-                      secret,
-                    });
-                    if (preview.replacing) {
-                      setJoin(preview);
-                      setUnlock(false);
-                      setConfirmed(false);
-                    } else {
-                      await action("join/confirm", {
-                        token: preview.token,
-                        confirmed: true,
-                      });
-                      clearSetup();
-                    }
-                  })
-                }
-              >{appText("connectSharedDataset")}</button>
-              {status?.enrolled && (
+          <h2>{appText(setup === "restore" ? "restoreLocalEncryptionKey" : "enterSyncCode")}</h2>
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            void run(async () => {
+              if (setup === "restore") {
+                await action("restore-key", { secret: secret.trim() });
+                clearSetup();
+                setMessage(appText("syncCodeRestored"));
+                return;
+              }
+              const result = await action<Join>("join", { secret: secret.trim() });
+              clearSetup();
+              if (result.replacing) setJoin(result);
+            });
+          }}>
+            <fieldset disabled={busy}>
+              <label className="field">{appText("syncCode")}<input
+                  type="password"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={secret}
+                  onChange={(event) => setSecret(event.target.value)}
+                />
+              </label>
+              <div className="form-actions">
                 <button
-                  disabled={!secret}
+                  className="primary"
+                  disabled={!secret.trim() || (setup === "unlock" && status?.phase === "conflict")}
+                  type="submit"
+                >{appText(setup === "restore" ? "restoreLocalEncryptionKey" : "connectSharedDataset")}</button>
+                <button
+                  type="button"
                   onClick={() =>
                     void run(async () => {
-                      await action("restore-key", { secret });
+                      if (setup === "unlock") await action("cancel");
                       clearSetup();
-                      setMessage(
-                        "Recovery secret restored. Choose Sync now when ready.",
-                      );
                     })
                   }
-                >{appText("restoreLocalEncryptionKey")}</button>
-              )}
-              <button
-                onClick={() =>
-                  void run(async () => {
-                    if (!status?.enrolled) await action("cancel");
-                    clearSetup();
-                  })
-                }
-              >{appText("cancelConnection")}</button>
-            </div>
-          </fieldset>
+                >{appText("cancelConnection")}</button>
+              </div>
+            </fieldset>
+          </form>
         </section>
       )}
       {status?.enrolled && status.phase !== "conflict" && (

@@ -209,7 +209,7 @@ export async function openDocument(
       new TextEncoder().encode(canonical(header)),
     );
   } catch {
-    throw new Error("Sync: document authentication failed");
+    throw new Error("Could not unlock the shared data. Check the Sync code and try again.");
   }
   const d = validateDocument(
     JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plaintext)),

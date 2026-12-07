@@ -166,6 +166,31 @@ test("sync status works offline and control routes enforce local origin, schema 
   }
 });
 
+test("revealing a Sync code requires a fresh app PIN and disables caching", async () => {
+  const db = openDatabase(":memory:");
+  const sync = createDesktopSync(db);
+  const code = "FL1-" + "a".repeat(64);
+  const { app, inject } = await createAuthenticatedApi({
+    db,
+    sync: Object.assign(sync, { async revealSyncCode() { return { code }; } }),
+  });
+  const reveal = (headers = {}) =>
+    inject({ method: "POST", url: "/api/sync/reveal-code", headers, payload: {} });
+  try {
+    const denied = await reveal();
+    assert.equal(denied.statusCode, 409, denied.body);
+    assert.equal(denied.json().code, "pin_required");
+    assert.ok(!denied.body.includes(code));
+    const revealed = await reveal({ "x-app-pin": "123456" });
+    assert.equal(revealed.statusCode, 200, revealed.body);
+    assert.equal(revealed.headers["cache-control"], "no-store");
+    assert.deepEqual(revealed.json(), { code });
+  } finally {
+    await app.close();
+    db.close();
+  }
+});
+
 test("enrollment requires explicit confirmation before calling sync", async () => {
   const db = openDatabase(":memory:");
   const sync = createDesktopSync(db);

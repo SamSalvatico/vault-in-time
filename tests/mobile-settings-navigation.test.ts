@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { openDatabase } from '@financial-life/data/node/db';
 import * as disposalTax from '@financial-life/data/portable/sale-tax';
+import { ErrorMessage } from '../apps/mobile/src/errors.ts';
 import { scheduleAutomaticSync } from '../packages/sync/src/automatic.ts';
 import * as syncPresentation from '../packages/sync/src/presentation.ts';
 import * as localization from '../packages/i18n/src/index.ts';
@@ -24,24 +25,40 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
   let automaticSync = true;
   let signedIn = false;
   let enrolled = false;
-  const approvalCommands: syncPresentation.DeviceApprovalCommand[] = [];
-  const AndroidPairingHost = () => null;
+  let covered = false;
+  let discover = async () => ({ action: 'create' });
+  type RevealGate = () => Promise<boolean>;
+  const readCode = async (canRead: RevealGate) => await canRead() ? { code: 'FL1-test-code' } : null;
+  let requestCode: (canRead: RevealGate) => Promise<{ code: string } | { needsDeviceSecurity: boolean } | null> = readCode;
+  let submitCode = '';
+  const copiedCodes: unknown[] = [];
+  const appStateListeners = new Set<(state: string) => void>();
+  const appState = {
+    currentState: 'active',
+    addEventListener(event: string, listener: (state: string) => void) {
+      assert.equal(event, 'change');
+      appStateListeners.add(listener);
+      return { remove: () => appStateListeners.delete(listener) };
+    },
+  };
   const sync = {
     status: () => ({ phase: 'not-connected', blocked: false, automaticSync, enrolled }),
     setAutomaticSync: (enabled: boolean) => { automaticSync = enabled; },
     isSignedIn: () => signedIn,
     recoveryCopies: () => [],
-    deviceApproval: async (command: syncPresentation.DeviceApprovalCommand) => {
-      approvalCommands.push(command);
-      return { phase: 'list', requests: [] };
-    },
+    signIn: async () => { signedIn = true; return { connected: true }; },
+    signOut: async () => { signedIn = false; },
+    discoverSync: () => discover(),
+    setupSync: async () => { enrolled = true; return { action: 'synced' }; },
+    revealSyncCode: (_prompt: string, canRead: RevealGate = async () => true) => requestCode(canRead),
+    joinWithCode: async (secret: string) => { submitCode = secret; enrolled = true; return { replacing: false }; },
   };
   const modules: Record<string, unknown> = {
     react: React,
     'react/jsx-runtime': mobileRequire('react/jsx-runtime'),
-    'expo-clipboard': { setStringAsync: async () => true },
+    'expo-clipboard': { setStringAsync: async (...args: unknown[]) => { copiedCodes.push(args); return true; } },
     'react-native': {
-      AppState: { currentState: 'active' },
+      AppState: appState,
       BackHandler: { addEventListener: (_event: string, handler: () => boolean) => {
         hardwareBack = handler;
         return { remove() { hardwareBack = undefined; } };
@@ -74,10 +91,9 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
     './src/sync/runtime': {
       openCompanionDatabase: () => db, mobileSync: () => sync,
     },
-    '../sync/android-device-pairing': { AndroidPairingHost },
-    './src/components': { Page: 'Page', Section: 'Section', Notice: 'Notice', Field: 'Field', styles: { grow: { flex: 1 } } },
+    './src/components': { Page: 'Page', Section: 'Section', Notice: 'Notice', Field: 'Field', ErrorMessage, styles: { grow: { flex: 1 } } },
     './src/theme': { ledgerTheme: () => ({}), signal: { graphite: '#20232B', navigationText: '#CDD1DA' } },
-    './src/AppUnlock': { AppUnlock: 'AppUnlock', useAppUnlock: () => ({ enabled: true, covered: false }) },
+    './src/AppUnlock': { AppUnlock: 'AppUnlock', useAppUnlock: () => ({ enabled: true, covered }) },
     '@financial-life/i18n': localization,
     './src/AppLanguage': {
       AppLanguageProvider: ({ children }: any) => children, AppLanguageControl: () => null,
@@ -113,8 +129,9 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
 
   const syncScreen = load(new URL('./src/screens/Sync.tsx', appFile));
   modules['./src/screens/Sync'] = syncScreen;
+  const App = load(appFile).default;
   let tree: any;
-  await act(async () => { tree = create(React.createElement(load(appFile).default)); });
+  await act(async () => { tree = create(React.createElement(App)); });
   try {
     const bar = tree.root.findByType('BottomBar');
     const routes: { key: string; title: string }[] = bar.props.navigationState.routes;
@@ -136,7 +153,7 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
     await act(async () => { sampleButton('Disable sample portfolio').props.onPress(); });
     assert.equal(overview().props.samplePortfolioEnabled, false);
     await act(async () => tree.unmount());
-    await act(async () => { tree = create(React.createElement(load(appFile).default)); });
+    await act(async () => { tree = create(React.createElement(App)); });
     assert.equal(overview().props.samplePortfolioEnabled, false);
     await act(async () => { tree.root.findByType('BottomBar').props.onTabPress({ route }); });
     await act(async () => { sampleButton('Enable sample portfolio').props.onPress(); });
@@ -196,20 +213,81 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
     await act(async () => { setting('Automatic sync').props.onValueChange(true); });
     assert.equal(setting('Automatic sync').props.value, true);
 
-    t.mock.timers.enable({ apis: ['setTimeout'] });
-    signedIn = enrolled = true;
-    await act(async () => assert.equal(hardwareBack?.(), true));
-    await act(async () => { t.mock.timers.tick(1000); });
-    assert.deepEqual(approvalCommands, [], 'Sync does not poll after leaving the screen');
+    const tEn = localization.createTranslator('en');
+    const button = (label: string) => tree.root.findAllByType('Button').find((item: any) => item.props.children === label);
+    const showsCode = () => tree.root.findAllByType('Text').some((item: any) => item.props.children === 'FL1-test-code');
+    const foreground = (state: string) => {
+      appState.currentState = state;
+      appStateListeners.forEach(listener => listener(state));
+    };
 
-    await act(async () => { row('Google Drive sync').props.onPress(); });
-    await act(async () => { t.mock.timers.tick(1000); });
-    assert.deepEqual(approvalCommands, [{ type: 'list' }]);
-    const host = tree.root.findByType(AndroidPairingHost);
+    discover = async () => { throw new Error('Drive discovery failed'); };
+    await act(async () => { button('Sign in to Google').props.onPress(); });
+    assert.match(JSON.stringify(tree.toJSON()), /Drive discovery failed/);
+    assert.equal(button(tEn('setUpSync')), undefined);
+    discover = async () => ({ action: 'create' });
+    await act(async () => { button(tEn('tryAgain')).props.onPress(); });
+    await act(async () => { button(tEn('setUpSync')).props.onPress(); });
+    assert.equal(showsCode(), false);
+
+    requestCode = async () => ({ needsDeviceSecurity: true });
+    await act(async () => { button(tEn('showSyncCode')).props.onPress(); });
+    assert.equal(showsCode(), false);
+    assert.ok(JSON.stringify(tree.toJSON()).includes(tEn('syncCodeDeviceSecurity')));
+
+    let verify!: (result: { code: string }) => void;
+    const credential = new Promise<{ code: string }>(resolve => { verify = resolve; });
+    requestCode = async canRead => { await credential; return readCode(canRead); };
+    await act(async () => { button(tEn('showSyncCode')).props.onPress(); });
+    await act(async () => { covered = true; foreground('background'); tree.update(React.createElement(App)); });
+    await act(async () => { verify({ code: 'FL1-test-code' }); });
+    assert.equal(showsCode(), false);
+    await act(async () => { covered = false; foreground('active'); tree.update(React.createElement(App)); });
+    assert.equal(showsCode(), true);
+    await act(async () => { button(tEn('copySyncCode')).props.onPress(); });
+    assert.deepEqual(copiedCodes, [['FL1-test-code', { android: { isSensitive: true } }]]);
+    await act(async () => { foreground('background'); });
+    await act(async () => { foreground('active'); });
+    assert.equal(showsCode(), false);
+
+    let finishRead!: (result: { code: string }) => void;
+    const pendingRead = new Promise<{ code: string }>(resolve => { finishRead = resolve; });
+    requestCode = async canRead => await canRead() ? pendingRead : null;
+    await act(async () => { button(tEn('showSyncCode')).props.onPress(); });
+    await act(async () => { foreground('background'); });
+    await act(async () => { foreground('active'); });
+    await act(async () => { finishRead({ code: 'FL1-test-code' }); });
+    assert.equal(showsCode(), false, 'A pending secure storage read cannot redisplay the code after backgrounding');
+    requestCode = readCode;
+
+    await act(async () => { button(tEn('showSyncCode')).props.onPress(); });
+    assert.equal(showsCode(), true);
     await act(async () => assert.equal(hardwareBack?.(), true));
-    await act(async () => { t.mock.timers.tick(6000); });
-    assert.deepEqual(approvalCommands, [{ type: 'list' }]);
-    assert.equal(tree.root.findByType(AndroidPairingHost), host, 'Navigation preserves the native pairing session');
+    await act(async () => { row('Google Drive sync').props.onPress(); });
+    assert.equal(showsCode(), false);
+
+    await act(async () => { button(tEn('showSyncCode')).props.onPress(); });
+    await act(async () => { covered = true; tree.update(React.createElement(App)); });
+    assert.equal(showsCode(), false);
+    await act(async () => { covered = false; tree.update(React.createElement(App)); });
+    assert.equal(showsCode(), false);
+
+    await act(async () => { button(tEn('showSyncCode')).props.onPress(); });
+    await act(async () => { button('Sign out of Google').props.onPress(); });
+    assert.equal(showsCode(), false);
+    await act(async () => { button(tEn('showSyncCode')).props.onPress(); });
+    assert.equal(showsCode(), true);
+    await act(async () => { button(tEn('hideSyncCode')).props.onPress(); });
+    assert.equal(showsCode(), false);
+    enrolled = false;
+    discover = async () => ({ action: 'unlock' });
+    await act(async () => { button('Sign in to Google').props.onPress(); });
+    const field = tree.root.findAllByType('Field').find((item: any) => item.props.label === tEn('syncCode'));
+    assert.ok(field, 'Google sign-in discovers the dataset and asks for its code');
+    await act(async () => { field.props.onChange('FL1-test-code'); });
+    await act(async () => { button(tEn('unlockAndSync')).props.onPress(); });
+    assert.equal(submitCode, 'FL1-test-code');
+    assert.ok(button(tEn('showSyncCode')));
   } finally {
     await act(async () => tree.unmount());
   }

@@ -13,11 +13,10 @@ import { createSecureKeys } from "@financial-life/sync/secure-keys";
 import { verifyDriveToken } from "@financial-life/sync/scopes";
 import { withSyncExchange } from "@financial-life/sync/access";
 import { TemporarySyncError } from "@financial-life/sync/network";
-import type { DeviceApprovalCommand } from "@financial-life/sync/presentation";
+import { nativeUnlockPorts } from "../app-unlock-native";
 import { nativeCrypto } from "../drive-crypto";
 import { backups, readConfiguration, openLocalDatabase } from "../storage";
 import { createMobileAuthorization } from "./authorization";
-import { AndroidDevicePairing } from "./android-device-pairing";
 const scope = "https://www.googleapis.com/auth/drive.file";
 const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? "";
 const instances = new WeakMap<Database, ReturnType<typeof buildMobileSync>>();
@@ -89,7 +88,6 @@ function buildMobileSync(db: Database) {
     onAccessFailure: () => core.authorizationFailed(),
   });
   const drive = createDrive(auth.accessToken, nativeFetch);
-  const pairing = new AndroidDevicePairing();
   const core = createCoordinator({
     db,
     crypto: nativeCrypto,
@@ -97,32 +95,34 @@ function buildMobileSync(db: Database) {
     backups,
     configuration: readConfiguration(db),
     drive,
-    approval: { drive, createPairing: pairing.create },
     webClientId,
   });
   const exchange = <T>(operation: () => Promise<T>) =>
     withSyncExchange(db, () => auth.withAccess(webClientId, operation));
   return {
     ...core,
-    pairing,
     signIn: async () => {
       const result = await auth.signIn(webClientId);
-      if (result.connected) {
-        core.resetDeviceApproval();
-        core.resumeAutomaticSync();
-      }
+      if (result.connected) core.resumeAutomaticSync();
       return result;
     },
     signOut: async () => {
       const result = await auth.signOut();
-      core.resetDeviceApproval();
       if (!core.status().enrolled) await core.cancelSetup();
       else core.pauseAutomaticSync("Sign in to Google Drive to resume automatic sync.");
       return result;
     },
     isSignedIn: auth.isSignedIn,
+    discoverSync: () => exchange(core.discoverSync),
+    setupSync: () => exchange(core.setupSync),
+    joinWithCode: (code: string) => exchange(() => core.joinWithCode(code)),
+    revealSyncCode: async (promptMessage: string, canRead: () => Promise<boolean>) => {
+      const verified = await nativeUnlockPorts.authenticate(promptMessage);
+      if (!verified.success) return { needsDeviceSecurity: verified.needsDeviceSecurity };
+      if (!await canRead()) return null;
+      return core.revealSyncCode();
+    },
     startSync: () => exchange(core.startSync),
-    deviceApproval: (command: DeviceApprovalCommand) => exchange(() => core.deviceApproval(command)),
     prepareEnrollment: () => exchange(core.prepareEnrollment),
     confirmEnrollment: (token: string, confirmed: boolean) =>
       exchange(() => core.confirmEnrollment(token, confirmed)),

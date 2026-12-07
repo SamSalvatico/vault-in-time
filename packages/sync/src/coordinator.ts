@@ -255,12 +255,16 @@ export function createCoordinator(options: Options) {
     const retained = property<string>(db, "googleAccount");
     if (retained && retained !== account)
       throw new Error("The Google account changed. Sign in to the original Google account and retry. Local records were retained.");
+    const observedKey = "observedDataset:" + sha256(account);
+    const known = expected ?? property<Pick<Connection, "datasetId" | "folderId">>(db, observedKey);
     const pending = property<boolean>(db, "initialPublicationPending") ? expected : undefined;
     const found = await discoverDataset(drive, expected?.webClientId ?? options.webClientId, pending);
-    if (expected && (!found || found.datasetId !== expected.datasetId || found.folderId !== expected.folderId)) {
-      if (found || !allowMissing)
+    if (known && (!found || found.datasetId !== known.datasetId || found.folderId !== known.folderId)) {
+      if (found || !expected || !allowMissing)
         throw new Error("The connected dataset is missing or another dataset was found. Check the Google account and restore access to the original Drive folder. Local records were retained.");
     }
+    if (found && !known)
+      putProperty(db, observedKey, { datasetId: found.datasetId, folderId: found.folderId });
     putProperty(db, "googleAccount", account);
     return found;
   }
@@ -275,6 +279,52 @@ export function createCoordinator(options: Options) {
       await beforeCreate?.();
       return { action: "create" as const, ...await prepareEnrollmentOperation() };
     });
+  }
+  async function discoverSync() {
+    return run(async () => {
+      const current = connection();
+      const found = await inspectDiscovery(current, !!property<boolean>(db, "initialPublicationPending"));
+      if (current) return { action: "connected" as const };
+      requireNoRecordConflict();
+      return { action: found ? "unlock" as const : "create" as const };
+    });
+  }
+  async function setupSync() {
+    return run(async () => {
+      const current = connection();
+      const found = await inspectDiscovery(current, !!property<boolean>(db, "initialPublicationPending"));
+      if (current) return { action: "synced" as const, status: await performSync() };
+      requireNoRecordConflict();
+      if (found) return { action: "unlock" as const };
+      const { pending, key } = await stageEnrollment();
+      if (await inspectDiscovery()) {
+        await discardSetupPreviews();
+        return { action: "unlock" as const };
+      }
+      return { action: "synced" as const, status: await publishEnrollment(pending, key, { discoveryChecked: true }) };
+    });
+  }
+  async function joinWithCode(code: string) {
+    return run(async () => {
+      if (connection()) throw new Error("This device is already enrolled");
+      requireNoRecordConflict();
+      const found = await inspectDiscovery();
+      if (!found) throw new Error("No synchronized dataset was found in Google Drive.");
+      const preview = await previewJoinOperation(found, code.trim());
+      if (preview.replacing) return { ...preview, replacing: true as const };
+      try {
+        await confirmJoinOperation(preview.token, true);
+      } catch (error) {
+        await discardSetupPreviews();
+        throw error;
+      }
+      return { replacing: false as const };
+    });
+  }
+  async function revealSyncCode() {
+    const current = connection();
+    if (!current) throw new Error("Financial sync is not connected");
+    return { code: formatRecoverySecret(await keyFor(current)) };
   }
   async function previewDiscoveredJoin(secret: string) {
     return run(async () => {
@@ -307,10 +357,10 @@ export function createCoordinator(options: Options) {
   async function keyFor(c: Connection) {
     const key = await keys.getKey(c.datasetId);
     if (!key)
-      throw new Error("The recovery secret is missing from secure storage");
+      throw new Error("This device is missing its Sync code. Use a saved copy or get it from another connected device.");
     const expected = property<string>(db, "keyFingerprint");
     if (expected && expected !== sha256(hex(key)))
-      throw new Error("The stored recovery secret does not match this dataset");
+      throw new Error("This device’s Sync code does not match the dataset.");
     return key;
   }
   function identity(): Identity {
@@ -461,7 +511,7 @@ export function createCoordinator(options: Options) {
   async function prepareEnrollment() {
     return run(prepareEnrollmentOperation);
   }
-  async function prepareEnrollmentOperation() {
+  async function stageEnrollment() {
     if (replicaStatus(db).enrolled)
       throw new Error("This device is already enrolled");
     await discardSetupPreviews();
@@ -482,6 +532,10 @@ export function createCoordinator(options: Options) {
     };
     putProperty(db, "pendingEnrollment", pending);
     await keys.setKey(id, key);
+    return { pending, key };
+  }
+  async function prepareEnrollmentOperation() {
+    const { pending, key } = await stageEnrollment();
     setProgress(
       "preparing",
       "Save the recovery secret separately before publishing",
@@ -489,7 +543,7 @@ export function createCoordinator(options: Options) {
     return {
       token: pending.token,
       secret: formatRecoverySecret(key),
-      connection: c,
+      connection: pending.connection,
     };
   }
   async function confirmEnrollment(token: string, confirmed: boolean) {
@@ -504,22 +558,29 @@ export function createCoordinator(options: Options) {
       const key = await keys.getKey(p.connection.datasetId);
       if (!key || sha256(hex(key)) !== p.keyFingerprint)
         throw new Error("Enrollment recovery secret changed. Prepare it again.");
-      if (p.fingerprint !== fingerprint())
-        throw new Error("Financial records changed; prepare enrollment again");
       if (property<string>(db, "googleAccount") && await inspectDiscovery())
         throw new Error("Another dataset already exists. Choose Sync now and unlock the existing dataset instead.");
-      const backup = capture();
-      initializeGeneration(
-        p.connection,
-        { datasetId: p.connection.datasetId, generationId: p.generationId },
-        backup,
-        [],
-        key,
-        false,
-      );
-      deleteProperty(db, "pendingEnrollment");
-      return performSync();
+      return publishEnrollment(p, key);
     });
+  }
+  async function publishEnrollment(
+    enrollment: Enrollment,
+    key: Uint8Array,
+    discovery: { discoveryChecked?: boolean } = {},
+  ) {
+    if (enrollment.fingerprint !== fingerprint())
+      throw new Error("Financial records changed; prepare enrollment again");
+    const { connection, generationId } = enrollment;
+    initializeGeneration(
+      connection,
+      { datasetId: connection.datasetId, generationId },
+      capture(),
+      [],
+      key,
+      false,
+    );
+    deleteProperty(db, "pendingEnrollment");
+    return performSync(false, discovery);
   }
   async function previewJoin(raw: unknown, secret: string) {
     return run(() => previewJoinOperation(raw, secret));
@@ -639,11 +700,12 @@ export function createCoordinator(options: Options) {
     setProgress("replacement-required", reason);
     return status();
   }
-  async function performSync(automatic = false) {
+  async function performSync(automatic = false, { discoveryChecked = false } = {}) {
     const c = connection();
     if (!c) throw new Error("Financial sync is not connected");
     const discovered = !!property<string>(db, "googleAccount");
-    if (discovered)
+    // First setup already checked before binding. Detect collisions again after reserving the folder.
+    if (discovered && !discoveryChecked)
       await inspectDiscovery(c, !!property<boolean>(db, "initialPublicationPending"));
     const key = await keyFor(c);
     setProgress("syncing", "Exchanging encrypted changes");
@@ -1059,6 +1121,10 @@ export function createCoordinator(options: Options) {
     connection,
     prepareEnrollment,
     startSync,
+    discoverSync,
+    setupSync,
+    joinWithCode,
+    revealSyncCode,
     previewDiscoveredJoin,
     deviceApproval,
     resetDeviceApproval: () => approval?.reset(),

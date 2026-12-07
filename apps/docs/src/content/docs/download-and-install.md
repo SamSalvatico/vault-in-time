@@ -28,4 +28,10 @@ Existing macOS pilot participants can request the ZIP from their pilot contact. 
 
 Before a macOS update, [download a backup](../backup-and-restore/#desktop). Quit Vault In Time, replace the app in **Applications**, and open it again. The app keeps its records in your user directory.
 
+## Google Drive sync in pilot builds
+
+Open **Sync** on desktop or **Google Drive sync** in Android **Settings**. Sign in to Google. If the app finds no dataset, choose **Set up sync** on the device whose records you want to share.
+
+On a connected device, choose **Show Sync code** and verify your identity. On another device, sign in to the same Google account and enter the code. If that device has local records, check the incoming records before you confirm replacement. The app keeps a local recovery copy.
+
 Next, [set up app access and try fictional data](../get-started/).

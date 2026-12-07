@@ -15,6 +15,10 @@ const approvalBody = {
   ].map(properties => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties })),
 };
 const actions = {
+  discover: { properties: {}, run: (s: Sync) => s.discoverSync() },
+  setup: { properties: {}, run: (s: Sync) => s.setupSync() },
+  join: { properties: { secret }, run: (s: Sync, b: any) => s.joinWithCode(b.secret) },
+  "reveal-code": { properties: {}, run: (s: Sync) => s.revealSyncCode() },
   "enroll/confirm": {
     properties: { token: text, confirmed: { ...confirmation, const: true } },
     run: (s: Sync, body: unknown) => {
@@ -72,6 +76,7 @@ const actions = {
 type Sync = NonNullable<RouteOptions["sync"]>;
 export type Action = keyof typeof actions;
 const localOnly = new Set<Action>([
+  "reveal-code",
   "automatic-setting",
   "cancel",
   "restore-key",
@@ -103,7 +108,7 @@ export function syncAction(
       if (!sync) throw new DomainError("Sync is unavailable", 503);
       try {
         if(action==='now')return await sync.startSync(()=>verifyAction(access,request));
-        if(action==='join/confirm' || action==='replacement/confirm')await verifyAction(access,request);
+        if(action==='join/confirm' || action==='replacement/confirm' || action==='reveal-code')await verifyAction(access,request);
         if (action === "device-approval" && (request.body as DeviceApprovalCommand).type === "approve")
           await verifyAction(access, request);
         return await spec.run(sync, request.body);

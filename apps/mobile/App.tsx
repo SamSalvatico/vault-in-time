@@ -158,7 +158,7 @@ function Companion(){
         {screen==='tax-residence'&&<TaxResidence db={db} syncBlocked={syncBlocked} onChanged={changed}/>}
         {screen==='instrument-guide'&&<InstrumentGuide/>}
         {screen==='shared-tax-rules'&&<SharedTaxRules/>}
-        <View style={[styles.grow,screen!=='sync'?{display:'none'}:undefined]}><Sync db={db} onChanged={changed} active={screen==='sync'&&!editorHidden&&!covered}/></View>
+        <View style={[styles.grow,screen!=='sync'?{display:'none'}:undefined]}><Sync db={db} onChanged={changed} active={screen==='sync'&&!editorHidden} covered={covered}/></View>
       </View>
     </View>
     {!expanded && (

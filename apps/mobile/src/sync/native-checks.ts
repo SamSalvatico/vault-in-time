@@ -83,20 +83,21 @@ export async function nativeSyncChecks(log: (line: string) => void) {
   };
   const opened = [] as ReturnType<typeof openLocalDatabase>[];
   const keyIds = new Set<string>();
-  const keys = createSecureKeys({
-    get: (id) => SecureStore.getItemAsync(id),
+  const keys = (device: string) => createSecureKeys({
+    get: (id) => SecureStore.getItemAsync(`${device}-${id}`),
     set: async (id, value) => {
-      keyIds.add(id);
-      await SecureStore.setItemAsync(id, value);
+      const storageId = `${device}-${id}`;
+      keyIds.add(storageId);
+      await SecureStore.setItemAsync(storageId, value);
     },
-    delete: (id) => SecureStore.deleteItemAsync(id),
+    delete: (id) => SecureStore.deleteItemAsync(`${device}-${id}`),
   });
-  const build = (db: ReturnType<typeof openLocalDatabase>) =>
+  const build = (db: ReturnType<typeof openLocalDatabase>, device: string) =>
     createCoordinator({
       db,
       crypto: nativeCrypto,
       drive,
-      keys,
+      keys: keys(device),
       backups,
       configuration: config,
       webClientId: "123-native.apps.googleusercontent.com",
@@ -108,26 +109,24 @@ export async function nativeSyncChecks(log: (line: string) => void) {
     opened.push(left, right);
     const p = backups.previewRestore(left, fixture.backup, config);
     backups.restoreBackup(left, fixture.backup, config, p.token, "fixture");
-    const desktop = build(left),
-      phone = build(right),
-      enrollment = await desktop.startSync();
-    if (enrollment.action !== "create")
-      throw new Error("Native first sync did not start creation");
-    await desktop.confirmEnrollment(enrollment.token, true);
-    const discovered = await phone.startSync();
-    if (discovered.action !== "unlock")
-      throw new Error("Native phone did not discover the shared dataset");
-    const join = await phone.previewDiscoveredJoin(enrollment.secret);
+    const desktop = build(left, "left"), phone = build(right, "right");
+    equal(await desktop.discoverSync(), { action: "create" });
+    equal(files.size, 0);
+    equal((await desktop.setupSync()).action, "synced");
+    const { code } = await desktop.revealSyncCode();
+    if (!code.startsWith("FL1")) throw new Error("Unexpected native Sync code format");
+    equal(await phone.discoverSync(), { action: "unlock" });
+    const join = await phone.joinWithCode(code);
     if (join.replacing)
       throw new Error("Empty native phone requested replacement");
-    await phone.confirmJoin(join.token, true);
+    equal(await phone.revealSyncCode(), { code });
     equal(backups.createBackup(right, config).data, fixture.backup.data);
     equal(
       holdingsAt(right, "2026-10-31", { includeCash: true }),
       fixture.report,
     );
     log(
-      "PASS: encrypted sync on Expo SQLite preserves all portable tables and desktop report parity",
+      "PASS: Sync code connects an empty phone and preserves all portable tables and desktop report parity",
     );
     const id = fixture.backup.data.accounts[0].id;
     left
@@ -143,7 +142,8 @@ export async function nativeSyncChecks(log: (line: string) => void) {
     right.close();
     right = openLocalDatabase(rightName);
     opened[1] = right;
-    const resumed = build(right);
+    const resumed = build(right, "right");
+    equal(await resumed.revealSyncCode(), { code });
     if (!resumed.status().blocked)
       throw new Error("Conflict lost on coordinator restart");
     const cached = fixture.backup.data.eodhd_results[0];
@@ -175,7 +175,7 @@ export async function nativeSyncChecks(log: (line: string) => void) {
     for (const db of [left, right])
       if (
         JSON.stringify(backups.createBackup(db, config)).includes(
-          enrollment.secret,
+          code,
         )
       )
         throw new Error("Secret entered native backup");

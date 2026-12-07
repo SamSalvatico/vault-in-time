@@ -47,7 +47,7 @@ export function formatRecoverySecret(key: Uint8Array): string {
 }
 export function parseRecoverySecret(value: string): Uint8Array {
   if (!/^FL1-[a-f0-9]{64}$/.test(value))
-    throw new Error("Enter the complete FL1 recovery secret");
+    throw new Error("Enter the complete Sync code.");
   return unhex(value.slice(4));
 }
 export async function seal(
@@ -123,9 +123,7 @@ export async function unseal(
       new TextEncoder().encode(canonical(header)),
     );
   } catch {
-    throw new Error(
-      "Sync: authentication failed; check the recovery secret and original file",
-    );
+    throw new Error("Could not unlock the shared data. Check the Sync code and try again.");
   }
   const b = validateBatch(
     JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plaintext)),

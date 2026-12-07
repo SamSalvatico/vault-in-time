@@ -1,4 +1,4 @@
-import { openApp, reloadApp, confirmPin } from "./helpers.ts";
+import { openApp, reloadApp, confirmPin, unlockApp } from "./helpers.ts";
 import { test, expect, type Page } from "./fixtures.ts";
 import { randomUUID } from "node:crypto";
 import { openDatabase } from "@financial-life/data/node/db";
@@ -27,6 +27,7 @@ const connection = {
   folderId: "fictional-folder",
   webClientId: "123-fictional.apps.googleusercontent.com",
 };
+const syncCode = "FL1.fictional-sync-code-12345678";
 const record = { table: "accounts", key: ["fictional-account"] };
 const versions = [
   {
@@ -49,7 +50,6 @@ async function setup(
   page: Page,
   state: Record<string, unknown>,
   handler?: (action: string, body: any) => unknown,
-  approval?: (body: any) => unknown,
 ) {
   await page.route("**/api/sync/**", async (route) => {
     const action = new URL(route.request().url()).pathname.replace(
@@ -68,20 +68,11 @@ async function setup(
         records: { local: {}, observed: [] },
         message: "Concurrent financial record changes",
       };
-    else if (action === "device-approval") {
-      const body = route.request().postDataJSON();
-      if (body.type === "approve" && !route.request().headers()["x-app-pin"]) {
-        await route.fulfill({ status: 409, json: { code: "pin_required", errors: [{ message: "Confirm this action with your PIN" }] } });
-        return;
+    else {
+      if (["join/confirm", "replacement/confirm", "reveal-code"].includes(action)) {
+        expect(route.request().headers()["x-app-pin"]).toBe("123456");
       }
-      result = await approval?.(body) ?? (body.type === "list" ? { phase: "list", requests: [] } : {
-        phase: body.type === "cancel" ? "cancelled" : "waiting", requestId: "a".repeat(32), expiresAt: Date.now() + 60_000,
-      });
-    } else {
       result = await handler?.(action, route.request().postDataJSON());
-      if(action==='now' && (result as any)?.action==='create' && !route.request().headers()['x-app-pin']) {
-        await route.fulfill({status:409,json:{code:'pin_required',errors:[{message:'Confirm this action with your PIN'}]}});return;
-      }
     }
     if (result instanceof Error)
       await route.fulfill({
@@ -174,89 +165,68 @@ test("an automatic merge retains a blurred draft in another browser tab and prev
     await expect(reload).toHaveCount(0);
   } finally { await other.close(); }
 });
-test("Google sign-in stays separate from manual creation and secret retention", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test("Google sign-in discovers an empty Drive and setup starts sync without revealing the code", async ({ page }) => {
   const state = { ...base };
   const calls: string[] = [];
-  await setup(page, state, (action, body) => {
+  await setup(page, state, (action) => {
     calls.push(action);
-    if (action === "now") {
-      Object.assign(state, { phase: "preparing", message: "Save the recovery secret separately before publishing" });
-      return { action: "create", token: "preview", secret: "fictional-recovery-secret-12345678", connection };
+    if (action === "sign-in") return { connected: true };
+    if (action === "discover") return { action: "create" };
+    if (action === "setup") {
+      Object.assign(state, { enrolled: true, connection, phase: "up-to-date" });
+      return { action: "synced", status: state };
     }
-    if (action === "enroll/confirm") {
-      expect(body).toEqual({ token: "preview", confirmed: true });
-      Object.assign(state, { enrolled: true, connection, phase: "up-to-date", message: "Exchanged the changes observed during this operation" });
-      return state;
+  });
+  const start = page.getByRole("button", { name: "Set up sync", exact: true });
+  await expect(start).toHaveCount(0);
+  await page.getByRole("button", { name: "Sign in to Google", exact: true }).click();
+  await expect(start).toBeEnabled();
+  expect(calls).toEqual(["sign-in", "discover"]);
+  await start.click();
+  await expect(page.getByRole("heading", { name: "Observed changes exchanged" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show Sync code", exact: true })).toBeEnabled();
+  await expect(page.locator("[data-private]")).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Confirm with your PIN" })).toHaveCount(0);
+  expect(calls).toEqual(["sign-in", "discover", "setup"]);
+});
+
+test("failed discovery blocks setup until Drive can be checked again", async ({ page }) => {
+  let checks = 0;
+  await setup(page, { ...base }, (action) => {
+    if (action === "sign-in") return { connected: true };
+    if (action === "discover") {
+      if (++checks === 1) return new Error("Drive is temporarily unavailable");
+      return { action: "create" };
     }
   });
   await page.getByRole("button", { name: "Sign in to Google", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Sync now", exact: true })).toBeEnabled();
-  expect(calls).toEqual(["sign-in"]);
-  await expect(page.locator("[data-private]")).toHaveCount(0);
-  await page.getByRole("button", { name: "Sync now", exact: true }).click();
-  await confirmPin(page);
-  await expect(page.locator("[data-private]")).toContainText("fictional-recovery-secret-12345678");
-  await expect(page.getByRole("button", { name: "Sync now", exact: true })).toBeDisabled();
-  const publish = page.getByRole("button", { name: "I saved my recovery secret" });
-  await expect(publish).toBeEnabled();
-  await page.getByRole("button", { name: "Copy recovery secret" }).click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("fictional-recovery-secret-12345678");
-  expect(calls).toEqual(["sign-in", "now", "now"]);
-  await page.screenshot({ path: ".impeccable/review/sync-enrollment-desktop.png", fullPage: true });
-  await publish.click();
-  await expect(page.getByRole("heading", { name: "Observed changes exchanged" })).toBeVisible();
-  await expect(page.locator("[data-private]")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Export connection file" })).toHaveCount(0);
-  await expect(page.getByLabel("Connection JSON", { exact: true })).toHaveCount(0);
-  expect(calls).toEqual(["sign-in", "now", "now", "enroll/confirm"]);
-  expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain("fictional-recovery-secret");
-});
-test("failed creation keeps the secret visible until cancellation", async ({ page }) => {
-  await setup(page, { ...base }, action => {
-    if (action === "now") return { action: "create", token: "preview", secret: "fictional-recovery-secret-12345678", connection };
-    if (action === "enroll/confirm") return new Error("Drive is temporarily unavailable");
-  });
-  await page.getByRole("button", { name: "Sync now", exact: true }).click();
-  await confirmPin(page);
-  await page.evaluate(() => {
-    Object.defineProperty(navigator.clipboard, "writeText", {
-      value: () => Promise.reject(new Error("Clipboard unavailable")),
-    });
-  });
-  await page.getByRole("button", { name: "Copy recovery secret" }).click();
-  await expect(page.getByRole("alert")).toContainText("Select and copy it manually");
-  await expect(page.locator("[data-private]")).toContainText("fictional-recovery-secret-12345678");
-  await page.getByRole("button", { name: "I saved my recovery secret" }).click();
   await expect(page.getByRole("alert")).toContainText("Drive is temporarily unavailable");
-  await expect(page.locator("[data-private]")).toContainText("fictional-recovery-secret-12345678");
-  await page.getByRole("button", { name: "Cancel enrollment" }).click();
-  await expect(page.locator("[data-private]")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Copy recovery secret" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Sync now", exact: true })).toBeEnabled();
+  const start = page.getByRole("button", { name: "Set up sync", exact: true });
+  await expect(start).toHaveCount(0);
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(start).toBeEnabled();
 });
+
+test("setup offers code entry when Drive finds a dataset before publication", async ({ page }) => {
+  await setup(page, { ...base }, (action) => {
+    if (action === "sign-in") return { connected: true };
+    if (action === "discover") return { action: "create" };
+    if (action === "setup") return { action: "unlock" };
+  });
+  await page.getByRole("button", { name: "Sign in to Google", exact: true }).click();
+  await page.getByRole("button", { name: "Set up sync", exact: true }).click();
+  await expect(page.getByLabel("Sync code", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Set up sync", exact: true })).toHaveCount(0);
+});
+
 test("an interrupted first publication retries through Sync now after local enrollment", async ({ page }) => {
   const state = { ...base };
   const calls: string[] = [];
-  await setup(page, state, (action, body) => {
+  await setup(page, state, (action) => {
     calls.push(action);
-    if (action === "now") {
-      if (!state.enrolled)
-        return {
-          action: "create",
-          token: "preview",
-          secret: "fictional-recovery-secret-12345678",
-          connection,
-        };
-      Object.assign(state, {
-        phase: "up-to-date",
-        message: "Exchanged retained changes",
-        pendingUploads: 0,
-      });
-      return { action: "synced", status: state };
-    }
-    if (action === "enroll/confirm") {
-      expect(body).toEqual({ token: "preview", confirmed: true });
+    if (action === "sign-in") return { connected: true };
+    if (action === "discover") return { action: "create" };
+    if (action === "setup") {
       Object.assign(state, {
         enrolled: true,
         connection,
@@ -267,19 +237,21 @@ test("an interrupted first publication retries through Sync now after local enro
       });
       return new Error("Drive upload interrupted");
     }
+    if (action === "now") {
+      Object.assign(state, { phase: "up-to-date", pendingUploads: 0 });
+      return { action: "synced", status: state };
+    }
   });
   const sync = page.getByRole("button", { name: "Sync now", exact: true });
-  await sync.click();
-  await confirmPin(page);
-  await page.getByRole("button", { name: "I saved my recovery secret" }).click();
+  await page.getByRole("button", { name: "Sign in to Google", exact: true }).click();
+  await page.getByRole("button", { name: "Set up sync", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Drive upload interrupted");
   await expect(page.getByRole("heading", { name: "Sync failed", exact: true })).toBeVisible();
   await expect(page.locator("[data-private]")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Cancel enrollment" })).toHaveCount(0);
-  await expect(sync).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Set up sync", exact: true })).toHaveCount(0);
   await sync.click();
   await expect(page.getByRole("heading", { name: "Observed changes exchanged" })).toBeVisible();
-  expect(calls).toEqual(["now", "now", "enroll/confirm", "now"]);
+  expect(calls).toEqual(["sign-in", "discover", "setup", "now"]);
 });
 test("conflicts retain failed corrections and permit financial browsing and export", async ({
   page,
@@ -343,15 +315,17 @@ test("conflicts retain failed corrections and permit financial browsing and expo
     page.getByRole("heading", { name: "Conflicts need review" }),
   ).toBeVisible();
 });
-test("discovered joining requires a preview and explicit recovery-copy confirmation", async ({ page }) => {
+test("joining with local records requires a preview, recovery-copy confirmation and fresh PIN", async ({ page }) => {
   const state = { ...base };
   let applies = 0;
   await setup(page, state, (action, body) => {
-    if (action === "now") return { action: "unlock" };
-    if (action === "join/preview") {
-      expect(body).toEqual({ secret: "fictional-secret" });
+    if (action === "sign-in") return { connected: true };
+    if (action === "discover") return { action: "unlock" };
+    if (action === "join") {
+      expect(body).toEqual({ secret: syncCode });
       return { token: "join-preview", replacing: true, counts: { accounts: 2, review_dependencies: 4 } };
     }
+    if (action === "cancel") expect(body).toEqual({ token: "join-preview" });
     if (action === "join/confirm") {
       expect(body).toEqual({ token: "join-preview", confirmed: true });
       applies++;
@@ -359,184 +333,176 @@ test("discovered joining requires a preview and explicit recovery-copy confirmat
       return state;
     }
   });
-  await page.getByRole("button", { name: "Sync now", exact: true }).click();
-  await page.getByRole("button", { name: "Use recovery secret" }).click();
-  await page.getByLabel("Recovery secret", { exact: true }).fill("fictional-secret");
-  await page.getByRole("button", { name: "Connect shared dataset", exact: true }).click();
-  if(await page.getByRole("dialog",{name:"Confirm with your PIN"}).isVisible())await confirmPin(page);
-  await expect(page.getByRole("heading", { name: "Confirm dataset replacement" })).toBeVisible();
-  await expect(page.getByText("Review dependencies", { exact: true })).toBeVisible();
-  const apply = page.getByRole("button", { name: "Confirm replacement", exact: true });
-  await expect(apply).toBeDisabled();
+  const signIn = page.getByRole("button", { name: "Sign in to Google", exact: true });
+  const code = page.getByLabel("Sync code", { exact: true });
+  const connect = page.getByRole("button", { name: "Connect shared dataset", exact: true });
+  const preview = page.getByRole("heading", { name: "Confirm dataset replacement" });
+  await signIn.click();
+  await code.fill(syncCode);
+  await connect.click();
+  await expect(preview).toBeVisible();
+  await page.getByRole("button", { name: "Cancel replacement", exact: true }).click();
+  await expect(preview).toHaveCount(0);
   expect(applies).toBe(0);
-  await page.getByLabel("Retain a recovery copy and replace this device’s dataset.").check();
-  await apply.click();await confirmPin(page);
-  await expect(page.getByRole("heading", { name: "Observed changes exchanged" })).toBeVisible();
-  await expect(page.getByLabel("Recovery secret", { exact: true })).toHaveCount(0);
-  expect(applies).toBe(1);
-});
-test("an empty device connects after key validation without a replacement prompt", async ({ page }) => {
-  const state = { ...base };
-  await setup(page, state, (action, body) => {
-    if (action === "now") return { action: "unlock" };
-    if (action === "join/preview") return { token: "empty-preview", replacing: false, counts: { accounts: 2 } };
-    if (action === "join/confirm") {
-      expect(body).toEqual({ token: "empty-preview", confirmed: true });
-      Object.assign(state, { enrolled: true, connection, phase: "up-to-date", message: "Shared dataset connected" });
-      return state;
-    }
-  });
-  await page.getByRole("button", { name: "Sync now", exact: true }).click();
-  await page.getByRole("button", { name: "Use recovery secret" }).click();
-  await page.getByLabel("Recovery secret", { exact: true }).fill("fictional-secret");
-  await page.getByRole("button", { name: "Connect shared dataset", exact: true }).click();
-  await confirmPin(page);
-  await expect(page.getByRole("heading", { name: "Observed changes exchanged" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Confirm dataset replacement" })).toHaveCount(0);
-  await expect(page.getByLabel("Recovery secret", { exact: true })).toHaveCount(0);
-});
-test("failed key validation keeps the draft and sign-out clears setup prompts", async ({ page }) => {
-  await setup(page, { ...base }, action => {
-    if (action === "now") return { action: "unlock" };
-    if (action === "join/preview") return new Error("The recovery secret cannot decrypt this dataset");
-  });
-  await page.getByRole("button", { name: "Sync now", exact: true }).click();
-  await page.getByRole("button", { name: "Use recovery secret" }).click();
-  await page.getByLabel("Recovery secret", { exact: true }).fill("wrong-secret");
-  await page.getByRole("button", { name: "Connect shared dataset", exact: true }).click();
-  if(await page.getByRole("dialog",{name:"Confirm with your PIN"}).isVisible())await confirmPin(page);
-  await expect(page.getByRole("alert")).toContainText("cannot decrypt");
-  await expect(page.getByLabel("Recovery secret", { exact: true })).toHaveValue("wrong-secret");
-  await page.getByRole("button", { name: "Sign out of Google", exact: true }).click();
-  await expect(page.getByLabel("Recovery secret", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Sync now", exact: true })).toBeEnabled();
-});
-test("cancelling an unconnected unlock resets setup before another Google sign-in", async ({ page }) => {
-  const calls: string[] = [];
-  let cancelled = false;
-  await setup(page, { ...base }, (action, body) => {
-    calls.push(action);
-    if (action === "now") return { action: "unlock" };
-    if (action === "cancel") {
-      expect(body).toEqual({});
-      cancelled = true;
-    }
-    if (action === "sign-in" && !cancelled)
-      return new Error("Cancel setup before signing in with another Google account");
-  });
-  const sync = page.getByRole("button", { name: "Sync now", exact: true });
-  await sync.click();
-  await page.getByRole("button", { name: "Use recovery secret" }).click();
-  await page.getByLabel("Recovery secret", { exact: true }).fill("unfinished-secret");
-  await page.getByRole("button", { name: "Cancel connection", exact: true }).click();
-  await expect(page.getByLabel("Recovery secret", { exact: true })).toHaveCount(0);
-  expect(calls).toEqual(["now", "cancel"]);
-  await page.getByRole("button", { name: "Sign in to Google", exact: true }).click();
-  await expect(sync).toBeEnabled();
-  await expect(page.getByRole("alert")).toHaveCount(0);
-  await sync.click();
-  await page.getByRole("button", { name: "Use recovery secret" }).click();
-  await expect(page.getByLabel("Recovery secret", { exact: true })).toHaveValue("");
-  expect(calls).toEqual(["now", "cancel", "sign-in", "now"]);
-});
-
-test("desktop approval polling pauses outside Sync and resumes on return", async ({ page }) => {
-  let lists = 0;
-  await page.clock.install();
-  await setup(page, { ...base, enrolled: true, connection }, undefined, (body) => {
-    expect(body).toEqual({ type: "list" });
-    lists++;
-    return { phase: "list", requests: [] };
-  });
-  await expect.poll(() => lists).toBeGreaterThan(0);
-  await page.getByRole("button", { name: "Accounts", exact: true }).click();
-  const before = lists;
-  const polledWhileHidden = page.waitForRequest(request => request.url().endsWith("/api/sync/device-approval"), { timeout: 1000 })
-    .then(() => true, () => false);
-  await page.clock.fastForward(7000);
-  expect(await polledWhileHidden).toBe(false);
-  await page.getByRole("button", { name: "Sync", exact: true }).click();
-  await expect.poll(() => lists).toBeGreaterThan(before);
-});
-
-test("device approval compares both codes and connects an empty device after both confirmations", async ({ page, context }) => {
-  const next = { ...base }, connected = { ...base, enrolled: true, connection };
-  const shown = { requestId: "a".repeat(32), expiresAt: Date.now() + 120_000, code: "1000 2000 3000" };
-  const approvals: string[] = [], replacementAttempts: string[] = [];
-  const other = await context.newPage();
-  try {
-    await setup(page, next, (action) => {
-      if (action === "now") return { action: "unlock" };
-      if (action === "join/confirm") replacementAttempts.push(action);
-    }, (body) => {
-      if (body.type === "approve") {
-        expect(body).toEqual({ type: "approve", requestId: shown.requestId, code: shown.code });
-        approvals.push("new");
-      }
-      if (approvals.length === 2) {
-        Object.assign(next, { enrolled: true, connection, phase: "up-to-date", message: "Shared dataset connected" });
-        return { ...shown, phase: "complete" };
-      }
-      return { ...shown, phase: body.type === "begin" ? "waiting" : "compare" };
-    });
-    await setup(other, connected, undefined, (body) => {
-      if (body.type === "list") return { phase: "list", requests: [shown] };
-      if (body.type === "approve") {
-        expect(body).toEqual({ type: "approve", requestId: shown.requestId, code: shown.code });
-        approvals.push("connected");
-      }
-      return { ...shown, phase: approvals.length ? "confirmed" : "compare" };
-    });
-    await page.getByRole("button", { name: "Sync now", exact: true }).click();
-    await other.getByRole("button", { name: "Review request" }).click();
-    await expect(other.getByText(shown.code, { exact: true })).toBeVisible();
-    await expect(page.getByText(shown.code, { exact: true })).toBeVisible();
-    await other.getByRole("button", { name: "Approve", exact: true }).click();
-    await confirmPin(other);
-    await expect(other.getByText("Waiting for confirmation on the other device.")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Observed changes exchanged" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Codes match", exact: true }).click();
-    await confirmPin(page);
-    await expect(page.getByRole("heading", { name: "Observed changes exchanged" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Confirm dataset replacement" })).toHaveCount(0);
-    expect(approvals).toEqual(["connected", "new"]);
-    expect(replacementAttempts).toEqual([]);
-  } finally { await other.close(); }
-});
-
-test("device approval cancels a mismatch and offers recovery", async ({ page }) => {
-  const request = { requestId: "b".repeat(32), expiresAt: Date.now() + 60_000 };
-  await setup(page, { ...base }, action => action === "now" ? { action: "unlock" } : undefined,
-    body => body.type === "cancel" ? { ...request, phase: "cancelled" } : { ...request, phase: "compare", code: "1001 2002 3003" });
-  await page.getByRole("button", { name: "Sync now", exact: true }).click();
-  await page.getByRole("button", { name: "Codes do not match" }).click();
-  await expect(page.getByText("Device approval cancelled.")).toBeVisible();
-  await page.getByRole("button", { name: "Use recovery secret" }).click();
-  await expect(page.getByLabel("Recovery secret", { exact: true })).toBeVisible();
-});
-
-test("device approval keeps the explicit replacement confirmation for a device with records", async ({ page }) => {
-  const request = { requestId: "c".repeat(32), expiresAt: Date.now() + 60_000 }, state = { ...base };
-  await setup(page, state, (action, body) => {
-    if (action === "now") return { action: "unlock" };
-    if (action === "join/confirm") {
-      expect(body).toEqual({ token: "approved-preview", confirmed: true });
-      Object.assign(state, { enrolled: true, connection, phase: "up-to-date" });
-      return state;
-    }
-  }, body => body.type === "approve" ? { ...request, phase: "preview", preview: {
-    token: "approved-preview", replacing: true, counts: { accounts: 2 },
-  } } : { ...request, phase: "compare", code: "1001 2002 3003" });
-  await page.getByRole("button", { name: "Sync now", exact: true }).click();
-  await page.getByRole("button", { name: "Codes match", exact: true }).click();
-  await confirmPin(page);
+  await signIn.click();
+  await code.fill(syncCode);
+  await connect.click();
+  await expect(preview).toBeVisible();
+  await expect(page.getByText("Review dependencies", { exact: true })).toBeVisible();
   const apply = page.getByRole("button", { name: "Confirm replacement", exact: true });
   await expect(apply).toBeDisabled();
   await page.getByLabel("Retain a recovery copy and replace this device’s dataset.").check();
   await apply.click();
   await confirmPin(page);
   await expect(page.getByRole("heading", { name: "Observed changes exchanged" })).toBeVisible();
+  await expect(code).toHaveCount(0);
+  expect(applies).toBe(1);
 });
+
+test("an empty device can retry an incorrect Sync code and join without another PIN", async ({ page }) => {
+  const state = { ...base };
+  const calls: string[] = [];
+  await setup(page, state, (action, body) => {
+    calls.push(action);
+    if (action === "sign-in") return { connected: true };
+    if (action === "discover") return { action: "unlock" };
+    if (action === "join") {
+      if (body.secret !== syncCode) return new Error("The Sync code cannot decrypt this dataset");
+      Object.assign(state, { enrolled: true, connection, phase: "up-to-date", message: "Shared dataset connected" });
+      return { replacing: false };
+    }
+  });
+  await page.getByRole("button", { name: "Sign in to Google", exact: true }).click();
+  const code = page.getByLabel("Sync code", { exact: true });
+  const connect = page.getByRole("button", { name: "Connect shared dataset", exact: true });
+  await code.fill("incorrect-code");
+  await connect.click();
+  await expect(page.getByRole("alert")).toContainText("cannot decrypt");
+  await expect(code).toHaveValue("incorrect-code");
+  await code.fill(syncCode);
+  await connect.click();
+  await expect(page.getByRole("heading", { name: "Observed changes exchanged" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Confirm with your PIN" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Confirm dataset replacement" })).toHaveCount(0);
+  await expect(code).toHaveCount(0);
+  expect(calls).toEqual(["sign-in", "discover", "join", "join"]);
+});
+
+test("cancelling code entry clears the draft before starting another connection", async ({ page }) => {
+  const calls: string[] = [];
+  await setup(page, { ...base }, (action, body) => {
+    calls.push(action);
+    if (action === "sign-in") return { connected: true };
+    if (action === "discover") return { action: "unlock" };
+    if (action === "cancel") expect(body).toEqual({});
+  });
+  const signIn = page.getByRole("button", { name: "Sign in to Google", exact: true });
+  const code = page.getByLabel("Sync code", { exact: true });
+  await signIn.click();
+  await code.fill("unfinished-code");
+  await page.getByRole("button", { name: "Cancel connection", exact: true }).click();
+  await expect(code).toHaveCount(0);
+  await page.getByRole("button", { name: "Check Google Drive", exact: true }).click();
+  await expect(code).toHaveValue("");
+  await code.fill("another-unfinished-code");
+  await page.getByRole("button", { name: "Sign out of Google", exact: true }).click();
+  await expect(code).toHaveCount(0);
+  expect(calls).toEqual(["sign-in", "discover", "cancel", "discover", "sign-out"]);
+});
+
+test("an enrolled device restores its encryption key from a Sync code", async ({ page }) => {
+  let restored = false;
+  await setup(page, { ...base, enrolled: true, connection }, (action, body) => {
+    if (action === "restore-key") {
+      expect(body).toEqual({ secret: syncCode });
+      restored = true;
+    }
+  });
+  await page.getByRole("button", { name: "Recover sync connection", exact: true }).click();
+  const code = page.getByLabel("Sync code", { exact: true });
+  await code.fill(syncCode);
+  await page.getByRole("button", { name: "Restore local encryption key", exact: true }).click();
+  await expect(code).toHaveCount(0);
+  expect(restored).toBe(true);
+});
+
+test("showing the Sync code requires a fresh PIN and the code can be copied and hidden", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  let reveals = 0;
+  await setup(page, { ...base, enrolled: true, connection }, (action) => {
+    if (action === "reveal-code") {
+      reveals++;
+      return { code: syncCode };
+    }
+  });
+  const code = page.locator("[data-private]");
+  const show = page.getByRole("button", { name: "Show Sync code", exact: true });
+  await expect(code).toHaveCount(0);
+  await show.click();
+  await expect(page.getByRole("dialog", { name: "Confirm with your PIN" })).toBeVisible();
+  await expect(code).toHaveCount(0);
+  expect(reveals).toBe(0);
+  await confirmPin(page);
+  await expect(code).toHaveText(syncCode);
+  const copy = page.getByRole("button", { name: "Copy Sync code", exact: true });
+  await copy.click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(syncCode);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      value: () => Promise.reject(new Error("Clipboard unavailable")),
+    });
+  });
+  await copy.click();
+  await expect(page.getByRole("alert")).toContainText(/select and copy/i);
+  await expect(code).toHaveText(syncCode);
+  await page.getByRole("button", { name: "Hide Sync code", exact: true }).click();
+  await expect(code).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain(syncCode);
+  expect(reveals).toBe(1);
+});
+
+test("navigation and Google sign-out clear a revealed Sync code", async ({ page }) => {
+  await setup(page, { ...base, enrolled: true, connection }, (action) =>
+    action === "reveal-code" ? { code: syncCode } : undefined,
+  );
+  const code = page.locator("[data-private]");
+  const show = page.getByRole("button", { name: "Show Sync code", exact: true });
+  await show.click();
+  await confirmPin(page);
+  await expect(code).toHaveText(syncCode);
+  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await expect(code).toHaveCount(0);
+  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await expect(code).toHaveCount(0);
+  await show.click();
+  await confirmPin(page);
+  await expect(code).toHaveText(syncCode);
+  await page.getByRole("button", { name: "Sign out of Google", exact: true }).click();
+  await expect(code).toHaveCount(0);
+});
+
+test("locking the app from a shared tab clears a revealed Sync code", async ({ page, context }) => {
+  await setup(page, { ...base, enrolled: true, connection }, (action) =>
+    action === "reveal-code" ? { code: syncCode } : undefined,
+  );
+  const other = await context.newPage();
+  try {
+    await openApp(other);
+    await other.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Show Sync code", exact: true }).click();
+    await confirmPin(page);
+    const code = page.locator("[data-private]");
+    await expect(code).toHaveText(syncCode);
+    await other.getByRole("button", { name: "Lock now", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Unlock Vault In Time", exact: true })).toBeVisible();
+    await expect(code).toHaveCount(0);
+    await unlockApp(page);
+    await expect(page.getByRole("button", { name: "Show Sync code", exact: true })).toBeEnabled();
+  } finally {
+    await other.close();
+  }
+});
+
 test("a connected exchange reports conflicts without a success notice", async ({ page }) => {
   const state = { ...base, enrolled: true, connection };
   await setup(page, state, action => {

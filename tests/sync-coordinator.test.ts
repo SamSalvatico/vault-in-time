@@ -116,6 +116,101 @@ class Cloud {
     return this.files.get(id)?.content ?? null;
   }
 }
+test("Drive discovery waits for explicit setup and an empty device joins with the code", async () => {
+  const cloud = new Cloud(), first = device(cloud, true), second = device(cloud);
+  try {
+    assert.deepEqual(await first.sync.discoverSync(), { action: "create" });
+    assert.equal(first.sync.status().enrolled, false);
+    assert.equal(cloud.files.size, 0);
+    assert.equal((await first.sync.setupSync()).action, "synced");
+    assert.deepEqual(await first.sync.discoverSync(), { action: "connected" });
+    const { code } = await first.restart().revealSyncCode();
+    assert.match(code, /^FL1-[0-9a-f]{64}$/);
+    assert.deepEqual(await second.sync.discoverSync(), { action: "unlock" });
+    assert.deepEqual(await second.sync.setupSync(), { action: "unlock" });
+    await assert.rejects(() => second.sync.joinWithCode("FL1-" + "0".repeat(64)), /check the sync code/i);
+    assert.equal(second.sync.status().enrolled, false);
+    assert.deepEqual(await second.sync.joinWithCode(` ${code}\n`), { replacing: false });
+    assert.equal(second.sync.status().enrolled, true);
+    assert.deepEqual(await second.sync.revealSyncCode(), { code });
+    assert.deepEqual(createBackup(second.db, config).data, createBackup(first.db, config).data);
+  } finally { first.db.close(); second.db.close(); }
+});
+
+test("a previously discovered dataset cannot be replaced when it disappears from Drive", async () => {
+  const cloud = new Cloud(), first = device(cloud, true), second = device(cloud, true);
+  try {
+    await first.sync.setupSync();
+    assert.deepEqual(await second.sync.discoverSync(), { action: "unlock" });
+    await second.sync.cancelSetup();
+    cloud.files.clear();
+    const restarted = second.restart();
+    const before = createBackup(second.db, config).data;
+    await assert.rejects(() => restarted.discoverSync(), /dataset is missing/i);
+    await assert.rejects(() => restarted.setupSync(), /dataset is missing/i);
+    assert.equal(cloud.files.size, 0);
+    assert.deepEqual(createBackup(second.db, config).data, before);
+  } finally { first.db.close(); second.db.close(); }
+});
+
+test("first setup joins instead when another device publishes before the final listing", async () => {
+  const cloud = new Cloud(), first = device(cloud, true), second = device(cloud);
+  try {
+    const allocate = cloud.allocateId.bind(cloud);
+    let setupStarted = false;
+    cloud.allocateId = async () => {
+      const id = await allocate();
+      if (!setupStarted) {
+        setupStarted = true;
+        assert.equal((await first.sync.setupSync()).action, "synced");
+      }
+      return id;
+    };
+    assert.deepEqual(await second.sync.setupSync(), { action: "unlock" });
+    assert.equal(second.sync.status().enrolled, false);
+    assert.equal(second.keys.keys.size, 0);
+    assert.equal((await cloud.findFolders()).length, 1);
+    await second.sync.joinWithCode((await first.sync.revealSyncCode()).code);
+    assert.equal(second.sync.status().enrolled, true);
+  } finally { first.db.close(); second.db.close(); }
+});
+
+test("an interrupted first setup retries the same Drive dataset and Sync code", async () => {
+  const cloud = new Cloud(), first = device(cloud, true);
+  try {
+    cloud.afterFolder = async () => { throw new Error("Drive connection interrupted"); };
+    await assert.rejects(() => first.sync.setupSync(), /Drive connection interrupted/);
+    assert.equal((await cloud.findFolders()).length, 1);
+    const connection = first.sync.connection();
+    const code = await first.sync.revealSyncCode();
+    cloud.afterFolder = null;
+    const restarted = first.restart();
+    assert.equal((await restarted.setupSync()).action, "synced");
+    assert.deepEqual(restarted.connection(), connection);
+    assert.deepEqual(await restarted.revealSyncCode(), code);
+    assert.equal((await cloud.findFolders()).length, 1);
+    assert.equal(restarted.status().phase, "up-to-date");
+  } finally { first.db.close(); }
+});
+
+test("a saved legacy code previews replacement and keeps a copy of the previous records", async () => {
+  const cloud = new Cloud(), first = device(cloud, true), second = device(cloud, true);
+  try {
+    const enrollment = await first.sync.prepareEnrollment();
+    await first.sync.confirmEnrollment(enrollment.token, true);
+    assert.deepEqual(await first.sync.revealSyncCode(), { code: enrollment.secret });
+    second.db.prepare("UPDATE accounts SET institution='Unsynced phone' WHERE id=?").run(fixture.data.accounts[0].id);
+    const before = createBackup(second.db, config).data;
+    const preview = await second.sync.joinWithCode(enrollment.secret);
+    assert.equal(preview.replacing, true);
+    if (!preview.replacing) throw new Error("Expected a replacement preview");
+    assert.deepEqual(createBackup(second.db, config).data, before);
+    await second.sync.confirmJoin(preview.token, true);
+    assert.equal(second.sync.recoveryCopies().length, 1);
+    assert.deepEqual(createBackup(second.db, config).data, createBackup(first.db, config).data);
+  } finally { first.db.close(); second.db.close(); }
+});
+
 test("Sync now creates from either device only after separate recovery-secret retention", async () => {
   const cloud = new Cloud(), first = device(cloud, true);
   try {
@@ -1222,7 +1317,7 @@ test("key recovery validates the retained fingerprint offline without changing f
   try {
     const before = createBackup(phone.db, config).data;
     phone.keys.keys.clear();
-    await assert.rejects(() => phone.sync.syncNow(), /secret is missing/);
+    await assert.rejects(() => phone.sync.syncNow(), /missing its Sync code/);
     await assert.rejects(
       () => phone.sync.restoreKey("FL1-" + "0".repeat(64)),
       /does not match/,

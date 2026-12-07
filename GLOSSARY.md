@@ -102,13 +102,14 @@ _Avoid_: Biometric login, Google sign-in
 A legacy portable description of a synchronized dataset and the Google sign-in configuration needed to connect a device. It contains no financial records or recovery secret.
 
 **Device approval**:
-The **Dataset owner** compares the **Device approval code** and confirms it on both devices. This allows a specific new device to unlock the **Synchronized dataset**.
+A legacy process that allows a new device to unlock the **Synchronized dataset** after the **Dataset owner** confirms the **Device approval code** on both devices.
 
 **Device approval code**:
 A short code that the **Dataset owner** compares on both devices to identify the request for **Device approval**.
 
-**Recovery secret**:
-A private value that can unlock an encrypted **Synchronized dataset** independently of Google sign-in or **Device approval**.
+**Sync code**:
+The private, reusable value that unlocks an encrypted **Synchronized dataset**. The **Dataset owner** uses it with their **Google account** to connect another device.
+_Avoid_: Recovery secret, Sync PIN, device approval code
 
 **Nominal amount**:
 The face amount of an investment used as its holding quantity when prices are quoted as a percentage of that amount.

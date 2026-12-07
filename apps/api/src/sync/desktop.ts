@@ -89,6 +89,9 @@ export function createDesktopSync(db: Database) {
       return result;
     },
     startSync: (beforeCreate?:()=>Promise<void>) => auth.withAccess(()=>core.startSync(beforeCreate)),
+    discoverSync: () => auth.withAccess(core.discoverSync),
+    setupSync: () => auth.withAccess(core.setupSync),
+    joinWithCode: (code: string) => auth.withAccess(() => core.joinWithCode(code)),
     deviceApproval: (command: DeviceApprovalCommand) =>
       auth.withAccess(() => core.deviceApproval(command), command.type !== "list"),
     previewDiscoveredJoin: (secret: string) =>
