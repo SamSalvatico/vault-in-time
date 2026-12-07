@@ -2,6 +2,7 @@
 .worktrees/
 .superpowers/
 node_modules/
+.pnpm-store/
 dist/
 /data/
 playwright-report/
