@@ -10,6 +10,8 @@
 .bond-calendar .report-filters label { min-width:0; }
 .bond-calendar .notice h3 { margin-top:0; }
 .bond-calendar .notice ul { margin-bottom:0; }
-.bond-calendar table[aria-label="Shared bond schedules"] { min-width:58rem; }
-.bond-calendar table[aria-label="Linked actual receipts"] { min-width:44rem; }
+.bond-calendar .bond-receipts-table { min-width:44rem; }
+@media (min-width: 851px) {
+  .bond-calendar .bond-schedules-table { min-width:58rem; }
+}
 .bond-calendar time { white-space:nowrap; }

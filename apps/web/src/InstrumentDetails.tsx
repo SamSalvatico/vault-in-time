@@ -1,5 +1,6 @@
 import { formatDecimal, formatMoney } from "@financial-life/i18n";
 import { useAppLanguage } from "./AppLanguage.tsx";
+import { DataTable } from "./DataTable.tsx";
 import { useEffect, useRef, useState, type MouseEventHandler } from "react";
 import type { Account } from "@financial-life/domain/contracts";
 import type { InstrumentReport } from "@financial-life/domain/realized";
@@ -64,20 +65,19 @@ export function InstrumentDetails({ selection, accounts, revision, onBack }: {
     {error && <div role="alert" className="error-list"><p>{error}{result && appText("showingThePreviousPeriod")}</p><button onClick={() => setRetry(value => value + 1)}>{appText("retry")}</button></div>}
     {result && <div aria-busy={loading} className={loading ? "report-pending" : undefined}>
       <h2>{appText("holdingsAtValue1", { value1: displayDate(result.to) })}</h2>
-      {result.holdings.length ? <div className="table-scroll"><table aria-label={appText("instrumentHoldings")}>
-        <thead><tr><th>{appText("account")}</th><th>{appText("quantityNominal")}</th><th>{appText("purchaseCost")}</th><th>{appText("recordedValue")}</th><th>{appText("unrealizedPL")}</th><th>{appText("price")}</th><th>{appText("priceDate")}</th></tr></thead>
+      {result.holdings.length ? <DataTable aria-label={appText("instrumentHoldings")}>
+        <thead><tr><th>{appText("account")}</th><th className="numeric">{appText("quantityNominal")}</th><th className="numeric">{appText("purchaseCost")}</th><th className="numeric">{appText("recordedValue")}</th><th className="numeric">{appText("unrealizedPL")}</th><th className="numeric">{appText("price")}</th><th>{appText("priceDate")}</th></tr></thead>
         <tbody>{result.holdings.map(row => <tr key={row.accountId}>
           <td>{row.accountName}</td><td className="numeric">{formatNumber(row.quantity)}</td><td className="numeric">{money(row.remainingCost)}</td>
           <td className="numeric">{money(row.value)}</td><td className="numeric">{money(row.unrealizedProfitLoss)}</td>
           <td className="numeric">{quote(row.quote)}</td><td>{row.priceDate ? displayDate(row.priceDate) : row.quantity === "0" ? "—" : appText("missing")}</td>
         </tr>)}</tbody>
-      </table></div> : <p className="empty">{appText("noHoldingsAtThisDate")}</p>}
+      </DataTable> : <p className="empty">{appText("noHoldingsAtThisDate")}</p>}
 
       <h2>{appText("salesAndRedemptions")}</h2>
       {result.disposals.length ? <>
-        <div className="table-scroll" tabIndex={0} role="region" aria-label={appText("salesAndRedemptionsValues")}>
-          <table className="instrument-sales" aria-label={appText("instrumentSalesAndRedemptions")}>
-            <thead><tr><th>{appText("dateAndAccount")}</th><th>{appText("gainBeforeDisposalFees")}</th><th>{appText("recordedGain")}</th><th>{appText("disposalTaxEstimate")}</th></tr></thead>
+        <DataTable className="instrument-sales" aria-label={appText("instrumentSalesAndRedemptions")}>
+            <thead><tr><th>{appText("dateAndAccount")}</th><th className="numeric">{appText("gainBeforeDisposalFees")}</th><th className="numeric">{appText("recordedGain")}</th><th className="numeric">{appText("disposalTaxEstimate")}</th></tr></thead>
             <tbody>{newestFirst(result.disposals).map(row => <tr key={row.transactionId}>
               <td>
                 {displayDate(row.date)}<small>{row.accountName} · {row.action === "sell" ? appText("sale") : appText("redemption")}</small>
@@ -104,26 +104,25 @@ export function InstrumentDetails({ selection, accounts, revision, onBack }: {
                 </small>}
               </td>
             </tr>)}</tbody>
-          </table>
-        </div>
+        </DataTable>
       </> : <p className="empty">{appText("noSalesOrRedemptionsInThisPeriod")}</p>}
 
       <h2>{appText("purchases")}</h2>
-      {result.purchases.length ? <div className="table-scroll"><table aria-label={appText("instrumentPurchases")}>
-        <thead><tr><th>{appText("date")}</th><th>{appText("account")}</th><th>{appText("quantityNominal")}</th><th>{appText("quote")}</th><th>{appText("fee")}</th><th>{appText("purchaseCost")}</th></tr></thead>
+      {result.purchases.length ? <DataTable aria-label={appText("instrumentPurchases")}>
+        <thead><tr><th>{appText("date")}</th><th>{appText("account")}</th><th className="numeric">{appText("quantityNominal")}</th><th className="numeric">{appText("quote")}</th><th className="numeric">{appText("fee")}</th><th className="numeric">{appText("purchaseCost")}</th></tr></thead>
         <tbody>{newestFirst(result.purchases).map(row => <tr key={row.id}>
           <td>{displayDate(row.date)}</td><td>{accountName(row.accountId)}</td><td className="numeric">{formatNumber(row.quantity)}</td>
           <td className="numeric">{quote(row.quote)}</td><td className="numeric">{money(row.fee)}</td><td className="numeric">{money(purchaseCost(row, result.instrument.quotation))}</td>
         </tr>)}</tbody>
-      </table></div> : <p className="empty">{appText("noPurchasesInThisPeriod")}</p>}
+      </DataTable> : <p className="empty">{appText("noPurchasesInThisPeriod")}</p>}
 
       <h2>{appText("dividendsAndCoupons")}</h2>
-      {result.income.length ? <div className="table-scroll"><table aria-label={appText("instrumentDividendsAndCoupons")}>
-        <thead><tr><th>{appText("date")}</th><th>{appText("account")}</th><th>{appText("type")}</th><th>{appText("amount")}</th></tr></thead>
+      {result.income.length ? <DataTable aria-label={appText("instrumentDividendsAndCoupons")}>
+        <thead><tr><th>{appText("date")}</th><th>{appText("account")}</th><th>{appText("type")}</th><th className="numeric">{appText("amount")}</th></tr></thead>
         <tbody>{newestFirst(result.income).map(row => <tr key={row.id}>
           <td>{displayDate(row.date)}</td><td>{accountName(row.accountId)}</td><td>{row.paymentType === "dividend" ? appText("dividend") : appText("coupon")}</td><td className="numeric">{money(row.amount)}</td>
         </tr>)}</tbody>
-      </table></div> : <p className="empty">{appText("noDividendsOrCouponsInThisPeriod")}</p>}
+      </DataTable> : <p className="empty">{appText("noDividendsOrCouponsInThisPeriod")}</p>}
     </div>}
   </section>;
 }

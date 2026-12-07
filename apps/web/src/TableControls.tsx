@@ -95,7 +95,12 @@ function FilterInput<Row>({ definition, field, view }: { definition: TableDefini
   </fieldset>;
 }
 
-export function TableControls<Row>({ definition, view, reportOnly = false }: { definition: TableDefinition<Row>; view: TableView<Row>; reportOnly?: boolean }) {
+export function TableControls<Row>({ definition, view, reportOnly = false, cardSortLabel }: {
+  definition: TableDefinition<Row>;
+  view: TableView<Row>;
+  reportOnly?: boolean;
+  cardSortLabel?: string;
+}) {
   const { language, t: appText } = useAppLanguage();
   const [filterReset, setFilterReset] = useState(0);
   const table = appLabel(appText, definition.label);
@@ -109,6 +114,17 @@ export function TableControls<Row>({ definition, view, reportOnly = false }: { d
       {view.state.sort && <button type="button" onClick={view.resetSort}>{appText("restoreDefaultOrder")}</button>}
       <p className="table-match-count" aria-live="polite" aria-atomic="true">{appText("lengthOfTotalValue3", { length: (view.rows.length ?? ""), total: view.total, value3: table.toLocaleLowerCase(language) })}</p>
     </div>
+    {cardSortLabel && <div className="record-sort-controls">
+      <label className="field">{appText("sortRecords")}
+        <select aria-label={cardSortLabel} value={view.state.sort?.field ?? ""} onChange={event => event.target.value ? view.toggleSort(event.target.value) : view.resetSort()}>
+          <option value="">{appText("defaultOrder")}</option>
+          {definition.fields.filter(field => field.sortable !== false).map(field => <option key={field.id} value={field.id}>{appLabel(appText, field.label)}</option>)}
+        </select>
+      </label>
+      {view.state.sort && <button type="button" onClick={() => view.toggleSort(view.state.sort!.field)}>
+        {appText("order")} {view.state.sort.direction === "asc" ? appText("ascending") : appText("descending")}
+      </button>}
+    </div>}
     <details className="table-filter-disclosure">
       <summary>{appText("filters")}</summary>
       <div className="table-filter-grid">{definition.fields.filter(field => field.filterable !== false && (field.type !== "text" || field.nullable)).map(field => <FilterInput key={field.id + "-" + filterReset} definition={definition} field={field} view={view} />)}</div>

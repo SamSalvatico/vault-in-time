@@ -1,6 +1,6 @@
 ---
 name: "Vault In Time"
-description: "Signal for private financial history across web and Android"
+description: "Signal across the web app, Android companion, and User Guide"
 colors:
   primary: "#f4d53f"
   primary-hover: "#e5c62c"
@@ -42,6 +42,13 @@ colors:
   trade-buy-surface: "#edf3ef"
   trade-sell-ink: "#635183"
   trade-sell-surface: "#f1edf8"
+  backdrop: "#00000066"
+  dark-elevated: "#30343f"
+  dark-warning: "#ffb78c"
+  dark-warning-background: "#552a13"
+  dark-success: "#83d6a5"
+  native-outline: "#7a8496"
+  editor-surface: "#f5f5f7"
 typography:
   headline:
     fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
@@ -103,11 +110,6 @@ components:
   button-primary-hover:
     backgroundColor: "{colors.primary-hover}"
     textColor: "{colors.graphite}"
-  button-on-band:
-    backgroundColor: "{colors.graphite}"
-    textColor: "{colors.surface}"
-    rounded: "{rounded.control}"
-    padding: "0.5rem 0.8rem"
   button-secondary:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
@@ -127,10 +129,14 @@ components:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
     rounded: "{rounded.panel}"
-  task-band:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.graphite}"
-    padding: "16px 22px"
+  record-heading:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    padding: "1rem 1.5rem"
+  table-heading:
+    backgroundColor: "{colors.surface-subtle}"
+    textColor: "{colors.muted}"
+    typography: "{typography.caption}"
 ---
 
 # Design System: Vault In Time
@@ -139,18 +145,18 @@ components:
 
 **Creative North Star: "Signal"**
 
-Signal gives financial records a clear hierarchy through graphite navigation, yellow task surfaces, and white working panels. Defined corners and compact controls support repeated entry and comparison.
+Signal gives financial records a clear hierarchy through graphite navigation, yellow primary actions, and neutral working panels. Defined corners and compact controls support repeated entry and comparison.
 
-The same visual language serves the responsive web application and native Android companion. Platform controls preserve familiar interaction. Financial figures, source dates, and recovery actions remain more prominent than decoration.
+The same visual language serves the responsive web application, native Android companion, and User Guide. Platform controls preserve familiar interaction. Financial figures, source dates, and recovery actions remain more prominent than decoration.
 
 **Key Characteristics:**
 
-- Graphite navigation and yellow task surfaces.
+- Graphite navigation, neutral headers, and yellow primary actions.
 - Defined panels with compact, labelled controls.
 - Platform sans-serif typography and tabular financial figures.
 - Visible observation dates, financial context, and keyboard focus.
 
-This reference replaces The Calm Ledger visual rules. The frontmatter records implemented tokens. Web typography sizes use rem; native uses React Native Paper platform type roles.
+This reference replaces The Calm Ledger visual rules. The frontmatter records implemented roles. The canonical values live in [tokens.json](../packages/design/tokens.json). Web and the User Guide use CSS properties generated from that file. Android maps the same tokens to React Native Paper and keeps platform type sizes.
 
 Sources: `apps/web/src/styles.css`, `apps/web/src/App.tsx`, `apps/web/src/Entry.tsx`, `apps/mobile/src/theme.ts`, and native components and screens.
 The [Signal direction contract](signal-contract.md) records the approved direction.
@@ -161,12 +167,12 @@ Graphite and Signal Yellow establish contrast. Cool neutral surfaces separate re
 
 ### Primary
 
-- **Signal Yellow** (`primary`): the task band, selected navigation, primary Save action, and native valuation surface.
+- **Signal Yellow** (`primary`): selected navigation, primary Add and Save actions, and the tracked-assets figure on Android.
 - **Pressed Yellow** (`primary-hover`): web primary action hover and active states.
 
 ### Neutral
 
-- **Graphite** (`graphite`, `ink`): navigation, strong text, and contrasting actions inside the yellow task band.
+- **Graphite** (`graphite`, `ink`): navigation, strong text, and the Android valuation surface.
 - **Action Graphite** (`action-ink`): web links and light native primary text controls. Yellow text lacks contrast on white surfaces.
 - **Cool Canvas** (`canvas`, `surface-subtle`): the page background and quiet grouping surfaces.
 - **White Surface** (`surface`): working panels, fields, and native record cards.
@@ -175,10 +181,10 @@ Graphite and Signal Yellow establish contrast. Cool neutral surfaces separate re
 ### Semantic states
 
 Error red, rust warning, and success green keep their financial and interaction meanings. Brand yellow does not replace these roles.
-Native incomplete valuation uses the error container with an explicit alert. Dark native surfaces use the `dark-*` tokens; the valuation surface stays yellow.
+Native incomplete valuation uses the error container with an explicit alert. Dark native surfaces use the `dark-*` tokens; the tracked-assets figure stays yellow on graphite.
 Native `primaryContainer` and `secondaryContainer` use Signal Yellow. Native `primary` uses Action Graphite in light mode and Signal Yellow in dark mode.
 
-**The Meaning Rule.** Brand yellow identifies tasks, selection, and the ending value marker in Reports. It never proves that a valuation is complete, current, or successful.
+**The Meaning Rule.** Brand yellow identifies primary actions, selection, and key financial figures. It never proves that a valuation is complete, current, or successful.
 
 ## Typography
 
@@ -199,12 +205,10 @@ Native tracked assets use the headlineLarge role at weight 700; breakdown values
 Use a graphite navigation rail and flexible main area. The desktop rail is 224px; between 851px and 1100px it is 200px.
 Main content keeps its existing 1800px cap. Navigation groups existing destinations into Portfolio, Records, and Data. Reports remains the desktop portfolio destination.
 
-A white records panel has a yellow task band. A side editor shares the panel with the ledger and highlights the selected row.
-The editor is 330px wide, or 300px at the intermediate breakpoint. Its fields scroll while its action footer stays available.
+Use a white records panel with a neutral heading and a yellow primary Add action. The side editor highlights the selected row and is 330px wide when the viewport exceeds 1100px. At 1100px and below, the editor stacks above the records. Keep transaction editor actions available while fields scroll.
 Compact transaction rows combine instrument, date, and account context. More columns reveals separate fields. More actions keeps delete, ordering, and identifiers available.
 
-At 850px and below, a labelled Menu controls navigation. The editor stacks above the ledger.
-Transaction rows become labelled record cards. Explicit sort controls preserve sorting when table headers are hidden. Other wide tables retain horizontal scrolling.
+At 850px and below, a labelled Menu controls navigation. Use labelled cards for Transactions, Price history, Cash snapshots, Accounts, Instruments, and Investment income. Explicit sort controls preserve sorting. Comparison tables retain columns and use a named scroll region that accepts keyboard focus when content overflows.
 
 ### Native Android
 
@@ -212,7 +216,7 @@ Use labelled Overview, Records, Prices, and Settings tabs on compact widths. Add
 At 840px and above, the existing drawer exposes every destination, including Sync. Respect safe areas and platform text scaling.
 Pages use 20px padding and 16px gaps. Native record cards use 16px internal padding; the valuation surface uses 22px.
 The editor uses a scrolling form and a separate Save footer. Android uses explicit height-based keyboard avoidance to keep the footer above the keyboard.
-The native app has dark and light themes. The yellow valuation surface preserves its graphite content in both.
+The native app has dark and light themes. The graphite valuation surface keeps its yellow total in both.
 
 ## Elevation & Depth
 
@@ -225,14 +229,14 @@ Use the short web control transition and editor arrival only when reduced motion
 
 Use defined panel corners (16px) and compact field and control corners (10px) on web. Native panels use 16dp corners; native fields, buttons, and selectors target 10dp corners.
 Web navigation uses 12px corners; compact trade labels use 6px corners.
-The yellow web band shares the working panel's upper corners. Native cards and selector dialogs share the panel shape.
+Record headings share the working panel’s upper corners. Native cards and selector dialogs share the panel shape.
 Use spacing and group headings inside forms. Avoid nested cards for ordinary field groups.
 
 ## Components
 
 ### Buttons
 
-Primary Save actions use yellow with graphite text. Inside a yellow band, the Add action uses graphite with white text.
+Primary Add and Save actions use yellow with graphite text. Row actions share compact spacing and a visible focus state. Destructive actions use error ink and require confirmation.
 Secondary actions use neutral surfaces or outlined native controls. Light native text controls use graphite for readable contrast.
 Keep visible focus on web controls. Disabled controls retain their label. Native actions provide at least 48px content height where implemented.
 

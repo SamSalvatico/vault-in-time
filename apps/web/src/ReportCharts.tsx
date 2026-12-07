@@ -1,5 +1,6 @@
 import { formatDecimal, formatMoney } from "@financial-life/i18n";
 import { useAppLanguage } from "./AppLanguage.tsx";
+import { DataTable } from "./DataTable.tsx";
 import { useState, type PointerEvent } from "react";
 import { useDesktop } from "./useDesktop.ts";
 import {
@@ -143,14 +144,14 @@ export function AllocationReport({ report }: { report: HoldingsReport }) {
     {groups.length ? <>
       {!percentages && <p className="field-help">{appText("allocationPercentagesAreUnavailable")}</p>}
       <SignedBars rows={groups.map(group => ({ id: group.id, label: group.label, amount: group.value ?? group.knownSubtotal, partial: group.value === null }))} />
-      <div className="table-scroll"><table aria-label={appText("allocationValues")}>
+      <DataTable aria-label={appText("allocationValues")}>
         <thead><tr>{definition.fields.map((field, index) => <SortHeader key={field.id} field={field} view={view} className={index ? "numeric" : undefined}>{field.label}</SortHeader>)}</tr></thead>
         <tbody>{view.rows.map(group => <tr key={group.id}>
           <td>{group.label}</td>
           <td className="numeric">{money(group.value)}{group.value === null && <small>{appText("knownSubtotalValue1Incomplete", { value1: money(group.knownSubtotal) })}</small>}</td>
           <td className="numeric">{group.percentage === null ? appText("unavailable") : formatNumber(group.percentage) + "%"}</td>
         </tr>)}</tbody>
-      </table></div>
+      </DataTable>
     </> : <p className="empty">{appText("noAssetsInThisSelection")}</p>}
   </>;
 }
@@ -167,13 +168,13 @@ export function ProfitLossReport({ report }: { report: HoldingsReport }) {
       {groups.some(group => group.unrealizedProfitLoss === null) && <p className="incomplete">{appText("someHoldingsAreMissingPrices")}</p>}
       <SignedBars profitLoss rows={groups.map(group => ({ id: group.instrumentId, label: group.instrumentName, amount: group.unrealizedProfitLoss ?? group.knownProfitLoss, partial: group.unrealizedProfitLoss === null }))} />
       <TableControls definition={definition} view={view} reportOnly />
-      <div className="table-scroll"><table aria-label={appText("instrumentUnrealizedProfitLoss")}>
+      <DataTable aria-label={appText("instrumentUnrealizedProfitLoss")}>
         <thead><tr>{definition.fields.map((field, index) => <SortHeader key={field.id} field={field} view={view} className={index ? "numeric" : undefined}>{field.label}</SortHeader>)}</tr></thead>
         <tbody>{view.rows.map(group => <tr key={group.instrumentId}>
           <td>{group.instrumentName}</td><td className="numeric">{money(group.remainingCost)}</td>
           <td className="numeric">{money(group.unrealizedProfitLoss)}{group.unrealizedProfitLoss === null && <small>{appText("knownProfitLossValue1Incomplete", { value1: money(group.knownProfitLoss) })}</small>}</td>
         </tr>)}</tbody>
-      </table></div>
+      </DataTable>
     </> : <p className="empty">{appText("noOpenHoldingsAtThisDate")}</p>}
   </>;
 }

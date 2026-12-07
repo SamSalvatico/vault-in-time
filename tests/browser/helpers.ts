@@ -9,15 +9,18 @@ export async function unlockApp(page: Page) {
 }
 export async function openApp(page:Page, path = '/') {
  await page.goto(path);
- await expect(page.locator('h1').first()).not.toHaveText('');
- await expect.poll(async()=>await page.getByRole('heading',{name:'Unlock Vault In Time',exact:true}).isVisible() || await page.locator('.app-interactions').isVisible()).toBe(true);
- if(await page.getByRole('heading',{name:'Unlock Vault In Time',exact:true}).isVisible())await unlockApp(page);
- await expect(page.locator('.app-interactions')).toBeVisible();
+ await waitForWorkspace(page);
 }
 export async function reloadApp(page:Page) {
  await page.reload();
- await expect.poll(async()=>await page.getByRole('heading',{name:'Unlock Vault In Time',exact:true}).isVisible() || await page.locator('.app-interactions').isVisible()).toBe(true);
- if(await page.getByRole('heading',{name:'Unlock Vault In Time',exact:true}).isVisible())await unlockApp(page);
+ await waitForWorkspace(page);
+}
+async function waitForWorkspace(page: Page) {
+ const unlock = page.getByRole('button', { name: 'Unlock', exact: true });
+ const workspace = page.locator('.app-interactions');
+ await expect.poll(async () => await unlock.isVisible() || await workspace.isVisible()).toBe(true);
+ if (await unlock.isVisible()) await unlockApp(page);
+ await expect(workspace).toBeVisible();
 }
 export async function confirmPin(page:Page) {
  const dialog=page.getByRole('dialog',{name:'Confirm with your PIN'});await expect(dialog).toBeVisible();

@@ -1,0 +1,171 @@
+@import '../../../packages/design/signal.css';
+
+@media screen {
+  :root {
+    --sl-color-white: var(--signal-colors-dark-ink);
+    --sl-color-gray-1: var(--signal-colors-dark-ink);
+    --sl-color-gray-2: var(--signal-colors-dark-muted);
+    --sl-color-gray-3: var(--signal-colors-dark-muted);
+    --sl-color-gray-4: var(--signal-colors-dark-outline);
+    --sl-color-gray-5: var(--signal-colors-dark-surface-variant);
+    --sl-color-gray-6: var(--signal-colors-dark-surface);
+    --sl-color-black: var(--signal-colors-dark-canvas);
+    --sl-color-text: var(--sl-color-white);
+    --sl-color-text-accent: var(--sl-color-white);
+    --sl-color-text-invert: var(--signal-colors-graphite);
+    --sl-color-accent: var(--signal-colors-primary);
+    --sl-color-accent-high: var(--sl-color-text-accent);
+    --sl-color-accent-low: var(--sl-color-gray-5);
+    --sl-color-bg-accent: var(--signal-colors-primary);
+    --sl-color-hairline: var(--sl-color-gray-5);
+    --sl-color-hairline-shade: var(--sl-color-gray-5);
+    --sl-font: var(--signal-typography-body-font-family);
+    --sl-text-body: var(--signal-typography-body-font-size);
+    --sl-text-body-sm: var(--signal-typography-small-font-size);
+    --sl-text-code: var(--signal-typography-small-font-size);
+    --sl-text-code-sm: var(--signal-typography-caption-font-size);
+    --sl-text-h1: var(--signal-typography-headline-font-size);
+    --sl-text-h2: var(--signal-typography-title-font-size);
+    --sl-text-h3: var(--signal-typography-body-font-size);
+    --sl-text-h4: var(--signal-typography-body-font-size);
+    --sl-text-h5: var(--signal-typography-small-font-size);
+    --sl-text-h6: var(--signal-typography-label-font-size);
+    --sl-line-height: var(--signal-typography-body-line-height);
+    --sl-line-height-headings: var(--signal-typography-headline-line-height);
+    --sl-content-width: 72ch;
+    --sl-content-gap-y: var(--signal-spacing-4);
+    --guide-focus: var(--signal-colors-dark-outline);
+    --guide-table-heading: var(--signal-colors-dark-surface-variant);
+    --guide-tip-ink: var(--signal-colors-dark-success);
+    --guide-tip-surface: color-mix(in srgb, var(--signal-colors-success) 18%, var(--sl-color-bg));
+    --guide-warning-ink: var(--signal-colors-dark-warning);
+    --guide-warning-surface: var(--signal-colors-dark-warning-background);
+    --guide-error-ink: var(--signal-colors-dark-error-ink);
+    --guide-error-surface: var(--signal-colors-dark-error-background);
+  }
+
+  :root[data-theme='light'] {
+    --sl-color-white: var(--signal-colors-ink);
+    --sl-color-gray-1: var(--signal-colors-ink);
+    --sl-color-gray-2: var(--signal-colors-action-ink);
+    --sl-color-gray-3: var(--signal-colors-muted);
+    --sl-color-gray-4: var(--signal-colors-border-hover);
+    --sl-color-gray-5: var(--signal-colors-border);
+    --sl-color-gray-6: var(--signal-colors-surface-subtle);
+    --sl-color-black: var(--signal-colors-surface);
+    --sl-color-text-accent: var(--signal-colors-action-ink);
+    --sl-color-bg-nav: var(--signal-colors-canvas);
+    --sl-color-bg-sidebar: var(--signal-colors-surface-subtle);
+    --guide-focus: var(--signal-colors-focus);
+    --guide-table-heading: var(--signal-colors-surface-subtle);
+    --guide-tip-ink: var(--signal-colors-success);
+    --guide-tip-surface: var(--signal-colors-trade-buy-surface);
+    --guide-warning-ink: var(--signal-colors-warning);
+    --guide-warning-surface: var(--signal-colors-warning-background);
+    --guide-error-ink: var(--signal-colors-error);
+    --guide-error-surface: var(--signal-colors-error-background);
+  }
+
+  :where(a, button, input, select, summary):focus-visible {
+    outline: 2px solid var(--guide-focus);
+    outline-offset: 2px;
+  }
+
+  .sl-skip-link:focus {
+    border-radius: var(--signal-radius-control);
+    color: var(--signal-colors-graphite);
+    background-color: var(--signal-colors-primary);
+  }
+
+  ::selection {
+    background-color: var(--signal-colors-primary);
+    color: var(--signal-colors-graphite);
+  }
+
+  #_top,
+  .sl-markdown-content :is(h2, h3, h4, h5, h6) {
+    font-weight: var(--signal-typography-title-font-weight);
+    letter-spacing: var(--signal-typography-title-letter-spacing);
+    text-wrap: balance;
+  }
+
+  .sidebar-content a {
+    border-radius: var(--signal-radius-navigation);
+    padding: var(--signal-spacing-2) var(--signal-spacing-3);
+  }
+
+  .sidebar-content a:hover {
+    background-color: var(--sl-color-gray-5);
+  }
+
+  .sidebar-content a[aria-current='page'] {
+    background-color: var(--signal-colors-primary);
+    color: var(--signal-colors-graphite);
+  }
+
+  .pagination-links a {
+    border-radius: var(--signal-radius-control);
+    box-shadow: none;
+  }
+
+  .pagination-links .link-title {
+    font-size: var(--signal-typography-body-font-size);
+    font-weight: var(--signal-typography-label-font-weight);
+  }
+
+  .sl-markdown-content a {
+    text-underline-offset: 0.18em;
+  }
+
+  .sl-markdown-content :is(code, pre) {
+    border-radius: var(--signal-radius-badge);
+  }
+
+  .sl-markdown-content table {
+    width: fit-content;
+    max-width: 100%;
+    font-size: var(--signal-typography-small-font-size);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sl-markdown-content th {
+    background-color: var(--guide-table-heading);
+    font-weight: var(--signal-typography-label-font-weight);
+  }
+
+  .sl-markdown-content :is(th, td) {
+    padding: var(--signal-spacing-2) var(--signal-spacing-3);
+    overflow-wrap: anywhere;
+    vertical-align: top;
+  }
+
+  .starlight-aside {
+    padding: var(--signal-spacing-4);
+    border: 1px solid var(--sl-color-asides-border);
+    border-radius: var(--signal-radius-panel);
+  }
+
+  .starlight-aside--note {
+    --sl-color-asides-text-accent: var(--sl-color-text-accent);
+    --sl-color-asides-border: var(--sl-color-gray-4);
+    background-color: var(--sl-color-gray-6);
+  }
+
+  .starlight-aside--tip {
+    --sl-color-asides-text-accent: var(--guide-tip-ink);
+    --sl-color-asides-border: var(--guide-tip-ink);
+    background-color: var(--guide-tip-surface);
+  }
+
+  .starlight-aside--caution {
+    --sl-color-asides-text-accent: var(--guide-warning-ink);
+    --sl-color-asides-border: var(--guide-warning-ink);
+    background-color: var(--guide-warning-surface);
+  }
+
+  .starlight-aside--danger {
+    --sl-color-asides-text-accent: var(--guide-error-ink);
+    --sl-color-asides-border: var(--guide-error-ink);
+    background-color: var(--guide-error-surface);
+  }
+}

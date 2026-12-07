@@ -51,5 +51,5 @@ test("cached quotes remain readable after reopening during a sync conflict witho
  await expect(page.getByRole("checkbox",{name:"Replace existing price"})).toBeDisabled();
  await expect(page.getByRole("button",{name:"Save selected prices"})).toBeDisabled();
  expect(fetches).toBe(0);expect(commits).toBe(0);
- await page.screenshot({path:".impeccable/review/sync-cached-prices.png",fullPage:true});
+ await page.screenshot({path:test.info().outputPath("sync-cached-prices.png"),fullPage:true});
 });

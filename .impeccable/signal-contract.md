@@ -11,7 +11,7 @@ Make financial records easy to find, compare, and correct. Keep financial facts 
 
 ## OWN-WORLD
 
-Graphite navigation, yellow task markers, white working surfaces, and deliberate rounded geometry form Signal. Use the approved palette, platform sans-serif type, and tabular figures. Panels use approximately 16px web or 16dp native corners. Controls use approximately 10px or 10dp corners. Warning and error states stay distinct from brand yellow.
+Graphite navigation, yellow primary actions, neutral data headings, white working surfaces, and deliberate rounded geometry form Signal. Use the approved palette, platform sans-serif type, and tabular figures. Panels use approximately 16px web or 16dp native corners. Controls use approximately 10px or 10dp corners. Warning and error states stay distinct from brand yellow.
 
 ## STORY
 
@@ -28,3 +28,5 @@ Native Overview leads with the valuation-date control, tracked financial assets,
 ## FORM
 
 Use standard semantic web controls and React Native Paper controls with native modal selection. Keep keyboard focus visible, respect safe areas, support dark mode and text scaling, and use restrained motion with reduced-motion support on web. Financial calculations and stored values remain unchanged. Preserve independent cash snapshots, valuation completeness, observation dates, and the distinction between wealth change and investment return.
+
+The [rollout brief](../docs/platform-design-system.md) records the table and editor rules and their application across the web app, Android companion, and User Guide.

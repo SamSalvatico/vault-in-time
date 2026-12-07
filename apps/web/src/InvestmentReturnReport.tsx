@@ -1,5 +1,6 @@
-import { formatMoney } from "@financial-life/i18n";
+import { appLabel, formatMoney } from "@financial-life/i18n";
 import { useAppLanguage } from "./AppLanguage.tsx";
+import { DataTable } from "./DataTable.tsx";
 import type { ReturnFlow, ReturnGroup, ReturnReport } from "@financial-life/domain/returns";
 import { Decimal } from "@financial-life/domain/finance";
 import { displayDate } from "@financial-life/domain/input";
@@ -54,7 +55,7 @@ export function InvestmentReturnReport({ report, instrumentLink }: {
 
   return <>
     <TableControls definition={instruments} view={instrumentView} reportOnly />
-    <div className="table-scroll"><table aria-label={instruments.label}>
+    <DataTable aria-label={appLabel(appText, instruments.label)}>
       <thead><tr>{instruments.fields.map(field => <SortHeader key={field.id} field={field} view={instrumentView}>{field.label}</SortHeader>)}</tr></thead>
       <tbody>{instrumentView.rows.map(row => <tr key={row.id}>
         <td>{instrumentLink(row.id, row.name)}</td>
@@ -62,11 +63,11 @@ export function InvestmentReturnReport({ report, instrumentLink }: {
           {money(row[field])}
         </td>)}
       </tr>)}</tbody>
-    </table></div>
+    </DataTable>
     <details className="record-details report-detail-disclosure">
       <summary>{appText("cashFlowAudit")}</summary>
       <TableControls definition={audit} view={auditView} reportOnly />
-      <div className="table-scroll"><table aria-label={audit.label}>
+      <DataTable aria-label={appLabel(appText, audit.label)}>
         <thead><tr>{audit.fields.map(field => <SortHeader key={field.id} field={field} view={auditView}>{field.label}</SortHeader>)}</tr></thead>
         <tbody>{auditView.rows.map((row, index) => <tr key={index}>
           <td>{displayDate(row.date)}{row.sourceId && <details className="record-details"><summary>{appText("recordDetails")}</summary><p>{appText("sourceIdSourceid", { sourceId: row.sourceId })}</p></details>}</td>
@@ -74,7 +75,7 @@ export function InvestmentReturnReport({ report, instrumentLink }: {
           <td className="numeric">{row.amount === null ? appText("missingPrice") : money(row.amount)}</td>
           <td>{row.priceDate ? displayDate(row.priceDate) : row.amount === null ? appText("missing") : "—"}</td>
         </tr>)}</tbody>
-      </table></div>
+      </DataTable>
     </details>
   </>;
 }

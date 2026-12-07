@@ -3,15 +3,17 @@ import { useAppLanguage } from "../AppLanguage";
 import {replicaStatus} from '@financial-life/sync/local';
 import { useState } from 'react';
 import {withFinancialWrite} from '@financial-life/sync/access';
-import { Button, Checkbox, Text } from 'react-native-paper';
+import { Button, Checkbox, Text, useTheme } from 'react-native-paper';
 import * as Crypto from 'expo-crypto';
 import type { Database } from '@financial-life/data/database';
 import type { BackupConfiguration, PortableBackup, RestorePreview, RestoreOperation } from '@financial-life/data/backups';
 import { Page, Section, Notice, Row, ErrorMessage } from '../components';
 import { backups } from '../storage';
 import { pickBackup, shareBackup } from '../transfer';
+import type { SignalTheme } from '../theme';
 export function Transfer({db,config,onChanged}:{db:Database;config:BackupConfiguration;onChanged:()=>void}) {
   const { language: appLanguage, t: appText } = useAppLanguage();
+  const { colors } = useTheme<SignalTheme>();
   const [error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[confirmed,setConfirmed]=useState(false);
   const [restoreStatus, setRestoreStatus] = useState<RestoreOperation["status"]>();
   const [pending,setPending]=useState<{raw:unknown;preview:RestorePreview;id:string}|null>(null);
@@ -26,17 +28,17 @@ export function Transfer({db,config,onChanged}:{db:Database;config:BackupConfigu
     <Notice>{appText("exportsAreUnencryptedFinancialBackupsStoreAndShare")}</Notice>
     <Button mode="contained" icon="export" disabled={busy||!!pending} onPress={()=>run(async()=>{await shareBackup(backups.createBackup(db,config));setMessage('Export opened in Android sharing. Choose Files or a destination to retain the backup.');})} contentStyle={{minHeight:48}}>{appText("exportCompleteDataset")}</Button>
     <Button mode="outlined" icon="import" disabled={busy||readOnly||!!pending} onPress={()=>run(async()=>{const raw=await pickBackup();if(raw!==null)preview(raw);},true)} contentStyle={{minHeight:48}}>{appText("chooseJsonBackup")}</Button>
-    <Notice>{appText("importReplacesEveryFinancialRecordAndRetainedDesktop")}</Notice>
+    <Notice tone="warning">{appText("importReplacesEveryFinancialRecordAndRetainedDesktop")}</Notice>
     {pending&&<Section title={appText("reviewReplacement")}>
       <Text>{appLabel(appText, pending.preview.compatibility)}. {appLabel(appText, pending.preview.conversion)}.</Text>
       <Text>{appText("backupCreatedCreatedat", { createdAt: formatTimestamp(appLanguage, pending.preview.incoming.createdAt) })}</Text>
       <Text>{appText("applicationVersionApplicationversion", { applicationVersion: pending.preview.incoming.applicationVersion })}</Text>
       {Object.keys(pending.preview.incoming.counts).map(table=><Row key={table} title={dataRecordLabel(appText, table)} detail={appText('backupRowCounts', { current: pending.preview.current.counts[table] ?? 0, incoming: pending.preview.incoming.counts[table] })}/>)}
       {pending.preview.empty&&<Notice error>{appText("thisBackupIsEmptyReplacementRemovesAllCurrent")}</Notice>}
-      {previewCopy?.warnings.map((warning,index)=><Notice key={index}>{warning}</Notice>)}
-      {previewCopy?.configurationDifferences.map((warning,index)=><Notice key={'config'+index}>{warning}</Notice>)}
+      {previewCopy?.warnings.map((warning,index)=><Notice key={index} tone="warning">{warning}</Notice>)}
+      {previewCopy?.configurationDifferences.map((warning,index)=><Notice key={'config'+index} tone="warning">{warning}</Notice>)}
       <Notice>{appText("theCurrentDatasetWillBecomeTheRecoveryCopy")}</Notice>
-      <Checkbox.Item label={appText("iConfirmReplacementOfThisPhoneSComplete")} status={confirmed?'checked':'unchecked'} onPress={()=>setConfirmed(!confirmed)} disabled={busy}/>
+      <Checkbox.Item color={colors.selection} label={appText("iConfirmReplacementOfThisPhoneSComplete")} status={confirmed?'checked':'unchecked'} onPress={()=>setConfirmed(!confirmed)} disabled={busy}/>
       <Button mode="contained" disabled={busy||readOnly||!confirmed} loading={busy} onPress={()=>run(()=>{
         const result=backups.restoreBackup(db,pending.raw,config,pending.preview.token,pending.id);
         setRestoreStatus(result.status);setPending(null);setConfirmed(false);onChanged();

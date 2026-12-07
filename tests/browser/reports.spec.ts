@@ -47,6 +47,7 @@ test("Reports opens a sold-out instrument in the applied account and period", as
   await page.screenshot({ path: test.info().outputPath("instrument-wide.png"), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  await afterTax.scrollIntoViewIfNeeded();
   await expect(afterTax).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: test.info().outputPath("instrument-narrow.png"), fullPage: true });
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -332,7 +333,7 @@ test("transaction inputs retain exact precision while holdings displays round", 
   await page.getByRole("button", { name: "More columns", exact: true }).click();
   const row = page.getByRole("table", { name: "Saved transactions" }).getByRole("row").filter({ hasText: "rounding-precision" });
   await expect(row.locator('[data-label="Quantity / nominal"]')).toHaveText(quantity);
-  await expect(row.locator('[data-label="Quote"]')).toHaveText(quote);
+  await expect(row.locator('[data-label="Quote"]').getByText(quote, { exact: true })).toBeVisible();
   await expect(row.locator('[data-label="Fee"]')).toHaveText("0.00");
   await row.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(page.getByLabel("Quote", { exact: true })).toHaveValue(quote);

@@ -9,6 +9,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'Vault In Time User Guide',
+      customCss: ['/src/signal.css'],
       sidebar: [
         { label: 'User Guide', slug: '' },
         { slug: 'download-and-install' },

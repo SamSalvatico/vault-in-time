@@ -25,6 +25,9 @@ test('Signal preserves table context, record details, and narrow navigation', as
   await row.getByRole('button',{name:'Edit',exact:true}).click();
   await expect(page.getByLabel('Quantity or nominal amount')).toHaveValue('12.125');
   await expect(row).toHaveClass('selected-record');
+  await row.getByRole('button',{name:'Edit',exact:true}).hover();
+  await expect(row).toHaveCSS('background-color', 'rgb(255, 248, 213)');
+  await expect(row.locator('.row-action-cell')).toHaveCSS('background-color', 'rgb(255, 248, 213)');
   const panel=page.locator('#transactions-editor');
   const panelBox=(await panel.boundingBox())!,tableBox=(await table.boundingBox())!;
   expect(panelBox.x).toBeGreaterThan(tableBox.x);
@@ -49,9 +52,12 @@ test('Signal preserves table context, record details, and narrow navigation', as
   await page.getByRole('button',{name:'Fewer columns',exact:true}).click();
   await page.getByLabel('Sort transactions',{exact:true}).selectOption('quantity');
   await expect(table.locator('tbody tr').first()).toContainText('8.00');
+  const narrowRegion = page.getByRole('region', { name: 'Saved transactions', exact: true });
+  expect(await narrowRegion.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
   await page.screenshot({path:test.info().outputPath('signal-narrow-records.png'),fullPage:true,animations:"disabled"});
   await table.locator('tbody tr').first().getByRole('button',{name:'Edit',exact:true}).click();
   await expect(page.getByLabel('Date',{exact:true})).toBeFocused();
+  await expect(table.locator('tbody tr').first()).toHaveCSS('outline-style', 'solid');
   await page.screenshot({path:test.info().outputPath('signal-narrow-editor.png'),fullPage:true,animations:"disabled"});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
   await page.keyboard.press('Escape');

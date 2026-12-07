@@ -1,6 +1,6 @@
 ---
 name: "Vault In Time"
-description: "Signal for private financial history across web and Android"
+description: "Signal across the web app, Android companion, and User Guide"
 colors:
   primary: "#f4d53f"
   primary-hover: "#e5c62c"
@@ -42,6 +42,13 @@ colors:
   trade-buy-surface: "#edf3ef"
   trade-sell-ink: "#635183"
   trade-sell-surface: "#f1edf8"
+  backdrop: "#00000066"
+  dark-elevated: "#30343f"
+  dark-warning: "#ffb78c"
+  dark-warning-background: "#552a13"
+  dark-success: "#83d6a5"
+  native-outline: "#7a8496"
+  editor-surface: "#f5f5f7"
 typography:
   headline:
     fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
@@ -103,11 +110,6 @@ components:
   button-primary-hover:
     backgroundColor: "{colors.primary-hover}"
     textColor: "{colors.graphite}"
-  button-on-band:
-    backgroundColor: "{colors.graphite}"
-    textColor: "{colors.surface}"
-    rounded: "{rounded.control}"
-    padding: "0.5rem 0.8rem"
   button-secondary:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
@@ -127,10 +129,14 @@ components:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
     rounded: "{rounded.panel}"
-  task-band:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.graphite}"
-    padding: "16px 22px"
+  record-heading:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    padding: "1rem 1.5rem"
+  table-heading:
+    backgroundColor: "{colors.surface-subtle}"
+    textColor: "{colors.muted}"
+    typography: "{typography.caption}"
 ---
 
 # Design System: Vault In Time
@@ -147,7 +153,7 @@ The [Vault In Time brand kit](docs/brand/vault-in-time/README.md) records the co
 Use Vault In Time in full UI labels, VIT in compact headers, and `vault-in-time` in new technical paths.
 The custom lettering stays in the wordmark. Keep platform sans-serif for controls and tabular figures.
 Rules:
-- The Meaning Rule. Brand yellow identifies tasks, selection, and the ending value marker in Reports.
+- The Meaning Rule. Brand yellow identifies primary actions, selection, and key financial figures.
 - The Figure Rule. Keep exact financial values readable and selectable.
 Don't:
 - Don't use brand yellow to imply warning, success, completeness, or recent observations.
@@ -168,3 +174,11 @@ Map: apps/web/src/Entry.tsx
 Map: apps/mobile/src/theme.ts
 Map: .impeccable/signal-contract.md
 Full: .impeccable/design-full.md (read a section when you need its detail)
+
+## Apply Signal
+
+Edit the canonical [Signal tokens](packages/design/tokens.json), then run `node scripts/generate-signal-css.mjs`. The test suite checks the generated CSS against the tokens. Web CSS, Android’s Paper theme, and the User Guide’s Starlight theme map those tokens to platform controls.
+
+Use [DataTable](apps/web/src/DataTable.tsx) for web records, reports, comparisons, previews, and reference tables. Use [RecordSection](apps/web/src/RecordSection.tsx) for saved records with an Add or Edit form. [TableControls](apps/web/src/TableControls.tsx) provides the shared search, filter, sort, and count controls.
+
+Use neutral section and column headers. Keep amounts right-aligned with tabular figures. Use labelled cards for standalone records on narrow screens and contained, keyboard-accessible scrolling for comparisons. Show distinct loading, empty, no-match, and error states.

@@ -393,6 +393,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
                 revision={revision}
                 active={view === "accounts"}
                 loaded={metadataLoaded}
+                loadFailed={Boolean(error)}
                 onPendingChange={setPending}
                 accounts={accounts}
                 onCancelCreate={returnToOverview}
@@ -409,6 +410,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
                 revision={revision}
                 active={view === "instruments"}
                 loaded={metadataLoaded}
+                loadFailed={Boolean(error)}
                 onPendingChange={setPending}
                 accounts={accounts}
                 instruments={instruments}

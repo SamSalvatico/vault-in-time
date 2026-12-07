@@ -36,6 +36,12 @@ test("saved targets drive before/after budgets independently of reports and surv
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: test.info().outputPath("planning-mobile.png"), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  const comparison = page.getByRole("region", { name: "Allocation comparison", exact: true });
+  await expect(comparison).toHaveAttribute("tabindex", "0");
+  await comparison.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => comparison.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+  await expect(comparison.getByRole("columnheader", { name: "Deviation pp" })).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await settings.locator("summary").click();
   await page.getByLabel("Equity target (%)", { exact: true }).fill("49.99");

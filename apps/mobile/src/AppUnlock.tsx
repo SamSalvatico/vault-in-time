@@ -4,7 +4,7 @@ import { Button, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createAppUnlock, type AppUnlock as Controller, type UnlockSnapshot } from './app-unlock';
 import { nativeUnlockPorts } from './app-unlock-native';
-import { Notice } from './components';
+import { Notice, PrimaryAction } from './components';
 import { AppUnlockContext, type UnlockSettings } from './app-unlock-context';
 import { AppLanguageControl, useAppLanguage } from './AppLanguage';
 export { useAppUnlock } from './app-unlock-context';
@@ -66,10 +66,10 @@ export function AppUnlock({ children }: { children: ReactNode }) {
           <Text variant="headlineMedium" accessibilityRole="header">Vault In Time</Text>
           <Text variant="bodyLarge">{t(state.locked ? 'verifyPhoneToOpen' : 'recordsHidden')}</Text>
           {!!state.error && <Notice error>{errorMessage(state.error)}</Notice>}
-          {(!state.ready || state.locked) && <Button mode="contained" icon="lock-outline" loading={state.busy} disabled={state.busy}
-            contentStyle={{ minHeight: 48 }} onPress={() => { void (state.ready ? controller?.unlock() : controller?.initialize()); }}>
+          {(!state.ready || state.locked) && <PrimaryAction icon="lock-outline" loading={state.busy} disabled={state.busy}
+            onPress={() => { void (state.ready ? controller?.unlock() : controller?.initialize()); }}>
             {t(state.ready ? 'unlock' : 'retry')}
-          </Button>}
+          </PrimaryAction>}
           {state.needsDeviceSecurity && <Button mode="outlined" disabled={state.busy} contentStyle={{ minHeight: 48 }}
             onPress={() => { setSettingsError(''); void Linking.sendIntent('android.settings.SECURITY_SETTINGS').catch(() => setSettingsError('Open Android settings and set up a screen lock.')); }}>
             {t('openAndroidSecurity')}

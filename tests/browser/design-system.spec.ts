@@ -1,5 +1,74 @@
-import { openApp } from "./helpers.ts";
+import { openApp, seed } from "./helpers.ts";
 import { test, expect } from "./fixtures.ts";
+
+test("a failed saved-price load stays visible when the editor closes", async ({ page }) => {
+  await page.route("**/api/prices", route => route.fulfill({
+    status: 500,
+    json: { errors: [{ message: "Saved prices could not be loaded." }] },
+  }));
+  await openApp(page);
+  await page.getByRole("navigation").getByRole("button", { name: "Price history", exact: true }).click();
+  const error = page.getByRole("alert").filter({ hasText: "Saved prices could not be loaded." });
+  await expect(error).toBeVisible();
+  await page.getByRole("button", { name: "Add price", exact: true }).click();
+  await page.locator("#prices-editor").getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(error).toBeVisible();
+  await expect(page.getByText("Loading saved data…", { exact: true })).toBeHidden();
+});
+
+test("Accounts and Price history share the saved-record design and edit beside the table", async ({ page, request }) => {
+  const { a, i } = await seed(request, "shared-layout-" + "LongRecordName".repeat(4));
+  const price = await request.post("/api/batches", { data: { kind: "prices", rows: [{ instrumentId: i.id, date: "2025-01-03", quote: "25" }] } });
+  expect(price.ok()).toBe(true);
+  await openApp(page);
+
+  for (const screen of [
+    { destination: "Accounts", title: "Saved accounts", add: "Add account", table: "Accounts", record: a.name, edit: "Edit account", input: "Account name", cancel: "Cancel account edit" },
+    { destination: "Price history", title: "Saved prices", add: "Add price", table: "Saved prices", record: i.name, edit: "Edit", input: "Quote", cancel: "Cancel edit · Esc" },
+  ]) {
+    await page.getByRole("navigation").getByRole("button", { name: screen.destination, exact: true }).click();
+    const heading = page.getByRole("heading", { name: screen.title, exact: true });
+    const add = page.getByRole("button", { name: screen.add, exact: true });
+    await expect(heading.locator("..")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(add).toHaveCSS("background-color", "rgb(244, 213, 63)");
+
+    const table = page.getByRole("table", { name: screen.table, exact: true });
+    await expect(page.getByRole("region", { name: screen.table, exact: true }).getByRole("table")).toBeVisible();
+    await expect(table.getByRole("columnheader").first()).toHaveCSS("background-color", "rgb(241, 242, 244)");
+    const edit = table.getByRole("row").filter({ hasText: screen.record }).getByRole("button", { name: screen.edit, exact: true });
+    await edit.click();
+    const input = page.getByRole("textbox", { name: screen.input, exact: true });
+    await expect(input).toBeVisible();
+    const region = page.getByRole("region", { name: screen.table, exact: true });
+    expect((await input.boundingBox())!.x).toBeGreaterThan((await region.boundingBox())!.x + (await region.boundingBox())!.width);
+    if (screen.destination === "Accounts") {
+      const institution = table.getByRole("columnheader", { name: "Institution", exact: true });
+      expect((await institution.boundingBox())!.width).toBeGreaterThanOrEqual(112);
+    }
+    await page.getByRole("button", { name: screen.cancel, exact: true }).click();
+    await expect(edit).toBeFocused();
+  }
+});
+
+test("narrow saved records keep labelled cards, sorting, and actions", async ({ page, request }) => {
+  const { a } = await seed(request, "narrow-record-" + "LongAccountName".repeat(4));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openApp(page);
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Accounts", exact: true }).click();
+
+  const region = page.getByRole("region", { name: "Accounts", exact: true });
+  const row = region.getByRole("row").filter({ hasText: a.name });
+  await expect(row.getByRole("cell").filter({ hasText: a.name })).toHaveAttribute("data-label", "Name");
+  await expect(page.getByRole("combobox", { name: "Sort records", exact: true })).toBeVisible();
+  const edit = row.getByRole("button", { name: "Edit account", exact: true });
+  await expect(edit).toBeVisible();
+  expect(await region.evaluate(element => element.scrollWidth)).toBe(await region.evaluate(element => element.clientWidth));
+  await edit.click();
+  const input = page.getByRole("textbox", { name: "Account name", exact: true });
+  await expect(input).toHaveValue(a.name);
+  expect((await input.boundingBox())!.y).toBeLessThan((await region.boundingBox())!.y);
+});
 
 test("instrument provider disclosure works with the keyboard and preserves configuration and CSV IDs", async ({ page, request }) => {
   const instrument = await (await request.post("/api/instruments", { data: {

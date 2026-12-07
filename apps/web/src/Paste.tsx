@@ -1,5 +1,6 @@
 import { appLabel } from "@financial-life/i18n";
 import { useAppLanguage } from "./AppLanguage.tsx";
+import { DataTable } from "./DataTable.tsx";
 import { useFinancialReadOnly } from "./financial-access.tsx";
 import { DateInput } from "./DateInput.tsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -239,8 +240,7 @@ export function Paste({
       {raw.length > 0 && (
         <>
           <p className="field-help">{appText("correctCellsBelowThenReviewChangesForA")}</p>
-          <div className="table-scroll">
-            <table aria-label={appText("pastePreview")}>
+          <DataTable aria-label={appText("pastePreview")}>
               <thead>
                 <tr>
                   <th>{appText("row")}</th>
@@ -340,8 +340,7 @@ export function Paste({
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+          </DataTable>
           {duplicates.length > 0 && (
             <div className="duplicate-review">
               <h3>{appText("potentialDuplicateTransactions")}</h3>

@@ -688,14 +688,6 @@
       "refersTo": "button-primary"
     },
     {
-      "name": "Action on task band",
-      "kind": "button",
-      "description": "Contrasting Add action inside a yellow task band.",
-      "html": "<button class=\"ds-on-band\">Add transaction</button>",
-      "css": ".ds-on-band {font:600 1rem/1.3 var(--font-body,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif);background:var(--graphite,#20232b);color:#fff;border:1px solid var(--graphite,#20232b);border-radius:var(--radius-control,10px);padding:var(--space-2,0.5rem) 0.8rem;cursor:pointer;} .ds-on-band:hover,.ds-on-band:active {background:#353944;border-color:#353944;} .ds-on-band:focus-visible {outline:var(--focus-ring,3px solid #7655c8);outline-offset:var(--focus-offset,3px);}",
-      "refersTo": "button-on-band"
-    },
-    {
       "name": "Secondary action",
       "kind": "button",
       "refersTo": "button-secondary",
@@ -729,9 +721,9 @@
     {
       "name": "Working panel",
       "kind": "card",
-      "description": "White records surface with the Signal task band.",
-      "html": "<section class=\"ds-panel\"><header>Saved transactions</header><p>Instrument · Date · Account</p></section>",
-      "css": ".ds-panel {font-family:var(--font-body,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif);border-radius:16px;background:var(--surface,#fff);color:var(--ink,#20232b);overflow:hidden;} .ds-panel header {background:var(--brand,#f4d53f);padding:16px 22px;font-weight:650;} .ds-panel p {padding:20px;margin:0;}",
+      "description": "Neutral saved-record heading with a yellow primary Add action.",
+      "html": "<section class=\"ds-panel\"><header><strong>Saved transactions</strong><button>Add transaction</button></header><p>Instrument · Date · Account</p></section>",
+      "css": ".ds-panel {font-family:var(--font-body,system-ui,sans-serif);border:1px solid var(--border,#e1e4ea);border-radius:16px;background:var(--surface,#fff);color:var(--ink,#20232b);} .ds-panel header {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 24px;border-bottom:1px solid var(--border,#e1e4ea);} .ds-panel button {font:inherit;font-weight:600;padding:8px 12px;border:0;border-radius:10px;background:var(--brand,#f4d53f);color:var(--graphite,#20232b);} .ds-panel button:focus-visible {outline:3px solid var(--focus,#7655c8);outline-offset:3px;} .ds-panel p {padding:24px;margin:0;}",
       "refersTo": "working-panel"
     },
     {
@@ -744,16 +736,16 @@
     {
       "name": "Valuation surface",
       "kind": "custom",
-      "description": "Native Overview uses a yellow surface in light and dark modes.",
+      "description": "Android Overview uses a graphite valuation surface with a yellow tracked-assets figure.",
       "html": "<section class=\"ds-valuation\"><h3>Tracked financial assets</h3><strong>125,640.00 EUR</strong><dl><div><dt>Investments</dt><dd>110,640.00 EUR</dd></div><div><dt>Cash</dt><dd>15,000.00 EUR</dd></div></dl></section>",
-      "css": ".ds-valuation {display:grid;gap:8px;font-family:Roboto,system-ui,sans-serif;padding:18px;border-radius:16px;background:#f4d53f;color:#20232b;} .ds-valuation h3 {margin:0;font-size:16px;line-height:24px;font-weight:500;} .ds-valuation strong {font-size:32px;line-height:40px;font-weight:700;font-variant-numeric:tabular-nums;} .ds-valuation dl {display:flex;flex-wrap:wrap;gap:20px;margin:0;} .ds-valuation dl div {display:grid;gap:2px;} .ds-valuation dt {font-size:12px;line-height:16px;} .ds-valuation dd {margin:0;font-size:14px;line-height:20px;font-variant-numeric:tabular-nums;}"
+      "css": ".ds-valuation {display:grid;gap:8px;font-family:Roboto,system-ui,sans-serif;padding:18px;border-radius:16px;background:#20232b;color:#fff;} .ds-valuation h3 {margin:0;font-size:16px;line-height:24px;font-weight:500;} .ds-valuation strong {color:#f4d53f;font-size:32px;line-height:40px;font-weight:700;font-variant-numeric:tabular-nums;} .ds-valuation dl {display:flex;flex-wrap:wrap;gap:20px;margin:0;} .ds-valuation dl div {display:grid;gap:2px;} .ds-valuation dt {font-size:12px;line-height:16px;} .ds-valuation dd {margin:0;font-size:14px;line-height:20px;font-variant-numeric:tabular-nums;}"
     }
   ],
   "narrative": {
     "northStar": "Signal",
-    "overview": "Signal gives financial records a clear hierarchy through graphite navigation, yellow task surfaces, and white working panels. Defined corners and compact controls support repeated entry and comparison.\n\nThe same visual language serves the responsive web application and native Android companion. Platform controls preserve familiar interaction. Financial figures, source dates, and recovery actions remain more prominent than decoration.",
+    "overview": "Signal gives financial records a clear hierarchy through graphite navigation, yellow primary actions, and neutral working panels. Defined corners and compact controls support repeated entry and comparison.\n\nThe same visual language serves the web app, Android companion, and User Guide. Platform controls preserve familiar interaction. Financial figures, source dates, and recovery actions remain more prominent than decoration.",
     "keyCharacteristics": [
-      "Graphite navigation and yellow task surfaces.",
+      "Graphite navigation, neutral headers, and yellow primary actions.",
       "Defined panels with compact, labelled controls.",
       "Platform sans-serif typography and tabular financial figures.",
       "Visible observation dates, financial context, and keyboard focus."
@@ -761,7 +753,7 @@
     "rules": [
       {
         "name": "The Meaning Rule",
-        "body": "Brand yellow identifies tasks, selection, and the ending value marker in Reports. It never proves that a valuation is complete, current, or successful.",
+        "body": "Brand yellow identifies primary actions, selection, and key financial figures.",
         "section": "colors"
       },
       {

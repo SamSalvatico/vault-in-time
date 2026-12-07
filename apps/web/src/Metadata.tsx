@@ -1,3 +1,5 @@
+import { DataTable } from "./DataTable.tsx";
+import { RecordSection } from "./RecordSection.tsx";
 import { type Translator, appLabel } from "@financial-life/i18n";
 import { useAppLanguage } from "./AppLanguage.tsx";
 import { useFinancialReadOnly } from "./financial-access.tsx";
@@ -24,6 +26,7 @@ type PageProps = {
   revision: number;
   active: boolean;
   loaded: boolean;
+  loadFailed: boolean;
 };
 
 function useMetadataDraft<T>(initial: T | (() => T), guided: boolean) {
@@ -143,7 +146,7 @@ const accountBlank = {
   holdsCash: true,
 };
 
-export function Accounts({ accounts, onSaved, onPendingChange, revision, active, loaded, onCreated, onCancelCreate }: PageProps & {
+export function Accounts({ accounts, onSaved, onPendingChange, revision, active, loaded, loadFailed, onCreated, onCancelCreate }: PageProps & {
   onCreated?: (account: Account) => void;
 }) {
   const { t: appText } = useAppLanguage();
@@ -189,20 +192,8 @@ export function Accounts({ accounts, onSaved, onPendingChange, revision, active,
     });
   }
 
-  return (
-    <section>
-      <h1>{appText("accounts")}</h1>
-      <p>{appText("useAUniqueNameForEachBankOr")}</p>
-      <RecordMessages error={error} status={status} observationError={observations.failed} />
-      <section aria-label={appText("accounts")}>
-        {!guided && <div className="record-heading">
-          <h2>{appText("savedAccounts")}</h2>
-          <button disabled={readOnly} ref={accountEditor.toggleRef} type="button" aria-expanded={accountEditor.isOpen} aria-controls="account-editor"
-            onClick={(e) => accountEditor.isOpen ? accountEditor.close() : accountEditor.show(e.currentTarget)}>
-            {accountEditor.isOpen ? appText("hideAccountForm") : appText("addAccount")}
-          </button>
-        </div>}
-        <div ref={accountEditor.panelRef} id="account-editor" hidden={!guided && !accountEditor.isOpen} className="record-editor">
+  const editorPanel = (
+        <div ref={accountEditor.panelRef} id="account-editor" hidden={!guided && !accountEditor.isOpen} className={guided ? "record-editor" : "record-editor record-editor-panel"}>
           <h3>{accountId ? appText("editAccount") : appText("newAccount")}</h3>
           <form
             aria-label={appText("accountForm")}
@@ -265,11 +256,25 @@ export function Accounts({ accounts, onSaved, onPendingChange, revision, active,
             </div>
           </form>
         </div>
-      {!guided && <>
-      {loaded && <TableControls definition={accountDefinition} view={accountView} />}
-      {accounts.length ? (
-        <div className="table-scroll">
-          <table className="accounts-table" aria-label={appText("accounts")}>
+  );
+
+  return (
+    <section>
+      <h1>{appText("accounts")}</h1>
+      <p>{appText("useAUniqueNameForEachBankOr")}</p>
+      <RecordMessages error={error} status={status} observationError={observations.failed} />
+      {guided ? editorPanel : (
+        <RecordSection heading={<h2>{appText("savedAccounts")}</h2>} actions={
+          <button className="primary" disabled={readOnly} ref={accountEditor.toggleRef} type="button" aria-expanded={accountEditor.isOpen} aria-controls="account-editor"
+            onClick={(e) => accountEditor.isOpen ? accountEditor.close() : accountEditor.show(e.currentTarget)}>
+            {accountEditor.isOpen ? appText("hideAccountForm") : appText("addAccount")}
+          </button>
+        } editor={editorPanel}>
+      {loaded && <TableControls definition={accountDefinition} view={accountView} cardSortLabel={appText("sortRecords")} />}
+      {!loaded ? (
+        !loadFailed && <p role="status">{appText("loadingSavedData")}</p>
+      ) : accounts.length ? (
+          <DataTable cards className="accounts-table" aria-label={appText("accounts")}>
             <thead>
               <tr>
                 <SortHeader field={accountDefinition.fields.find(field => field.id === "name")!} view={accountView}>{appText("name")}</SortHeader>
@@ -278,29 +283,29 @@ export function Accounts({ accounts, onSaved, onPendingChange, revision, active,
                 <SortHeader field={accountDefinition.fields.find(field => field.id === "holdsCash")!} view={accountView}>{appText("holdsCash")}</SortHeader>
                 <SortHeader field={accountDefinition.fields.find(field => field.id === "trackingStart")!} view={accountView}>{appText("trackingDates")}</SortHeader>
                 <SortHeader field={accountDefinition.fields.find(field => field.id === "latestSnapshot")!} view={accountView}>{appText("latestSnapshot")}</SortHeader>
-                <th className="row-action-cell">{appText("actions")}</th>
+                <th className="row-action-cell" scope="col">{appText("actions")}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {accountView.rows.map((a) => (
-                <tr key={a.id}>
-                  <td>
-                    {a.name}
+                <tr role="row" key={a.id} className={accountId === a.id ? "selected-record" : undefined}>
+                  <td role="cell" className="record-identity" data-label={appText("name")}>
+                    <strong id={"account-row-" + a.id}>{a.name}</strong>
                     <details className="record-details"><summary>{appText("csvId")}</summary><code>{a.id}</code></details>
                   </td>
-                  <td>{a.institution}</td>
-                  <td>{a.kind}</td>
-                  <td>{a.holdsCash ? appText("yes") : appText("no")}</td>
-                  <td>
+                  <td role="cell" data-label={appText("institution")}>{a.institution}</td>
+                  <td role="cell" data-label={appText("kind")}>{a.kind}</td>
+                  <td role="cell" data-label={appText("holdsCash")}>{a.holdsCash ? appText("yes") : appText("no")}</td>
+                  <td role="cell" data-label={appText("trackingDates")}>
                     {a.trackingStart
                       ? displayDate(a.trackingStart)
                       : appText("openStart")}{" "}
                     – {a.trackingEnd ? displayDate(a.trackingEnd) : appText("openEnd")}
                   </td>
-                  <td>{a.holdsCash ? observationDate(observations, a.id, "No snapshot", !a.trackingEnd || a.trackingEnd > today, appText) : appText("notApplicable")}</td>
-                  <td className="row-action-cell">
+                  <td role="cell" data-label={appText("latestSnapshot")}>{a.holdsCash ? observationDate(observations, a.id, "No snapshot", !a.trackingEnd || a.trackingEnd > today, appText) : appText("notApplicable")}</td>
+                  <td role="cell" className="row-action-cell">
                     <div className="row-actions">
-                      <button
+                      <button aria-describedby={"account-row-" + a.id}
                         onClick={(e) => {
                           accountEditor.show(e.currentTarget);
                           const { id, ...fields } = a;
@@ -316,19 +321,18 @@ export function Accounts({ accounts, onSaved, onPendingChange, revision, active,
                           });
                         }}
                       >{appText("editAccount")}</button>
-                      <button disabled={readOnly} onClick={() => void remove(a.id)}>{appText("deleteAccount")}</button>
+                      <button className="danger-action" disabled={readOnly} aria-describedby={"account-row-" + a.id} onClick={() => void remove(a.id)}>{appText("deleteAccount")}</button>
                     </div>
                   </td>
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+          </DataTable>
       ) : (
         <p className="empty">{appText("noAccountsRecorded")}</p>
       )}
-      </>}
-      </section>
+        </RecordSection>
+      )}
     </section>
   );
 }
@@ -347,7 +351,7 @@ const instrumentBlank = {
 };
 
 export function Instruments({
-  accounts, instruments, onSaved, onPendingChange, revision, active, loaded, onOpenGuide, onOpenTaxRules, onCreated, onCancelCreate,
+  accounts, instruments, onSaved, onPendingChange, revision, active, loaded, loadFailed, onOpenGuide, onOpenTaxRules, onCreated, onCancelCreate,
 }: PageProps & {
   instruments: Instrument[];
   onCreated?: (instrument: Instrument) => void;
@@ -407,20 +411,8 @@ export function Instruments({
     });
   }
 
-  return (
-    <section>
-      <h1>{appText("instruments")}</h1>
-      <p>{appText("useOneInstrumentForEachInvestmentEvenIf")}</p>
-      <RecordMessages error={error} status={status} observationError={observations.failed} />
-      <section aria-label={appText("instruments")}>
-        {!guided && <div className="record-heading">
-          <h2 id="instrument-settings" tabIndex={-1} onFocus={() => instrumentEditor.reveal()}>{appText("savedInstruments")}</h2>
-          <button disabled={readOnly} ref={instrumentEditor.toggleRef} type="button" aria-expanded={instrumentEditor.isOpen} aria-controls="instrument-editor"
-            onClick={(e) => instrumentEditor.isOpen ? instrumentEditor.close() : instrumentEditor.show(e.currentTarget)}>
-            {instrumentEditor.isOpen ? appText("hideInstrumentForm") : appText("addInstrument")}
-          </button>
-        </div>}
-        <div ref={instrumentEditor.panelRef} id="instrument-editor" hidden={!guided && !instrumentEditor.isOpen} className="record-editor">
+  const editorPanel = (
+        <div ref={instrumentEditor.panelRef} id="instrument-editor" hidden={!guided && !instrumentEditor.isOpen} className={guided ? "record-editor" : "record-editor record-editor-panel"}>
           <h3>{instrumentId ? appText("editInstrument") : appText("newInstrument")}</h3>
           <form
             aria-label={appText("instrumentForm")}
@@ -537,11 +529,25 @@ export function Instruments({
             </div>
           </form>
         </div>
-      {!guided && <>
-      {loaded && <TableControls definition={instrumentDefinition} view={instrumentView} />}
-      {instruments.length ? (
-        <div className="table-scroll">
-          <table className="instruments-table" aria-label={appText("instruments")}>
+  );
+
+  return (
+    <section>
+      <h1>{appText("instruments")}</h1>
+      <p>{appText("useOneInstrumentForEachInvestmentEvenIf")}</p>
+      <RecordMessages error={error} status={status} observationError={observations.failed} />
+      {guided ? editorPanel : (
+        <RecordSection heading={<h2 id="instrument-settings" tabIndex={-1} onFocus={() => instrumentEditor.reveal()}>{appText("savedInstruments")}</h2>} actions={
+          <button className="primary" disabled={readOnly} ref={instrumentEditor.toggleRef} type="button" aria-expanded={instrumentEditor.isOpen} aria-controls="instrument-editor"
+            onClick={(e) => instrumentEditor.isOpen ? instrumentEditor.close() : instrumentEditor.show(e.currentTarget)}>
+            {instrumentEditor.isOpen ? appText("hideInstrumentForm") : appText("addInstrument")}
+          </button>
+        } editor={editorPanel}>
+      {loaded && <TableControls definition={instrumentDefinition} view={instrumentView} cardSortLabel={appText("sortRecords")} />}
+      {!loaded ? (
+        !loadFailed && <p role="status">{appText("loadingSavedData")}</p>
+      ) : instruments.length ? (
+          <DataTable cards className="instruments-table" aria-label={appText("instruments")}>
             <thead>
               <tr>
                 <SortHeader field={instrumentDefinition.fields.find(field => field.id === "name")!} view={instrumentView}>{appText("nameIsin")}</SortHeader>
@@ -552,27 +558,28 @@ export function Instruments({
                 <SortHeader field={instrumentDefinition.fields.find(field => field.id === "defaultBrokerId")!} view={instrumentView}>{appText("defaultBroker")}</SortHeader>
                 <SortHeader field={instrumentDefinition.fields.find(field => field.id === "quotation")!} view={instrumentView}>{appText("quotation")}</SortHeader>
                 <SortHeader field={instrumentDefinition.fields.find(field => field.id === "latestPrice")!} view={instrumentView}>{appText("latestPrice")}</SortHeader>
-                <th className="row-action-cell">{appText("actions")}</th>
+                <th className="row-action-cell" scope="col">{appText("actions")}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {instrumentView.rows.map((i) => (
-                <tr key={i.id}>
-                  <td>
-                    {i.name}
+                <tr role="row" key={i.id} className={instrumentId === i.id ? "selected-record" : undefined}>
+                  <td role="cell" className="record-identity" data-label={appText("nameIsin")}>
+                    <strong>{i.name}</strong>
+                    <span hidden id={"instrument-row-" + i.id}>{i.name} · {i.isin || i.id}</span>
                     <small>{i.isin || appText("noIsin")}</small>
                     <details className="record-details"><summary>{appText("csvId")}</summary><code>{i.id}</code></details>
                   </td>
-                  <td>{i.eodhdTicker || appText("notSet")}</td>
-                  <td>{i.eodhdExchange || appText("notSet")}</td>
-                  <td>{i.assetType}</td>
-                  <td>{exposureLabels[i.exposure]}</td>
-                  <td>{accounts.find((a) => a.id === i.defaultBrokerId)?.name ?? appText("notAssigned")}</td>
-                  <td>{i.quotation === "percentage" ? appText("percentageOfNominal") : appText("eurPerUnit")}</td>
-                  <td>{observationDate(observations, i.id, "No price", !observations.dates?.fullySold?.has(i.id), appText)}</td>
-                  <td className="row-action-cell">
+                  <td role="cell" data-label={appText("ticker")}>{i.eodhdTicker || appText("notSet")}</td>
+                  <td role="cell" data-label={appText("exchange")}>{i.eodhdExchange || appText("notSet")}</td>
+                  <td role="cell" data-label={appText("type")}>{i.assetType}</td>
+                  <td role="cell" data-label={appText("exposure")}>{exposureLabels[i.exposure]}</td>
+                  <td role="cell" data-label={appText("defaultBroker")}>{accounts.find((a) => a.id === i.defaultBrokerId)?.name ?? appText("notAssigned")}</td>
+                  <td role="cell" data-label={appText("quotation")}>{i.quotation === "percentage" ? appText("percentageOfNominal") : appText("eurPerUnit")}</td>
+                  <td role="cell" data-label={appText("latestPrice")}>{observationDate(observations, i.id, "No price", !observations.dates?.fullySold?.has(i.id), appText)}</td>
+                  <td role="cell" className="row-action-cell">
                     <div className="row-actions">
-                      <button disabled={readOnly} aria-label={appText("editInstrument")}
+                      <button disabled={readOnly} aria-describedby={"instrument-row-" + i.id} aria-label={appText("editInstrument")}
                         onClick={(e) => {
                           instrumentEditor.show(e.currentTarget);
                           setInstrumentId(i.id);
@@ -587,7 +594,7 @@ export function Instruments({
                       >
                         {desktop ? appText("edit") : appText("editInstrument")}
                       </button>
-                      <button disabled={readOnly} aria-label={appText("deleteInstrument")} onClick={() => void remove(i.id)}>
+                      <button className="danger-action" disabled={readOnly} aria-describedby={"instrument-row-" + i.id} aria-label={appText("deleteInstrument")} onClick={() => void remove(i.id)}>
                         {desktop ? appText("delete") : appText("deleteInstrument")}
                       </button>
                     </div>
@@ -595,13 +602,12 @@ export function Instruments({
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+          </DataTable>
       ) : (
         <p className="empty">{appText("noInstrumentsRecorded")}</p>
       )}
-      </>}
-      </section>
+        </RecordSection>
+      )}
     </section>
   );
 }

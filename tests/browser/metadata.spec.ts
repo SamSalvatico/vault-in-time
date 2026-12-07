@@ -123,7 +123,9 @@ test("both management pages show stale observations using the configured cutoff"
   await expect(refreshed.getByText("Stale", { exact: true })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("freshness-desktop.png"), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("columnheader", { name: "Latest snapshot", exact: true }).scrollIntoViewIfNeeded();
+  const snapshot = refreshed.locator('[data-label="Latest snapshot"]');
+  await expect(snapshot).toContainText("27/11/2026");
+  await snapshot.scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath("freshness-mobile.png"), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });

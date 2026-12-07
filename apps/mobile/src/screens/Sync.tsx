@@ -4,7 +4,7 @@ import { useAppLanguage } from "../AppLanguage";
 import { useEffect, useRef, useState } from "react";
 import { setStringAsync } from "expo-clipboard";
 import { AppState, View } from "react-native";
-import { Button, Checkbox, Text, List, Switch } from "react-native-paper";
+import { Button, Checkbox, Text, List, Switch, useTheme } from "react-native-paper";
 import type { Database } from "@financial-life/data/database";
 import { mobileSync } from "../sync/runtime";
 import { AndroidPairingHost } from "../sync/android-device-pairing";
@@ -26,6 +26,7 @@ import type {
 } from "@financial-life/sync/presentation";
 import { Page, Section, Notice, Field, Row, ErrorMessage } from "../components";
 import { shareJson } from "../transfer";
+import type { SignalTheme } from "../theme";
 export function Sync({
   db,
   onChanged,
@@ -36,6 +37,7 @@ export function Sync({
   active: boolean;
 }) {
   const { language: appLanguage, t: appText } = useAppLanguage();
+  const { colors } = useTheme<SignalTheme>();
   const sync = mobileSync(db),
     status = sync.status();
   const [busy, setBusy] = useState(false),
@@ -178,6 +180,7 @@ export function Sync({
           descriptionNumberOfLines={0}
           right={() => <Switch
             accessibilityLabel={appText("automaticSync")}
+            color={colors.selection}
             disabled={busy}
             value={status.automaticSync}
             onValueChange={(enabled) => void run(() => { sync.setAutomaticSync(enabled); })}
@@ -522,6 +525,7 @@ export function Sync({
           ))}
           <Notice>{appText("theCurrentDatasetAndPendingReplicaStateWill")}</Notice>
           <Checkbox.Item
+            color={colors.selection}
             label={appText("retainARecoveryCopyAndReplaceThisPhone")}
             status={confirmed ? "checked" : "unchecked"}
             disabled={busy}

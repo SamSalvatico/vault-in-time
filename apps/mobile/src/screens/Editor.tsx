@@ -15,8 +15,9 @@ import type { TransactionInput, AssetType, Exposure, Transaction, RowError } fro
 import { assetTypes, exposuresByAssetType, exposureLabels, DomainError } from '@financial-life/domain/contracts';
 import { parseDecimal } from '@financial-life/domain/input';
 import type { InstrumentTaxSetting } from '@financial-life/domain/sale-tax';
-import { Field, Choice, SearchChoice, Notice, confirm, ErrorMessage, styles } from '../components';
+import { Field, Choice, SearchChoice, Notice, PrimaryAction, confirm, ErrorMessage, styles } from '../components';
 import { today } from '../storage';
+import type { SignalTheme } from '../theme';
 import type { EditRequest } from './Records';
 import { updateForm } from '../forms';
 import type { Form } from '../forms';
@@ -67,7 +68,7 @@ export function Editor({ db, request, onClose, onSaved, active = true, onCreateI
     : []);
   const [initial]=useState(()=>initialForm(request,taxHistory)),[form,setForm]=useState(initial),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [saveId]=useState(Crypto.randomUUID),[generation]=useState(()=>datasetGeneration(db));const submitting=useRef(false);
-  const theme=useTheme(),readOnly=replicaStatus(db).blocked;
+  const theme=useTheme<SignalTheme>(),readOnly=replicaStatus(db).blocked;
   const [optionalOpen,setOptionalOpen]=useState(false);
   const [fieldError, setFieldError] = useState<RowError>();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -134,7 +135,7 @@ export function Editor({ db, request, onClose, onSaved, active = true, onCreateI
   }
   const field=(key:string,label:string,decimal=false)=>withTransactionError(key,<Field key={key} label={appLabel(appText, label)} value={String(form[key]??'')} decimal={decimal} date={key==='date'||key==='taxEffectiveDate'?'required':key==='trackingStart'||key==='trackingEnd'?'optional':undefined} onChange={value=>set(key,value)}/>);
   const choice=(key:string,label:string,options:{value:string;label:string}[])=>(key==='accountId'||key==='instrumentId')?<SearchChoice label={appLabel(appText, label)} value={String(form[key])} options={options} onChange={value=>set(key,value)}/>:<Choice label={appLabel(appText, label)} value={String(form[key])} options={key === "defaultBrokerId" ? options.map(option => option.value ? option : { ...option, label: appLabel(appText, option.label) }) : options.map(option => ({ ...option, label: appLabel(appText, option.label) }))} onChange={value=>set(key,value)}/>;
-  const check=(key:string,label:string,disabled=false)=><Checkbox.Item label={appLabel(appText, label)} status={form[key]?'checked':'unchecked'} disabled={disabled} onPress={()=>set(key,!form[key])} style={{minHeight:48}}/>;
+  const check=(key:string,label:string,disabled=false)=><Checkbox.Item color={theme.colors.selection} label={appLabel(appText, label)} status={form[key]?'checked':'unchecked'} disabled={disabled} onPress={()=>set(key,!form[key])} style={{minHeight:48}}/>;
   function apply(remove=false){
     if(submitting.current)return;submitting.current=true;setBusy(true);setError('');setFieldError(undefined);
     try {
@@ -298,8 +299,8 @@ export function Editor({ db, request, onClose, onSaved, active = true, onCreateI
     {readOnly&&<Notice>{appText("readOnlyResolveConflictsInSyncBeforeSaving")}</Notice>}
     <Button mode="outlined" onPress={close} disabled={busy} contentStyle={{minHeight:48}}>{appText("cancel")}</Button>
     {row&&<Button textColor={theme.colors.error} onPress={()=>confirm(appText, appText("deleteNamed", { name: recordName }), appText("deleteRecordHelp"), () => apply(true), true)} disabled={busy||readOnly} contentStyle={{minHeight:48}}>{appText("deleteTitle", { title: recordName })}</Button>}
-  </ScrollView><View style={{padding:16,gap:8,backgroundColor:theme.colors.surface}}>
+  </ScrollView><View style={[styles.item, {backgroundColor:theme.colors.surface}]}>
     {error&&<Text accessibilityRole="alert" style={{color:theme.colors.error}}>{error}</Text>}
-    <Button mode="contained" buttonColor={theme.colors.primaryContainer} textColor={theme.colors.onPrimaryContainer} onPress={()=>apply()} disabled={busy||readOnly} loading={busy} contentStyle={{minHeight:48}}>{appText("saveTitle", { title: recordName })}</Button>
+    <PrimaryAction onPress={()=>apply()} disabled={busy||readOnly} loading={busy}>{appText("saveTitle", { title: recordName })}</PrimaryAction>
   </View></KeyboardAvoidingView>;
 }

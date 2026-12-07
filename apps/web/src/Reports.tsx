@@ -1,5 +1,6 @@
 import { formatDecimal, formatMoney } from "@financial-life/i18n";
 import { useAppLanguage } from "./AppLanguage.tsx";
+import { DataTable } from "./DataTable.tsx";
 import type { ReturnReport } from "@financial-life/domain/returns";
 import { InvestmentReturnReport } from "./InvestmentReturnReport.tsx";
 import type { RealizedReport as RealizedReportData } from "@financial-life/domain/realized";
@@ -308,8 +309,7 @@ export function Reports({
               <summary>{appText("viewSourceData")}</summary>
               <h3>{appText("datedHoldings")}</h3>
           <TableControls definition={holdingsDefinition} view={holdingsView} reportOnly />
-          <div className="table-scroll">
-            <table aria-label={appText("datedHoldings")}>
+          <DataTable aria-label={appText("datedHoldings")}>
               <thead>
                 <tr>
                   <SortHeader field={holdingsDefinition.fields.find(field => field.id === "instrumentName")!} view={holdingsView}>{appText("accountInstrument")}</SortHeader>
@@ -355,8 +355,7 @@ export function Reports({
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+          </DataTable>
           {!report.holdings.length && (
             <p className="empty">{appText("noHoldingsInThisSelection")}</p>
           )}
@@ -365,8 +364,7 @@ export function Reports({
           {!report.cash.length && <p className="empty">{appText("noCashBalancesInThisSelection")}</p>}
           {report.cash.length > 0 && (
             <>
-              <div className="table-scroll">
-                <table aria-label={appText("cashValuations")}>
+              <DataTable aria-label={appText("cashValuations")}>
                   <thead>
                     <tr>
                       <SortHeader field={cashDefinition.fields.find(field => field.id === "accountId")!} view={cashView}>{appText("account")}</SortHeader>
@@ -385,14 +383,12 @@ export function Reports({
                       </tr>
                     ))}
                   </tbody>
-                </table>
-              </div>
+              </DataTable>
             </>
           )}
           <h3>{appText("underlyingObservationsLengthDates", { length: (series.length ?? "") })}</h3>
           <TableControls definition={wealthDefinition} view={wealthView} reportOnly />
-            <div className="table-scroll date-table">
-              <table aria-label={appText("wealthObservations")}>
+            <DataTable aria-label={appText("wealthObservations")} scrollClassName="date-table">
                 <thead>
                   <tr>
                     <SortHeader field={wealthDefinition.fields.find(field => field.id === "date")!} view={wealthView}>{appText("date")}</SortHeader>
@@ -425,8 +421,7 @@ export function Reports({
                     </tr>
                   ))}
                 </tbody>
-              </table>
-            </div>
+            </DataTable>
             </details>
           </ReportSection>
           <ReportSection id="allocation" title={appText("allocationAndConcentration")} initialOpen={initiallyOpen("allocation")}>

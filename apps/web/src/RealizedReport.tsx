@@ -1,6 +1,7 @@
 import { appLabel } from "@financial-life/i18n";
 import { formatDecimal, formatMoney } from "@financial-life/i18n";
 import { useAppLanguage } from "./AppLanguage.tsx";
+import { DataTable } from "./DataTable.tsx";
 import type { RealizedAmounts, RealizedReport as Report } from "@financial-life/domain/realized";
 import { displayDate } from "@financial-life/domain/input";
 
@@ -24,7 +25,7 @@ export function RealizedReport({ report }: { report: Report }) {
     </dl>
     {!report.disposals.length ? <p className="empty">{appText("noSalesOrRedemptionsInThisPeriod")}</p> : <>
       <TableControls definition={definition} view={view} reportOnly />
-      <div className="table-scroll"><table aria-label={appLabel(appText, definition.label)}>
+      <DataTable aria-label={appLabel(appText, definition.label)}>
         <thead><tr>{definition.fields.map((field, index) => <SortHeader key={field.id} field={field} view={view} className={index >= 4 ? "numeric" : undefined}>{field.label}</SortHeader>)}</tr></thead>
         <tbody>{view.rows.map(row => <tr key={row.transactionId}>
           <td>{displayDate(row.date)}<details className="record-details"><summary>{appText("recordDetails")}</summary><p>{appText("transactionIdTransactionid", { transactionId: row.transactionId })}</p><p>{appText("sameDayOrderWithindayorder", { withinDayOrder: row.withinDayOrder })}</p></details></td>
@@ -32,7 +33,7 @@ export function RealizedReport({ report }: { report: Report }) {
           <td className="numeric">{formatNumber(row.quantity)}</td><AmountCells row={row} />
           <td className="numeric">{row.actualTotal === null ? appText("calculatedFromQuote") : money(row.actualTotal)}</td>
         </tr>)}</tbody>
-      </table></div>
+      </DataTable>
     </>}
   </>;
 }

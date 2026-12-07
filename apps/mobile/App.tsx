@@ -166,7 +166,7 @@ function Companion(){
         style={{backgroundColor:signal.graphite}}
         activeColor={signal.graphite}
         inactiveColor={signal.navigationText}
-        activeIndicatorStyle={{backgroundColor:theme.colors.primaryContainer,borderRadius:10}}
+        activeIndicatorStyle={{backgroundColor:theme.colors.primaryContainer,borderRadius:signal.navigationRadius}}
         renderLabel={({route,focused}) => (
           <Text variant="labelMedium" style={{color:focused?theme.colors.primaryContainer:signal.navigationText,textAlign:'center'}}>
             {appLabel(appText, route.title)}

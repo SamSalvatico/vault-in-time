@@ -11,7 +11,7 @@ const React = mobileRequire('react'), { act, create } = mobileRequire('react-tes
 const { transformSync } = require('@babel/core');
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-function harness() {
+function harness(dark = false) {
   let now = 0, calls = 0, resolve!: (result: UnlockResult) => void;
   let pending = new Promise<UnlockResult>(done => { resolve = done; });
   const listeners = new Map<string, Set<(value?: string) => void>>();
@@ -21,6 +21,8 @@ function harness() {
     setCaptureBlocked: async () => {}, now: () => now,
   };
   const unlockPrompt = () => 'Unlock Vault In Time';
+  const paperDefaults = { colors: { elevation: {} }, fonts: {} };
+  const TextInput = Object.assign((props: any) => React.createElement('TextInput', props, props.right), { Icon: 'TextInputIcon' });
   const modules: Record<string, unknown> = {
     react: React, 'react/jsx-runtime': mobileRequire('react/jsx-runtime'),
     'react-native': {
@@ -33,11 +35,14 @@ function harness() {
       View: 'View', ScrollView: 'ScrollView', StyleSheet: { create: (s: unknown) => s },
       KeyboardAvoidingView: 'KeyboardAvoidingView', FlatList: 'FlatList', Platform: { OS: 'android' }, Alert: {},
     },
-    'react-native-paper': { Text: 'Text', TextInput: 'TextInput', RadioButton: {}, Button: 'Button', useTheme: () => ({ colors: { background: '#fff', surface: '#fff', onBackground: '#000' } }) },
+    'react-native-paper': {
+      Text: 'Text', TextInput, RadioButton: {}, Button: 'Button',
+      MD3LightTheme: paperDefaults, MD3DarkTheme: paperDefaults, useTheme: () => theme,
+    },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) },
+    '../../../packages/design/tokens.json': require(new URL('../packages/design/tokens.json', import.meta.url).pathname),
     './app-unlock': { createAppUnlock }, './app-unlock-native': { nativeUnlockPorts: ports },
     './AppLanguage': { AppLanguageControl: () => null, useAppLanguage: () => ({ language: 'en', t: createTranslator('en'), unlockPrompt }) },
-    './components': { Notice: 'Notice', styles: { grow: { flex: 1 } } },
     '@financial-life/domain/finance': {}, '@react-native-community/datetimepicker': {}, './dates': {}, './errors': {},
   };
   function load(file: string) {
@@ -50,13 +55,18 @@ function harness() {
     const result: any = {};
     new Function('require', 'exports', compiled)((name: string) => {
       if (name === './app-unlock-context' && !(name in modules)) modules[name] = load('app-unlock-context.ts');
+      if (name === './components' && !(name in modules)) modules[name] = load('components.tsx');
+      if (name === './theme' && !(name in modules)) modules[name] = load('theme.ts');
       assert.ok(name in modules, `Unexpected dependency: ${name}`); return modules[name];
     }, result);
     return result;
   }
+  const theme = load('theme.ts').ledgerTheme(dark);
   const exports = load('AppUnlock.tsx');
   return {
     Boundary: exports.AppUnlock,
+    theme,
+    Field: () => load('components.tsx').Field,
     SearchChoice: () => load('components.tsx').SearchChoice,
     emit: (event: string, value?: string) => listeners.get(event)?.forEach(callback => callback(value)),
     finish: (result: UnlockResult) => resolve(result),
@@ -94,6 +104,28 @@ test('boundary gates initial mount and retains edits and external results during
   await act(async () => tree.unmount()); assert.equal(h.listeners, 0);
 });
 
+test('dark mode keeps text actions neutral and uses Signal yellow for primary actions and checked controls', () => {
+  const { colors } = harness(true).theme;
+  assert.equal(colors.primary, '#f1f2f4');
+  assert.equal(colors.primaryContainer, '#f4d53f');
+  assert.equal(colors.selection, '#f4d53f');
+  assert.equal(harness().theme.colors.selection, '#303743');
+});
+
+test('a date field shows its complete label outside the control and calendar button', async () => {
+  const label = 'Tracking start (optional YYYY-MM-DD)';
+  const Field = harness().Field();
+  let tree: any;
+  await act(async () => { tree = create(React.createElement(Field, { label, value: '', date: 'optional', onChange() {} })); });
+  try {
+    assert.ok(tree.root.findAllByType('Text').some((item: any) => item.props.children === label));
+    assert.equal(tree.root.findByType('TextInput').props.accessibilityLabel, label);
+    assert.ok(tree.root.findByType('TextInputIcon').props.accessibilityLabel.includes(label));
+  } finally {
+    await act(async () => tree.unmount());
+  }
+});
+
 test('cancelled prompt waits for an explicit Unlock action', async () => {
   const h = harness(); let tree: any;
   await act(async () => { tree = create(React.createElement(h.Boundary, null, 'records')); });
@@ -104,6 +136,8 @@ test('cancelled prompt waits for an explicit Unlock action', async () => {
   h.next();
   const button = tree.root.findAllByType('Button').find((b: any) => b.props.children === 'Unlock');
   assert.ok(button);
+  assert.equal(button.props.buttonColor, '#f4d53f');
+  assert.equal(button.props.textColor, '#20232b');
   await act(async () => { button.props.onPress(); }); assert.equal(h.calls, 2);
   await act(async () => h.finish({ success: true }));
   assert.equal(tree.root.findAllByType('Modal').length, 0);

@@ -7,7 +7,8 @@ import type { TaxResidence as TaxResidenceValue } from '@financial-life/domain/s
 import { assertFinancialWrite } from '@financial-life/sync/access';
 import { useAppUnlock } from '../AppUnlock';
 import { AppLanguageControl, useAppLanguage } from "../AppLanguage";
-import { ErrorMessage, Notice, Page, Section } from '../components';
+import { ErrorMessage, Notice, Page, Section, styles } from '../components';
+import type { SignalTheme } from '../theme';
 
 export const settingsTitles = {
   sync: 'googleDriveSync',
@@ -25,7 +26,7 @@ export function Settings({ syncBlocked, onOpen, samplePortfolioEnabled, onSample
   onSamplePortfolioChange: (enabled: boolean) => void;
 }) {
   const { t: appText } = useAppLanguage();
-  const theme = useTheme();
+  const theme = useTheme<SignalTheme>();
   const unlock = useAppUnlock();
   const [sampleError, setSampleError] = useState('');
 
@@ -38,7 +39,7 @@ export function Settings({ syncBlocked, onOpen, samplePortfolioEnabled, onSample
     <Page>
       <View style={{ width: '100%', maxWidth: 640, alignSelf: 'center', gap: 12 }}>
         <AppLanguageControl />
-        <View style={{ backgroundColor: theme.colors.surface, borderRadius: 16, overflow: 'hidden' }}>
+        <View style={[styles.panel, { backgroundColor: theme.colors.surface, overflow: 'hidden' }]}>
           <List.Item
             title={appText(settingsTitles.sync)}
             description={syncBlocked ? appText("reviewASyncIssueToResumeEditing") : appText("syncRecordsAcrossYourDevices")}
@@ -97,7 +98,7 @@ export function Settings({ syncBlocked, onOpen, samplePortfolioEnabled, onSample
         <Section title={appText("appUnlock")}>
           <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 16 }}>
             <Text style={{ flex: 1 }}>{appText("verifyWithThisPhone")}</Text>
-            <Switch accessibilityLabel={appText("appUnlock")} value={unlock.enabled} disabled={unlock.busy} onValueChange={enabled => { void unlock.setEnabled(enabled); }} />
+            <Switch color={theme.colors.selection} accessibilityLabel={appText("appUnlock")} value={unlock.enabled} disabled={unlock.busy} onValueChange={enabled => { void unlock.setEnabled(enabled); }} />
           </View>
           <Notice>{unlock.enabled ? appText("appUnlockIsEnabledVerificationIsRequiredAt") : appText("appUnlockIsDisabledScreenshotsAndRecordingsAre")} {appText("changesRequireVerificationRecentAppPreviewsStayHidden")}</Notice>
           <Notice>{appText("thisSettingStaysOnThisPhoneItIs")}</Notice>

@@ -21,6 +21,9 @@ test('Calendar manual schedules, gross totals, overrides and combined evidence w
  await expect(page.getByRole('table',{name:'Linked actual receipts'}).getByRole('row')).toHaveCount(2);await expect(page.getByTestId('actual-net')).toHaveText('10,100.00 EUR');
  await page.getByLabel('Visible receipt status',{exact:true}).selectOption('unconfirmed');await expect(page.getByText('No scheduled payments match these table filters.')).toBeVisible();await expect(page.getByTestId('coupon-total')).toContainText('112.50 EUR');await page.getByLabel('Visible receipt status',{exact:true}).selectOption('');
  await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:testInfo.outputPath('calendar-combined-desktop.png'),fullPage:true});await page.setViewportSize({width:390,height:844});await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:testInfo.outputPath('calendar-mobile.png'),fullPage:true});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ const schedules = page.getByRole('region', { name: 'Shared bond schedules', exact: true });
+ await expect(schedules.getByRole('button', { name: 'Edit schedule' }).first()).toBeVisible();
+ expect(await schedules.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
 });
 test('Calendar shows unknown, awaiting review, loading and recoverable errors without losing drafts',async({page,request},testInfo)=>{
  const {a,i}=await seed(request,'f05-states');await request.patch('/api/instruments/'+i.id,{data:{assetType:'bond',quotation:'percentage'}});await request.post('/api/transactions',{data:{accountId:a.id,instrumentId:i.id,date:'2025-01-01',action:'buy',quantity:'10000',quote:'99',fee:'0'}});

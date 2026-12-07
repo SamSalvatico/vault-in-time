@@ -7,7 +7,7 @@ import { Button, Text, Searchbar, useTheme } from 'react-native-paper';
 import type { Database } from '@financial-life/data/database';
 import { listRecords } from '@financial-life/data/portable/records';
 import type { Collection, RecordMap } from '@financial-life/data/portable/records';
-import { Page, Row, Action, styles, Notice } from '../components';
+import { Page, Row, Action, PrimaryAction, styles, Notice } from '../components';
 export type Editable = Exclude<Collection,'prices'>;
 export type EditRequest={kind:Editable;row?:RecordMap[Editable];prefill?:{accountId:string;date:string}};
 const labels={accounts:'Accounts',instruments:'Instruments',cash:'Cash',transactions:'Transactions'};
@@ -33,11 +33,11 @@ export function Records({db,onEdit,savedTransactionId,onDismissSave}:{db:Databas
   return <Page scrollRef={scroll}>
     <View style={styles.row}>{(['accounts','instruments','cash','transactions'] as Editable[]).map(key=><Button key={key} mode={kind===key?'contained-tonal':'text'} onPress={()=>{setKind(key);setLimit(30);changeSearch('');}} contentStyle={{minHeight:48}}>{appLabel(appText, labels[key])}</Button>)}</View>
     <Searchbar style={{backgroundColor:theme.colors.surfaceVariant}} placeholder={appText("searchValue1", { value1: appLabel(appText, labels[kind]).toLowerCase() })} accessibilityLabel={appText("searchRecords")} clearAccessibilityLabel={appText("clearSearch")} value={search} onChangeText={changeSearch}/>
-    <Button mode="contained" icon="plus" disabled={readOnly} onPress={()=>onEdit({kind})} contentStyle={{minHeight:48}}>{appText("add")} {kind==='cash'?appText("cashSnapshot"):kind==='transactions'?appText("transaction"):kind==='accounts'?appText("account_ca20728"):appText("instrument_2f342f5")}</Button>
+    <PrimaryAction icon="plus" disabled={readOnly} onPress={()=>onEdit({kind})}>{appText("add")} {kind==='cash'?appText("cashSnapshot"):kind==='transactions'?appText("transaction"):kind==='accounts'?appText("account_ca20728"):appText("instrument_2f342f5")}</PrimaryAction>
     {saved && <View onLayout={hiddenBySearch ? ({nativeEvent}) => {
       scroll.current?.scrollTo({ y: Math.max(0, nativeEvent.layout.y - 16), animated: false });
     } : undefined}>
-      <Text accessibilityLiveRegion="polite">{hiddenBySearch ? appText("savedThisTransactionIsHiddenByTheSearch") : appText("savedTransaction")}</Text>
+      <Notice tone="success" live>{hiddenBySearch ? appText("savedThisTransactionIsHiddenByTheSearch") : appText("savedTransaction")}</Notice>
       {hiddenBySearch && <View style={styles.actions}><Action onPress={()=>changeSearch('')}>{appText("clearSearch")}</Action></View>}
     </View>}
     <Text variant="titleLarge" accessibilityRole="header">{appLabel(appText, labels[kind])} · {rows.length}</Text>

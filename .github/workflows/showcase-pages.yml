@@ -7,6 +7,7 @@ on:
     paths:
       - 'showcase/**'
       - 'apps/docs/**'
+      - 'packages/design/**'
       - 'scripts/package-pages.mjs'
       - 'tests/pages-artifact.test.mjs'
       - 'docs/README.md'

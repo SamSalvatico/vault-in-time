@@ -10,11 +10,11 @@ import { allocationGroups } from '@financial-life/domain/allocation';
 import { displayDate } from '@financial-life/domain/input';
 import { samplePortfolio } from '@financial-life/domain/sample-portfolio';
 import { today } from '../storage';
-import { Page, Section, Notice, Field, SearchChoice, styles, ErrorMessage } from '../components';
+import { Page, Section, Notice, Field, SearchChoice, PrimaryAction, styles, ErrorMessage } from '../components';
 import { historyStart, type HistoryPeriod } from '../overview-data';
 import { AllocationChart, HistoryChart } from '../OverviewCharts';
 import { PortfolioDetails, type PortfolioActions } from './PortfolioDetails';
-import { signal } from '../theme';
+import { signal, space } from '../theme';
 
 const summaryMoney = (language: import("@financial-life/i18n").AppLanguage, value: string | null) => formatMoney(language, value).replace(' EUR', '\u00a0EUR');
 
@@ -95,17 +95,21 @@ export function Overview({
         {setupOpen ? <>
           {accounts.length > 0 && <SearchChoice label={appText("setupAccount")} value={account?.id ?? ''}
             options={accounts.map(row => ({ value: row.id, label: row.name }))} onChange={onSelectAccount}/>}
-          {account && !accountTracked && <Notice>{appText("chooseAValuationDateWithinThisAccountS")}</Notice>}
-          {accountTracked && account.holdsCash && <Button mode="contained" disabled={syncBlocked}
-            onPress={() => actions.onAddCash(account.id, date)} contentStyle={{ minHeight: 48 }}>{appText("recordCashBalance")}</Button>}
+          {account && !accountTracked && <Notice tone="warning">{appText("chooseAValuationDateWithinThisAccountS")}</Notice>}
+          {accountTracked && account.holdsCash && <PrimaryAction disabled={syncBlocked}
+            onPress={() => actions.onAddCash(account.id, date)}>{appText("recordCashBalance")}</PrimaryAction>}
           {accountTracked && <Button mode={account.holdsCash ? 'outlined' : 'contained'} disabled={syncBlocked}
-            onPress={() => onAddPurchase(account.id, date)} contentStyle={{ minHeight: 48 }}>{appText("recordInvestmentPurchase")}</Button>}
+            onPress={() => onAddPurchase(account.id, date)} contentStyle={styles.touchTarget}
+            buttonColor={account.holdsCash ? undefined : theme.colors.primaryContainer}
+            textColor={account.holdsCash ? undefined : theme.colors.onPrimaryContainer}>{appText("recordInvestmentPurchase")}</Button>}
           <Button mode={accounts.length ? 'outlined' : 'contained'} disabled={syncBlocked}
-            onPress={onCreateAccount} contentStyle={{ minHeight: 48 }}>{appText("createAccount")}</Button>
+            onPress={onCreateAccount} contentStyle={styles.touchTarget}
+            buttonColor={accounts.length ? undefined : theme.colors.primaryContainer}
+            textColor={accounts.length ? undefined : theme.colors.onPrimaryContainer}>{appText("createAccount")}</Button>
           <Button onPress={() => setSetupOpen(false)} contentStyle={{ minHeight: 48 }}>{appText("backToStartOptions")}</Button>
         </> : <>
           <Notice>{appText("startWithOneBankOrBrokerOrOpen")}</Notice>
-          <Button mode="contained" disabled={syncBlocked} onPress={() => setSetupOpen(true)} contentStyle={{ minHeight: 48 }}>{appText("startWithMyData")}</Button>
+          <PrimaryAction disabled={syncBlocked} onPress={() => setSetupOpen(true)}>{appText("startWithMyData")}</PrimaryAction>
           {sampleAction}
           <Button mode="outlined" onPress={onRestoreBackup} contentStyle={{ minHeight: 48 }}>{appText("restoreABackup")}</Button>
           <Button mode="outlined" onPress={onOpenSync} contentStyle={{ minHeight: 48 }}>{appText("connectAnotherDevice")}</Button>
@@ -135,24 +139,24 @@ export function Overview({
   const incomplete = state === 'incomplete';
   return <Page>
     {dateControls}
-    <View style={{ backgroundColor: signal.graphite, padding: 20, borderRadius: 16, gap: 12 }}>
+    <View style={[styles.panel, { backgroundColor: signal.graphite, padding: space('5'), gap: space('3') }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Text variant="titleMedium" accessibilityRole="header" style={{ flex: 1, color: '#FFFFFF' }}>{appText("trackedFinancialAssets")}</Text>
+        <Text variant="titleMedium" accessibilityRole="header" style={{ flex: 1, color: signal.onGraphite }}>{appText("trackedFinancialAssets")}</Text>
         <Image source={require('../../assets/brand/vault-in-time-symbol-white.png')} accessible={false} resizeMode="contain" style={{ width: 32, height: 32 }} />
       </View>
       <View style={{ gap: 4 }}>
         {incomplete && <>
-          <Text accessibilityRole="alert" style={{ color: '#FFFFFF' }}>{appText("valuationIncomplete")}</Text>
+          <Text accessibilityRole="alert" style={{ color: signal.warningOnGraphite }}>{appText("valuationIncomplete")}</Text>
           <Text style={{ color: signal.navigationText }}>{appText("knownSubtotal")}</Text>
         </>}
-        <Text selectable variant="headlineLarge" style={[styles.amount, { color: '#FFFFFF', fontWeight: '700' }]}>{summaryMoney(appLanguage, incomplete ? report.knownSubtotal : report.total)}</Text>
+        <Text selectable variant="headlineLarge" style={[styles.amount, { color: signal.yellow }]}>{summaryMoney(appLanguage, incomplete ? report.knownSubtotal : report.total)}</Text>
       </View>
-      <Divider style={{ backgroundColor: '#FFFFFF26' }} />
+      <Divider style={{ backgroundColor: signal.onGraphite, opacity: 0.15 }} />
       <View style={{ gap: 8 }}>
         {([['Cash', report.cashValue], ['Investments', report.investmentValue]] as const).map(([label, value]) => (
           <View key={label} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
             <Text variant="bodyMedium" style={{ color: signal.navigationText }}>{label}</Text>
-            <Text selectable variant="titleSmall" style={[styles.amount, { color: '#FFFFFF' }]}>{summaryMoney(appLanguage, value)}</Text>
+            <Text selectable variant="titleSmall" style={[styles.amount, { color: signal.onGraphite }]}>{summaryMoney(appLanguage, value)}</Text>
           </View>
         ))}
       </View>
@@ -167,7 +171,7 @@ export function Overview({
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {(['1M', '3M', '6M', '1Y', 'All'] as const).map(value => <Button key={value} compact mode={period === value ? 'contained-tonal' : 'outlined'} onPress={() => setPeriod(value)} accessibilityLabel={appText("showValue1", { value1: value === 'All' ? 'all recorded history' : value + ' history' })} accessibilityState={{ selected: period === value }} contentStyle={{ minHeight: 48 }} style={{ minWidth: 48 }}>{value}</Button>)}
       </View>
-      <View style={{ padding: 16, borderRadius: 16, backgroundColor: theme.colors.surface }}>
+      <View style={[styles.panel, { padding: space('4'), backgroundColor: theme.colors.surface }]}>
         <HistoryChart key={period + date} points={points} />
       </View>
     </Section>}
