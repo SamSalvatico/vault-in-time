@@ -72,7 +72,7 @@ export function HistoryChart({ series, onSelect }: { series: WealthPoint[]; onSe
   }));
   return <div className="chart" role="img" aria-label={appText("financialAssetsOverTimeTotalInvestmentsAndCash")}>
     <ResponsiveContainer width="100%" height={300} minWidth={0}>
-      <LineChart data={chart} margin={{ top: 12, right: 24, left: 8, bottom: 8 }}>
+      <LineChart data={chart} margin={{ top: 12, right: 56, left: 8, bottom: 8 }}>
         <CartesianGrid vertical={false} stroke="var(--border)" />
         <XAxis dataKey="date" tickFormatter={displayDate} minTickGap={70} />
         <YAxis width={85} tickFormatter={formatNumber} />

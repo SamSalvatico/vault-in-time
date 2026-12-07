@@ -1062,7 +1062,7 @@ input[aria-invalid="true"]:hover {
 .income-fields .form-actions { grid-column: 1 / -1; padding: 0; }
 
 .settings-page { max-width: 70rem; }
-.settings-page > h1 { margin-bottom: 0; }
+.settings-page > h1 { margin-bottom: var(--space-3); }
 .settings-page > section,
 .settings-fields,
 .restore-preview {
@@ -1135,18 +1135,18 @@ input[aria-invalid="true"]:hover {
   th.row-action-cell { background: var(--surface-subtle); z-index: 2; }
   tr:hover .row-action-cell { background: var(--hover); }
   .saved-transactions .row-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
-  table[aria-label="Instruments"] { table-layout: fixed; min-width: 70rem; }
-  table[aria-label="Instruments"] th:first-child { width: 20rem; }
-  table[aria-label="Instruments"] th:nth-child(2), table[aria-label="Instruments"] th:nth-child(3) { width: 6rem; }
-  table[aria-label="Instruments"] th:nth-child(4) { width: 5.5rem; }
-  table[aria-label="Instruments"] th:nth-child(5) { width: 8rem; }
-  table[aria-label="Instruments"] th:nth-child(6) { width: 9rem; }
-  table[aria-label="Instruments"] th:nth-child(7) { width: 10rem; }
-  table[aria-label="Instruments"] th:nth-child(8) { width: 9rem; }
-  table[aria-label="Instruments"] th:last-child { width: 8rem; }
-  table[aria-label="Instruments"] td { overflow-wrap: anywhere; }
-  table[aria-label="Accounts"] { min-width: 60rem; }
-  table[aria-label="Accounts"] th:last-child { width: 14rem; }
+  .instruments-table { table-layout: fixed; min-width: 70rem; }
+  .instruments-table th:first-child { width: 20rem; }
+  .instruments-table th:nth-child(2), .instruments-table th:nth-child(3) { width: 6rem; }
+  .instruments-table th:nth-child(4) { width: 5.5rem; }
+  .instruments-table th:nth-child(5) { width: 8rem; }
+  .instruments-table th:nth-child(6) { width: 9rem; }
+  .instruments-table th:nth-child(7) { width: 10rem; }
+  .instruments-table th:nth-child(8) { width: 9rem; }
+  .instruments-table th:last-child { width: 8rem; }
+  .instruments-table td { overflow-wrap: anywhere; }
+  .accounts-table { min-width: 60rem; }
+  .accounts-table th:last-child { width: 14rem; }
 }
 
 @media (min-width: 851px) {
@@ -1235,6 +1235,8 @@ input[aria-invalid="true"]:hover {
 .sync-settings dl { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
 .sync-settings dd { margin-inline-start: 0; font-variant-numeric: tabular-nums; }
 .sync-settings dl > div { min-width: 12rem; }
+.sync-settings .sync-status-details > div { display: grid; gap: var(--space-1); min-width: 0; }
+.sync-settings .form-actions { padding-inline: 0; }
 .sync-settings pre, .sync-secret { white-space: pre-wrap; overflow-wrap: anywhere; padding: 1rem; background: var(--canvas); border: 1px solid var(--border); }
 .sync-settings textarea { width: 100%; min-height: 7rem; font-family: monospace; }
 .sync-versions { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,24rem),1fr)); gap: 1.5rem; }
@@ -1278,6 +1280,7 @@ footer { margin-left: 224px; border: 0; }
 .record-workspace .entry-groups { display: grid; padding: 20px; gap: 20px; }
 .record-workspace .entry-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .record-workspace .entry-identity { grid-template-columns: minmax(0, 1fr); }
+.record-workspace .entry-amounts { align-items: end; }
 .record-workspace .entry-fields legend { font-size: var(--text-small); }
 .record-workspace .entry-optional .entry-fields { grid-template-columns: minmax(0, 1fr); padding-top: 12px; }
 .record-workspace .entry-optional summary { font-size: var(--text-small); }
@@ -1381,5 +1384,15 @@ footer { margin-left: 224px; border: 0; }
   .record-workspace .entry-panel form { display: flex; flex-direction: column; min-height: 0; }
   .record-workspace .editor-fields-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   .record-workspace .form-actions { flex-shrink: 0; background: #f5f5f7; border-top: 1px solid var(--border); }
+}
+@media (min-width: 851px) and (max-width: 1100px) {
+  .transaction-workspace.editor-open .records-body { grid-template-columns: minmax(0, 1fr); }
+  .transaction-workspace.editor-open .records-ledger { grid-row: 2; }
+  .transaction-workspace .entry-panel:not([hidden]) { grid-column: 1; position: static; max-height: none; }
+  .transaction-workspace.compact-columns .saved-transactions { min-width: 0; }
+  .transaction-workspace.compact-columns .saved-transactions :is(th, td) { padding-inline: var(--space-2); }
+  .transaction-workspace.compact-columns .saved-transactions th { white-space: normal; }
+  .transaction-workspace.compact-columns .record-name { min-width: 8.5rem; overflow-wrap: anywhere; }
+  .transaction-workspace.compact-columns .row-action-cell { position: static; }
 }
 .record-workspace code { overflow-wrap: anywhere; }

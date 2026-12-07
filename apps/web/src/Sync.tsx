@@ -172,7 +172,7 @@ export function Sync({
       <h1>{appText("sync")}</h1>
       {pinConfirmation.dialog}
       <p>{appText("exchangeEncryptedFinancialDataWithYourConnectedDevices")}</p>
-      <label>
+      <label className="checkbox">
         <input
           type="checkbox"
           checked={savingAutomatic ?? status?.automaticSync ?? true}
@@ -185,7 +185,9 @@ export function Sync({
               await action<SyncStatus>("automatic-setting", { enabled });
             }).finally(() => setSavingAutomatic(null));
           }}
-        />{" "}{appText("automaticSync")}</label>
+        />
+        {appText("automaticSync")}
+      </label>
       <p className="field-help" id="automatic-sync-help">{appText("syncSavedChangesWhileTheAppIsOpen")}</p>
       {status?.automaticSync && status.automaticSyncError && status.automaticSyncError !== status.message && (
         <p className="notice" role="status">{appLabel(appText, status.automaticSyncError)}</p>
@@ -197,17 +199,23 @@ export function Sync({
         <p role="status">{status && (appLanguage === "en" ? status.message : appLabel(appText, status.message) === status.message ? syncStatusText(appText, status.phase) : appLabel(appText, status.message))}</p>
         {status?.reason && <p className="notice">{status.reason}</p>}
         {status && (
-          <dl>
-            <dt>{appText("pendingRecords")}</dt>
-            <dd>{status.pendingChanges}</dd>
-            <dt>{appText("pendingBatches")}</dt>
-            <dd>{status.pendingUploads}</dd>
-            <dt>{appText("lastExchange")}</dt>
-            <dd>
-              {status.lastSyncAt
-                ? formatTimestamp(appLanguage, new Date(status.lastSyncAt))
-                : appText("noCompletedExchange")}
-            </dd>
+          <dl className="sync-status-details">
+            <div>
+              <dt>{appText("pendingRecords")}</dt>
+              <dd>{status.pendingChanges}</dd>
+            </div>
+            <div>
+              <dt>{appText("pendingBatches")}</dt>
+              <dd>{status.pendingUploads}</dd>
+            </div>
+            <div>
+              <dt>{appText("lastExchange")}</dt>
+              <dd>
+                {status.lastSyncAt
+                  ? formatTimestamp(appLanguage, new Date(status.lastSyncAt))
+                  : appText("noCompletedExchange")}
+              </dd>
+            </div>
           </dl>
         )}
         <p className="field-help">{appText("statusCoversChangesObservedInTheLastExchange")}</p>

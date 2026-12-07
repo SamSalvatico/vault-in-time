@@ -5,6 +5,10 @@ For every branch you work on, check `tokensave branch list` and register the cur
 Immediately after every successful commit, including an amend, run `tokensave sync` in the same checkout or worktree and confirm it succeeds before continuing, pushing, switching branches, or reporting completion. Apply this rule separately to every branch you commit on; report any sync failure and resolve it before continuing.
 Run `tokensave sync` even if index is older than 4 hours.
 
+## Git branches
+
+For each feature asked, create a new branch (using worktrees, if allowed) from the latest `main`, make meaningful commits and, once work is done, squash merge to main.
+
 ## API structure and testing
 
 - Use `@fastify/autoload` to load plugins from `apps/api/src/plugins` and application routes from `apps/api/src/routes`.

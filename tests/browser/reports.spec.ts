@@ -118,7 +118,17 @@ test("report sections share applied filters and retain disclosure state", async 
   await expect(recordedQuote).toContainText("EUR per unit");
   await page.getByRole("heading", { name: "Reports", exact: true }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath("reports-desktop.png"), fullPage: true });
-  await page.setViewportSize({ width: 390, height: 844 });
+  const chart = history.getByRole("img", { name: /^Financial assets over time/ });
+  const finalDate = chart.locator(".recharts-xAxis-tick-labels text").last();
+  for (const width of [851, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(finalDate).toHaveText("27/11/2026");
+    await expect.poll(async () => {
+      const bounds = (await chart.boundingBox())!;
+      const label = (await finalDate.boundingBox())!;
+      return bounds.x + bounds.width - label.x - label.width;
+    }, { message: `Right gap after the final history date at ${width}px` }).toBeGreaterThanOrEqual(12);
+  }
   await page.screenshot({ path: test.info().outputPath("reports-mobile.png"), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });

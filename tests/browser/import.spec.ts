@@ -41,6 +41,21 @@ test("column guide describes each import and supplies a template", async ({ page
  const download = await downloadPromise; expect(download.suggestedFilename()).toContain("instruments");
 });
 
+test("mobile import keeps file controls in view and starts with the column guide closed", async ({ page }) => {
+ await page.setViewportSize({ width: 390, height: 844 });
+ await openApp(page);
+ await page.getByRole("button", { name: "Menu", exact: true }).click();
+ await page.getByRole("button", { name: "Import", exact: true }).click();
+
+ await expect(page.getByRole("button", { name: "Download template" })).toBeInViewport({ ratio: 1 });
+ await expect(page.getByLabel("CSV file")).toBeInViewport({ ratio: 1 });
+ await expect(page.getByRole("button", { name: "Preview", exact: true })).toBeInViewport({ ratio: 1 });
+ const guide = page.getByRole("table", { name: "CSV column guide" });
+ await expect(guide).toBeHidden();
+ await page.getByText("Accounts CSV column guide and formats", { exact: true }).click();
+ await expect(guide).toBeVisible();
+});
+
 test("preview and save a cash snapshot", async ({ page, request }) => {
  const { a } = await seed(request, "csv-cash"); await openApp(page);
  await page.getByRole("button", { name: "Import", exact: true }).click();

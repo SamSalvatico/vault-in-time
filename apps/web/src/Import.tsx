@@ -1,7 +1,6 @@
 import { appLabel, errorText } from "@financial-life/i18n";
 import { useAppLanguage } from "./AppLanguage.tsx";
 import { useFinancialReadOnly } from "./financial-access.tsx";
-import { useDesktop } from "./useDesktop.ts";
 import { useEffect, useRef, useState } from "react";
 import { csvTemplate, importFormats } from "@financial-life/domain/imports";
 import type { ImportKind, ImportChoices, ImportPreview, ImportCommitRequest, ImportResult } from "@financial-life/domain/imports";
@@ -18,7 +17,6 @@ export function Import({ onSaved, onPendingChange }: { onSaved: () => void; onPe
  const generation = useRef(0), saving = useRef(false), frozen = useRef<ImportCommitRequest | null>(null), identity = useRef(crypto.randomUUID()), fileInput = useRef<HTMLInputElement>(null);
  const alertRef = useRef<HTMLDivElement>(null);
  useEffect(() => { if (error || preview?.errors.length) alertRef.current?.focus(); }, [error, preview]);
- const desktop = useDesktop();
  const format = importFormats[kind];
  function reset() { generation.current++; setBusy(false); setLoaded(false); setCsv(""); setFileName(""); setPreview(null); setChoices({}); setError(""); setStatus(""); frozen.current = null; identity.current = crypto.randomUUID(); if (fileInput.current) fileInput.current.value = ""; }
  async function upload(file?: File) {
@@ -55,12 +53,6 @@ export function Import({ onSaved, onPendingChange }: { onSaved: () => void; onPe
   } finally { saving.current = false; setBusy(false); onPendingChange?.(false); }
  }
  function download() { const url = URL.createObjectURL(new Blob([csvTemplate(kind)], { type: "text/csv;charset=utf-8" })); const a = document.createElement("a"); a.href = url; a.download = `${kind}-template.csv`; a.click(); URL.revokeObjectURL(url); }
- const columnGuide = <>
-  {!desktop && <h2>{appText("labelColumnGuide", { label: format.label })}</h2>}
-  <p>{appText("useExactHeadersDatesUseYyyyMmDd")}</p>
-  {format.help.map(text => <p className="field-help" key={text}>{appLabel(appText, text)}</p>)}
-  <div className="table-scroll"><table aria-label={appText("csvColumnGuide")}><thead><tr><th>{appText("column")}</th><th>{appText("meaning")}</th><th>{appText("required")}</th><th>{appText("format")}</th><th>{appText("whenBlank")}</th><th>{appText("example")}</th></tr></thead><tbody>{format.columns.map(column => <tr key={column.header}><td><code>{column.header}</code></td><td>{appLabel(appText, column.description)}</td><td>{column.required ? appText("required") : appText("optional")}</td><td>{appLabel(appText, column.format)}</td><td>{appLabel(appText, column.blank)}</td><td>{column.example}</td></tr>)}</tbody></table></div>
- </>;
  return <section>
   <h1>{appText("import")}</h1>
   <p>{appText("importAccountsAndInstrumentsFirstThenTransactionsInvestment")}</p>
@@ -73,11 +65,14 @@ export function Import({ onSaved, onPendingChange }: { onSaved: () => void; onPe
       <option value="manual">{appText("setTaxManuallyWithABlankRate")}</option>
     </select>
   </label>}
-  {!desktop && columnGuide}
-
   <div className="form-actions import-source"><button type="button" onClick={download}>{appText("downloadTemplate")}</button><label className="field">{appText("csvFile")} <input aria-describedby="csv-file-help" ref={fileInput} type="file" accept=".csv,text/csv" onChange={e => void upload(e.target.files?.[0])} /></label><button className={preview?.canSave ? undefined : "primary"} type="button" disabled={readOnly || !loaded || busy || !!frozen.current} onClick={() => void review(choices, true)}>{appText("preview")}</button></div>
   <p className="field-help" id="csv-file-help">{appText("chooseACsvFilePreviewItsRowsThen")}</p>
-  {desktop && <details className="column-guide"><summary>{appText("labelCsvColumnGuideAndFormats", { label: format.label })}</summary>{columnGuide}</details>}
+  <details className="column-guide">
+   <summary>{appText("labelCsvColumnGuideAndFormats", { label: appLabel(appText, format.label) })}</summary>
+   <p>{appText("useExactHeadersDatesUseYyyyMmDd")}</p>
+   {format.help.map(text => <p className="field-help" key={text}>{appLabel(appText, text)}</p>)}
+   <div className="table-scroll"><table aria-label={appText("csvColumnGuide")}><thead><tr><th>{appText("column")}</th><th>{appText("meaning")}</th><th>{appText("required")}</th><th>{appText("format")}</th><th>{appText("whenBlank")}</th><th>{appText("example")}</th></tr></thead><tbody>{format.columns.map(column => <tr key={column.header}><td><code>{column.header}</code></td><td>{appLabel(appText, column.description)}</td><td>{column.required ? appText("required") : appText("optional")}</td><td>{appLabel(appText, column.format)}</td><td>{appLabel(appText, column.blank)}</td><td>{column.example}</td></tr>)}</tbody></table></div>
+  </details>
   <p role="status" className={busy ? "loading" : "success"}>{busy ? (saving.current ? appText("savingTheReviewedImport") : appText("preparingTheImportPreview")) : status}</p>
   {fileName && <p className="field-help">{appText("selectedFilename", { fileName: fileName })}</p>}
   {error && <div ref={alertRef} role="alert" className="error-list" tabIndex={-1}>{error}</div>}

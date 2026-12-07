@@ -269,7 +269,7 @@ export function Accounts({ accounts, onSaved, onPendingChange, revision, active,
       {loaded && <TableControls definition={accountDefinition} view={accountView} />}
       {accounts.length ? (
         <div className="table-scroll">
-          <table aria-label={appText("accounts")}>
+          <table className="accounts-table" aria-label={appText("accounts")}>
             <thead>
               <tr>
                 <SortHeader field={accountDefinition.fields.find(field => field.id === "name")!} view={accountView}>{appText("name")}</SortHeader>
@@ -541,7 +541,7 @@ export function Instruments({
       {loaded && <TableControls definition={instrumentDefinition} view={instrumentView} />}
       {instruments.length ? (
         <div className="table-scroll">
-          <table aria-label={appText("instruments")}>
+          <table className="instruments-table" aria-label={appText("instruments")}>
             <thead>
               <tr>
                 <SortHeader field={instrumentDefinition.fields.find(field => field.id === "name")!} view={instrumentView}>{appText("nameIsin")}</SortHeader>
