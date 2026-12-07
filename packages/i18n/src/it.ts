@@ -124,7 +124,7 @@ export const it = {
   tablePreviousCriterion: "{error} Il criterio valido precedente resta attivo.",
   tableInvalidRange: "Il minimo non può superare il massimo.",
   tableSavedTransactions: "Operazioni salvate",
-  tableSavedCash: "Rilevazioni di liquidità salvate",
+  tableSavedCash: "Liquidità salvate",
   tableDatedHoldings: "Posizioni alla data",
   tableCashValuations: "Valutazioni della liquidità",
   tableWealthObservations: "Rilevazioni del patrimonio",
