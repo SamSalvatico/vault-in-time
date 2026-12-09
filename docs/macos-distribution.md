@@ -109,6 +109,9 @@ Finder's default-browser launch, Google consent, and macOS 13.5 hardware remain 
 
 Run **Build desktop release candidates** on the reviewed release tag.
 Select the tag as the workflow ref and enter the same tag in the `tag` field.
+Set the repository Actions secret `VAULT_IN_TIME_RELEASE_OAUTH_JSON` to the
+desktop OAuth JSON for the External project. For a local release build, use
+`pnpm desktop:package -- --public-release --oauth-config /path/to/desktop-client.json`.
 Wait for the attestation job. Download the unsigned ZIP and
 `release-candidate.json` into the same directory.
 

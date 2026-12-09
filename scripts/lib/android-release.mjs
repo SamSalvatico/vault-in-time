@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { androidWebClientId } from "./android-oauth.ts";
 
 const appId = "app.financiallife.companion";
 
@@ -15,6 +16,13 @@ export function publicAndroidEnvironment(env) {
   const build = { ...env, EXPO_NO_DOTENV: "1", EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: "" };
   for (const key of ["FL_ANDROID_SIGNING_DIR", "FL_KEYSTORE", "FL_STORE_PASSWORD"]) delete build[key];
   return build;
+}
+
+export function publicAndroidBuildEnvironment(env, webClientId) {
+  let releaseClientId;
+  try { releaseClientId = androidWebClientId(webClientId ?? "", ""); }
+  catch { throw new Error("Supply a valid release Google web client ID with --google-web-client-id."); }
+  return { ...publicAndroidEnvironment(env), EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: releaseClientId };
 }
 
 function fingerprint(input) {

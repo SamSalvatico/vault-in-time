@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { exportAsset, fileSha256, releaseVersion, verifyReleaseCheckout } from "./lib/release-asset.mjs";
-import { publicAndroidEnvironment } from "./lib/android-release.mjs";
+import { publicAndroidBuildEnvironment } from "./lib/android-release.mjs";
 import { configureVariants } from "./lib/android-variants.ts";
 import { androidWebClientId } from "./lib/android-oauth.ts";
 import { spawnSync } from "node:child_process";
@@ -21,10 +21,12 @@ if (args[0] === "--") args.shift();
 const { values } = parseArgs({ args, options: {
   checks: { type: "boolean" }, "drive-probe": { type: "boolean" },
   "public-release": { type: "boolean" }, tag: { type: "string" },
+  "google-web-client-id": { type: "string" },
 } });
 const check = values.checks, probe = values["drive-probe"], publicRelease = values["public-release"] === true;
 if ([check, probe, publicRelease].filter(Boolean).length > 1) throw new Error("Choose one Android build mode.");
 if (Boolean(values.tag) !== publicRelease) throw new Error("Public candidate builds require --public-release and --tag.");
+if (!publicRelease && values["google-web-client-id"] !== undefined) throw new Error("Use --google-web-client-id with --public-release.");
 const version = publicRelease ? releaseVersion(values.tag) : undefined;
 let env = {
   ...process.env,
@@ -41,7 +43,7 @@ let env = {
           resolve(app, "../../.drive/desktop-client.json"),
         ),
 };
-if (publicRelease) env = publicAndroidEnvironment(env);
+if (publicRelease) env = publicAndroidBuildEnvironment(env, values["google-web-client-id"]);
 function run(command, args, cwd = app) {
   const result = spawnSync(command, args, { cwd, env, stdio: "inherit" });
   if (result.status !== 0)

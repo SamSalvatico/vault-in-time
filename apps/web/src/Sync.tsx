@@ -330,7 +330,12 @@ export function Sync({
       )}
       <section>
         <h2>{appText("googleDriveConnection")}</h2>
-        <p>{appText("googleSignInGrantsAccessToAppCreated")}</p>
+        <p>
+          {appText("googleSignInGrantsAccessToAppCreated")}{" "}
+          <a href="https://samsalvatico.github.io/vault-in-time/docs/privacy/" target="_blank" rel="noreferrer">
+            {appText("privacyPolicy")}
+          </a>
+        </p>
         {active && accountEmail && <p className="sync-account-email">{appText("signedInAs", { email: accountEmail })}</p>}
         <div className="form-actions">
           <button

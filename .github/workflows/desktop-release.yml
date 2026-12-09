@@ -46,7 +46,10 @@ jobs:
           pnpm build
           pnpm desktop:test
           node --test tests/macos-release.test.ts
-          pnpm desktop:package
+      - name: Package the macOS release with Google Drive
+        env:
+          VAULT_IN_TIME_RELEASE_OAUTH_JSON: ${{ secrets.VAULT_IN_TIME_RELEASE_OAUTH_JSON }}
+        run: pnpm desktop:package -- --public-release
       - name: Record source commit and candidate checksum
         run: |
           node --input-type=module <<'JS'
@@ -81,10 +84,11 @@ jobs:
       - name: Install dependencies and verify portable desktop
         run: |
           pnpm install --frozen-lockfile
-          node --test tests/desktop-installer.test.ts tests/desktop-portable-launcher.test.ts
+          node --test tests/desktop-installer.test.ts tests/desktop-portable-launcher.test.ts tests/sync-desktop-credentials.test.ts
       - name: Build unsigned Windows candidate
         env:
           RELEASE_TAG: ${{ inputs.tag }}
+          VAULT_IN_TIME_RELEASE_OAUTH_JSON: ${{ secrets.VAULT_IN_TIME_RELEASE_OAUTH_JSON }}
         run: |
           $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           $version = (Get-Item -LiteralPath $compiler).VersionInfo
@@ -116,10 +120,11 @@ jobs:
       - name: Install dependencies and verify portable desktop
         run: |
           pnpm install --frozen-lockfile
-          node --test tests/desktop-installer.test.ts tests/desktop-portable-launcher.test.ts
+          node --test tests/desktop-installer.test.ts tests/desktop-portable-launcher.test.ts tests/sync-desktop-credentials.test.ts
       - name: Build and verify the Ubuntu package
         env:
           RELEASE_TAG: ${{ inputs.tag }}
+          VAULT_IN_TIME_RELEASE_OAUTH_JSON: ${{ secrets.VAULT_IN_TIME_RELEASE_OAUTH_JSON }}
         run: |
           node scripts/package-desktop.mjs --tag "$RELEASE_TAG" --output dist/ubuntu
           cd dist/ubuntu
@@ -131,6 +136,7 @@ jobs:
           dpkg-deb --contents "$archive" > package-contents.txt
           grep -F './opt/vault-in-time/bin/node' package-contents.txt
           grep -F './opt/vault-in-time/launcher.mjs' package-contents.txt
+          grep -E '^-rw-r--r-- .* \./opt/vault-in-time/app/\.drive/desktop-client\.json$' package-contents.txt
           grep -F './usr/share/applications/vault-in-time.desktop' package-contents.txt
           git rev-parse HEAD > source-commit.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

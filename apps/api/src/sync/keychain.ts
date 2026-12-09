@@ -9,12 +9,12 @@ const bridgePrefix = "Vault In Time Keychain: ";
 const keyDigest = (id: string) => createHash("sha256").update(id).digest("hex");
 const unavailable = () => new Error("Could not access macOS Keychain. Unlock the login keychain and retry.");
 
-function encodeValue(value: string) {
+export function encodeValue(value: string) {
   if (!value || Buffer.byteLength(value) > maxValueBytes) throw new Error("Invalid secure-storage value");
   return Buffer.from(value, "utf8").toString("base64");
 }
 
-function decodeValue(encoded: string) {
+export function decodeValue(encoded: string) {
   const bytes = Buffer.from(encoded, "base64");
   if (!bytes.length || bytes.length > maxValueBytes || bytes.toString("base64") !== encoded)
     throw new Error("Stored sync credential is invalid. Reconnect or restore the recovery secret.");

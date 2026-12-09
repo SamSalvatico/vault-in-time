@@ -3,7 +3,7 @@ import { formatTimestamp } from "@financial-life/i18n";
 import { useAppLanguage } from "../AppLanguage";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { setStringAsync } from "expo-clipboard";
-import { AppState, View } from "react-native";
+import { AppState, Linking, View } from "react-native";
 import { Button, Checkbox, Text, List, Switch, useTheme } from "react-native-paper";
 import type { Database } from "@financial-life/data/database";
 import { mobileSync } from "../sync/runtime";
@@ -155,6 +155,16 @@ export function Sync({
   return (
     <Page>
       <Section title={appText("googleAccount")}>
+        <Text>{appText("googleSignInGrantsAccessToAppCreated")}</Text>
+        <Button
+          accessibilityRole="link"
+          icon="open-in-new"
+          onPress={() => void run(() => Linking.openURL("https://samsalvatico.github.io/vault-in-time/docs/privacy/"))}
+          style={{ alignSelf: "flex-start" }}
+          contentStyle={{ minHeight: 48 }}
+        >
+          {appText("privacyPolicy")}
+        </Button>
         {accountEmail && <Text>{appText("signedInAs", { email: accountEmail })}</Text>}
         <Button
           mode={signedIn ? "outlined" : "contained"}

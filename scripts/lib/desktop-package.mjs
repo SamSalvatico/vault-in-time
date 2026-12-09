@@ -1,4 +1,4 @@
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
@@ -9,9 +9,17 @@ const inside = (root, path) => {
   return value !== ".." && !value.startsWith(".." + sep) && !isAbsolute(value);
 };
 
-function oauthConfiguration(path) {
+export function desktopOAuthOptions(path, required) {
+  const oauthConfigurationJson = path ? undefined : process.env.VAULT_IN_TIME_RELEASE_OAUTH_JSON || undefined;
+  if (required && !path && !oauthConfigurationJson) {
+    throw new Error("Public releases require desktop OAuth configuration. Set VAULT_IN_TIME_RELEASE_OAUTH_JSON or pass --oauth-config.");
+  }
+  return { oauthConfigurationPath: path, oauthConfigurationJson };
+}
+
+function oauthConfiguration(path, raw) {
   let value;
-  try { value = json(path); }
+  try { value = path ? json(path) : JSON.parse(raw); }
   catch { throw new Error("Invalid Google OAuth configuration. Select the distributor's desktop client JSON file."); }
   const client = v => typeof v === "string" && /^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(v);
   if (!value || !client(value.clientId) || !client(value.webClientId) || typeof value.clientSecret !== "string" || !value.clientSecret.trim()) {
@@ -160,7 +168,7 @@ function materializePackages(packages, destination) {
 }
 
 /** Copy only runtime resources. Never copy a checkout's data, environment, or .drive directory. */
-export async function copyApplication(sourceRoot, destinationRoot, { oauthConfigurationPath, linkDependencies = true } = {}) {
+export async function copyApplication(sourceRoot, destinationRoot, { oauthConfigurationPath, oauthConfigurationJson, linkDependencies = true } = {}) {
   sourceRoot = realpathSync(sourceRoot);
   destinationRoot = resolve(destinationRoot);
   const parent = realpathSync(dirname(destinationRoot));
@@ -168,7 +176,9 @@ export async function copyApplication(sourceRoot, destinationRoot, { oauthConfig
   if (inside(destination, sourceRoot) || ["apps", "packages", "scripts", "node_modules"].some(path => inside(join(sourceRoot, path), destination))) {
     throw new Error("The package destination must not replace application sources.");
   }
-  const configuration = oauthConfigurationPath ? oauthConfiguration(oauthConfigurationPath) : null;
+  const configuration = oauthConfigurationPath || oauthConfigurationJson !== undefined
+    ? oauthConfiguration(oauthConfigurationPath, oauthConfigurationJson)
+    : null;
   // A fresh directory avoids stale resources and makes failures harmless to an existing app.
   mkdirSync(destination);
   for (const path of ["package.json", "scripts/lib/drive-oauth.mjs", "dist/client"]) copyPackage(join(sourceRoot, path), join(destination, path));
@@ -184,7 +194,10 @@ export async function copyApplication(sourceRoot, destinationRoot, { oauthConfig
   if (configuration) {
     const path = join(destination, ".drive/desktop-client.json");
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, JSON.stringify(configuration, null, 2) + "\n", { mode: 0o600 });
+    writeFileSync(path, JSON.stringify(configuration, null, 2) + "\n");
+    // Installed desktop OAuth clients are public, and root-owned packages run as the user.
+    chmodSync(dirname(path), 0o755);
+    chmodSync(path, 0o644);
   }
   validateLinks(destination);
   return destination;

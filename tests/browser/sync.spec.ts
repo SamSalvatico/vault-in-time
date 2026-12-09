@@ -91,6 +91,13 @@ async function setup(
   if (await menu.isVisible()) await menu.click();
   await page.getByRole("button", { name: "Sync", exact: true }).click();
 }
+test("Google Drive sync links to the privacy policy before sign-in", async ({ page }) => {
+  await setup(page, base);
+  const policy = page.getByRole("link", { name: "Privacy Policy" });
+  await expect(policy).toBeVisible();
+  await expect(policy).toHaveAttribute("href", "https://samsalvatico.github.io/vault-in-time/docs/privacy/");
+});
+
 test("the web Sync setting persists and pending changes exchange from another page", async ({ page }) => {
   const state = { ...base, enrolled: true, connection };
   let exchanges = 0;

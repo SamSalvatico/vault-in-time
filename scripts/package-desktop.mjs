@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { copyApplication } from "./lib/desktop-package.mjs";
+import { copyApplication, desktopOAuthOptions } from "./lib/desktop-package.mjs";
 import { releaseVersion, verifyReleaseCheckout } from "./lib/release-asset.mjs";
 import { buildWindowsInstaller } from "./lib/windows-installer.mjs";
 import { buildUbuntuInstaller } from "./lib/ubuntu-installer.mjs";
@@ -21,12 +21,14 @@ function checkHost() {
 }
 
 function buildWeb() {
-  const options = { cwd: root, stdio: "inherit" };
+  const env = { ...process.env };
+  delete env.VAULT_IN_TIME_RELEASE_OAUTH_JSON;
+  const options = { cwd: root, env, stdio: "inherit" };
   if (windows) execFileSync("cmd.exe", ["/d", "/c", "pnpm", "build"], options);
   else execFileSync("pnpm", ["build"], options);
 }
 
-async function stage(output) {
+async function stage(output, oauth) {
   const runtime = realpathSync(process.execPath);
   const license = [join(dirname(runtime), "LICENSE"), join(dirname(runtime), "../LICENSE")].find(existsSync);
   if (!license) throw new Error("Use an official Node distribution with its LICENSE file.");
@@ -44,7 +46,7 @@ async function stage(output) {
     if (!windows) chmodSync(node, 0o755);
     copyFileSync(license, join(destination, "Node-LICENSE.txt"));
     copyFileSync(join(root, "apps/desktop/portable-launcher.mjs"), join(destination, "launcher.mjs"));
-    await copyApplication(root, join(destination, "app"), { linkDependencies: !windows });
+    await copyApplication(root, join(destination, "app"), { ...oauth, linkDependencies: !windows });
   } catch (error) {
     rmSync(destination, { recursive: true, force: true });
     throw error;
@@ -54,16 +56,17 @@ async function stage(output) {
 try {
   const { values } = parseArgs({ options: {
     "stage-only": { type: "boolean" }, output: { type: "string" },
-    tag: { type: "string" }, candidate: { type: "boolean" },
+    tag: { type: "string" }, candidate: { type: "boolean" }, "oauth-config": { type: "string" },
   } });
   if (!values.output || (values["stage-only"] ? values.tag || values.candidate : !values.tag)) {
-    throw new Error("Usage: node scripts/package-desktop.mjs (--stage-only | --tag TAG [--candidate]) --output DIRECTORY");
+    throw new Error("Usage: node scripts/package-desktop.mjs (--stage-only | --tag TAG [--candidate]) --output DIRECTORY [--oauth-config FILE]");
   }
+  const oauth = desktopOAuthOptions(values["oauth-config"], !values["stage-only"]);
   checkHost();
   const output = resolve(values.output);
   if (values["stage-only"]) {
     buildWeb();
-    await stage(output);
+    await stage(output, oauth);
     console.log(`Staged Vault In Time: ${output}`);
   } else {
     if (!windows && values.candidate) throw new Error("--candidate is only for unsigned Windows installers.");
@@ -75,7 +78,7 @@ try {
     try {
       const payload = join(temporary, "payload");
       buildWeb();
-      await stage(payload);
+      await stage(payload, oauth);
       const buildInstaller = windows ? buildWindowsInstaller : buildUbuntuInstaller;
       console.log(buildInstaller({ root, payload, temporary, output, version, candidate: values.candidate }));
     } finally {

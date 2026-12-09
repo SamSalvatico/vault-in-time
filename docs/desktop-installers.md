@@ -4,6 +4,14 @@ Use Node 26.14.0 and pnpm 12.18.0 on the target architecture. Check out
 the exact reviewed release tag. Keep the installation directory separate
 from user data.
 
+Release builds require OAuth configuration from the Vault In Time External
+Google Cloud project. Use `--oauth-config FILE` with the reviewed desktop JSON
+or set `VAULT_IN_TIME_RELEASE_OAUTH_JSON` to its contents. Set the same value as
+a repository Actions secret for the desktop release workflow. The JSON contains
+the Desktop client ID, its installed-app client secret, and the public Web
+client ID used by Android. See [the configuration format](macos-distribution.md#optional-google-drive).
+Keep user tokens and confidential Web client secrets out of the release configuration.
+
 ## Windows
 
 Use Windows 11 x64 with Inno Setup 6. Set `INNO_SETUP_COMPILER` to the
@@ -76,6 +84,11 @@ an update over an earlier candidate. Stop the app before an update or
 uninstall. Remove and reinstall the app. Check that the PIN and dataset
 remain available. Record the OS build and architecture, asset name,
 version, signature verification where applicable, and checksum.
+
+Sign in to Google Drive, set up or join a fictional dataset, and restart the
+app. Check that the device can still sync. Verify that sign-out preserves local
+records and stops sync. Confirm the same dataset can sync with a second
+supported platform.
 
 Follow the [prerelease draft procedure](macos-distribution.md#prepare-a-prerelease-draft)
 after the package passes the acceptance checks.

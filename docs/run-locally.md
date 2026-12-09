@@ -59,4 +59,4 @@ FINANCIAL_LIFE_DB=/absolute/path/history.sqlite pnpm start
 
 When you set up the PIN, use the same path in the `--database` option. Vault In Time resolves relative database paths from the repository root.
 
-The PIN controls access to the app. Vault In Time stores the SQLite database and JSON backups without encryption. See [Backup and restore](backup-and-restore.md) and [Local storage](desktop-app-unlock.md#storage-boundary).
+The PIN controls access to the app. Vault In Time encrypts the database with a key protected by your operating system. On Ubuntu, install `libsecret-tools` and unlock your desktop keyring. Exported JSON backups contain plain text. See [Backup and restore](backup-and-restore.md) and [Local storage](desktop-app-unlock.md#storage-boundary).

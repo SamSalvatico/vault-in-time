@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -138,6 +138,29 @@ test("only explicitly selected OAuth application fields enter the package", asyn
   writeFileSync(selected, JSON.stringify({ ...configuration, refreshToken: "never-copy", recoverySecret: "never-copy", extra: { private: true } }));
   await copyApplication(source, destination, { oauthConfigurationPath: selected });
   assert.deepEqual(JSON.parse(readFileSync(join(destination, ".drive/desktop-client.json"), "utf8")), configuration);
+});
+
+test("the release package stages OAuth configuration from the build environment", async t => {
+  const directory = temporary(t), source = join(directory, "source"), destination = join(directory, "copy");
+  fixture(source);
+  const oauthConfigurationJson = JSON.stringify({ ...configuration, refreshToken: "never-copy" });
+  await copyApplication(source, destination, { oauthConfigurationJson });
+  const packaged = join(destination, ".drive/desktop-client.json");
+  assert.deepEqual(JSON.parse(readFileSync(packaged, "utf8")), configuration);
+  if (process.platform !== "win32") assert.equal(statSync(packaged).mode & 0o004, 0o004);
+});
+
+test("desktop public release commands reject a build without OAuth settings", () => {
+  const env = { ...process.env };
+  delete env.VAULT_IN_TIME_RELEASE_OAUTH_JSON;
+  for (const command of [
+    ["scripts/package-macos.mjs", "--public-release"],
+    ["scripts/package-desktop.mjs", "--tag", "v0.1.0", "--output", "dist/test-release"],
+  ]) {
+    const result = spawnSync(process.execPath, command, { cwd: root, env, encoding: "utf8" });
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /Public releases require desktop OAuth configuration/);
+  }
 });
 
 test("invalid OAuth configuration and unsafe destinations fail without exposing input or changing source data", async t => {

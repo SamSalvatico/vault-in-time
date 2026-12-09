@@ -104,11 +104,16 @@ the release log. Keep the signing password and key private.
 Increase `expo.android.versionCode` in `apps/mobile/app.json` above the pilot
 code and all previously published Android APK codes before you tag the release.
 
+Use the public Web client ID from the same production OAuth project as the
+desktop clients. Register the Android client with the package ID and the
+SHA-1 fingerprint of the retained signing certificate.
+
 ```sh
-pnpm mobile:apk -- --public-release --tag v0.1.0-rc.1
+pnpm mobile:apk -- --public-release --tag v0.1.0-rc.1 \
+  --google-web-client-id YOUR_RELEASE_WEB_CLIENT_ID
 ```
 
-The build disables pilot OAuth input and exports a candidate APK with
+The build uses the explicit release client ID and exports a candidate APK with
 `-unsigned.apk` in its filename. Record the source commit and SHA-256 from the
 build output. Transfer the reviewed candidate to the signing host.
 
@@ -131,8 +136,9 @@ before exporting the public APK and checksum in `dist/release/`.
 
 On a supported Android device, check a clean install and a pilot-to-public
 update with fictional data. Keep the pilot installed for the update test.
-Verify device unlock, local records, backup, and the absence of pilot
-OAuth configuration. Record the device model, Android version, app ID,
+Verify device unlock, local records, backup, and Google sign-in with a
+fictional dataset. Verify sync with a second supported platform. Record the
+device model, Android version, app ID,
 version code, and certificate fingerprint.
 
 Follow the [prerelease draft procedure](macos-distribution.md#prepare-a-prerelease-draft)

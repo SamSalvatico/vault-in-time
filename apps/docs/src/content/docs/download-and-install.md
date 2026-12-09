@@ -10,7 +10,7 @@ description: Check installer availability and find installation and update steps
 | Windows 11, x64 | Pending installer tests |
 | Ubuntu 24.04 LTS, x64 | Pending installer tests |
 
-Public builds support local tracking and financial backup. Google Drive sync requires a pilot build and access from the maintainer.
+Vault In Time supports local tracking and financial backup. Release builds include optional Google Drive sync. Access in pilot builds can depend on the pilot's Google project settings.
 
 ## Android
 
@@ -28,7 +28,7 @@ Existing macOS pilot participants can request the ZIP from their pilot contact. 
 
 Before a macOS update, [download a backup](../backup-and-restore/#desktop). Quit Vault In Time, replace the app in **Applications**, and open it again. The app keeps its records in your user directory.
 
-## Google Drive sync in pilot builds
+## Google Drive sync
 
 Open **Sync** on desktop or **Google Drive sync** in Android **Settings**. Sign in to Google. If the app finds no dataset, choose **Set up sync** on the device whose records you want to share.
 
