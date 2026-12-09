@@ -38,7 +38,7 @@ The wizard opens the relevant Cloud Console pages and guides six stages:
 3. Configure Google Auth Platform branding, audience and `drive.file` access. Use Personal mode if offered. Otherwise use External/Testing and add your own account as a test user.
 4. Create a **Desktop app** OAuth client. Save its ID and client secret locally.
 5. Create a **Web application** OAuth client for native identity. The phone needs its client ID only. Do not put a Web client secret in the APK. No web callback URL is needed for this native identity client.
-6. Create an **Android** OAuth client for the signed probe. Use package `app.financiallife.companion.driveprobe` and the SHA-1 below.
+6. Create an **Android** OAuth client for the signed probe. Use package `app.vaultintime.companion.driveprobe` and the SHA-1 below.
 
 All clients must belong to the same project and consent application. Both devices must use the same Google account during the probe. The Android client ID is registered with Google; the native library selects it through package/signature identity. The explicit Web client ID goes into the probe descriptor.
 
@@ -56,7 +56,7 @@ To confirm the built probe's certificate:
   apps/mobile/artifacts/vault-in-time-drive-probe.apk
 ```
 
-Use the actual SHA-1 if you use a different signing key. A future financial sync APK will need another Android OAuth client for `app.financiallife.companion` with the same certificate. Do not replace the existing personal signing key.
+Use the actual SHA-1 if you use a different signing key. A future financial sync APK will need another Android OAuth client for `app.vaultintime.companion` with the same certificate. Do not replace the existing personal signing key.
 
 ## Run the live gate
 
@@ -90,7 +90,9 @@ The CLI distinguishes authorization-code failures from refresh-token failures. I
 
 The first probe APK did not await Expo 58's asynchronous file write and rename. That could report `Pending encrypted reply was not retained` before the file reached its final path.
 
-Install the updated probe as an upgrade. Keep the existing `probe.json`; there is no need to repeat Google Cloud setup or initialize a new test folder. Select that file again and retry **Sign in and verify Drive access**. Then run `pnpm drive:probe verify` on desktop.
+For builds with the same package and signing certificate, install the updated probe as an upgrade. Keep the existing `probe.json`, select it again, and retry **Sign in and verify Drive access**. Then run `pnpm drive:probe verify` on desktop.
+
+If the older probe uses the previous package, finish its pending verification there first. The new probe installs separately. Register its package and signing SHA-1 in the project used for the next test.
 
 The updated probe waits for the complete file write and rename before upload. Its local check exercises encrypted reply persistence and an empty legacy file. Restart verifies retained encrypted bytes.
 
@@ -117,7 +119,7 @@ Foundation limits: 2 MiB plaintext per batch, 10,000 changed logical records and
 
 ## Local verification results — 2026-11-30
 
-- Signed ARM64 probe APK built successfully. Package: `app.financiallife.companion.driveprobe`.
+- Signed ARM64 probe APK built successfully with the previous Android package ID.
 - APK SHA-256: `bf253a51ccce84b94500f728605897d67c741b17f32449173a648b5b87d78911`.
 - Node/Android AES-256-GCM interoperability passed in both directions on an Android 16 / API 36 emulator. SecureStore retained the disposable test key after restart.
 - Probe and normal app source maps select separate entries. The probe excludes the financial app and SQLite adapter; the normal bundle excludes both verification entries. The normal native build also passed and opened its financial Overview on the emulator.

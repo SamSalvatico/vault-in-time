@@ -11,7 +11,7 @@ import type { Database } from '@financial-life/data/database';
 import type { BackupConfiguration } from '@financial-life/data/backups';
 configureRandomUUID(Crypto.randomUUID);
 const keyId = 'financial-life.android-database-key';
-const keyOptions = { keychainService: 'app.financiallife.companion.database' };
+const keyOptions = { keychainService: 'app.vaultintime.companion.database' };
 export function openLocalDatabase(name: string): Database {
   if (name === ':memory:') return openExpoDatabase(SQLite.openDatabaseSync, name);
   const path = (file: string) => SQLite.defaultDatabaseDirectory.replace(/\/$/, '') + '/' + file;

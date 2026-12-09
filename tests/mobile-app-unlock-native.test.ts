@@ -51,7 +51,7 @@ test('only explicit device-local opt-out disables unlock', async () => {
     const h = nativeHarness(value);
     assert.equal(await h.ports.readEnabled(), want);
     assert.equal(h.key, 'financial-life.app-unlock.enabled');
-    assert.deepEqual(h.secureOptions, { keychainService: 'app.financiallife.companion.unlock', keychainAccessible: 6 });
+    assert.deepEqual(h.secureOptions, { keychainService: 'app.vaultintime.companion.unlock', keychainAccessible: 6 });
   }
   for (const value of ['', '0', 'FALSE', 'bad']) await assert.rejects(() => nativeHarness(value).ports.readEnabled());
   const h = nativeHarness(); await h.ports.writeEnabled(false);

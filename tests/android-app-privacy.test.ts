@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 const require = createRequire(import.meta.url);
 const withPrivacy = require('../apps/mobile/plugins/with-app-privacy.cjs');
-const activity = `package app.financiallife.companion
+const activity = `package app.vaultintime.companion
 import android.os.Bundle
 class MainActivity : ReactActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {

@@ -12,7 +12,7 @@
       "enabled": false
     },
     "android": {
-      "package": "app.financiallife.companion",
+      "package": "app.vaultintime.companion",
       "versionCode": 2,
       "allowBackup": false,
       "predictiveBackGestureEnabled": true,

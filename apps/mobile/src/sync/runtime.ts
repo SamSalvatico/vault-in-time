@@ -23,7 +23,7 @@ const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? "";
 const instances = new WeakMap<Database, ReturnType<typeof buildMobileSync>>();
 function buildMobileSync(db: Database) {
   const secureOptions = {
-    keychainService: "app.financiallife.companion.sync",
+    keychainService: "app.vaultintime.companion.sync",
     keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
   };
   const vault = {

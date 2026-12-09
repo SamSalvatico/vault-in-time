@@ -20,7 +20,11 @@ Existing pilot participants can request the APK from their pilot contact.
 2. Allow installation from that source if Android asks.
 3. Select **Install** or **Update**, then open **Vault In Time**.
 
-Before an update, [export a backup](../backup-and-restore/#android). Install the new APK over the existing app to keep your data. If Android refuses the update, contact your pilot contact. Uninstalling removes the app's local records.
+The release with package `app.vaultintime.companion` installs alongside a pilot that uses the previous package. [Export a backup from the pilot](../backup-and-restore/#android), restore it in the new app, and verify your records before removing the pilot.
+
+If the pilot uses Google Drive sync, save its Sync code separately so you can recover its encrypted dataset. When moving to a new Google Cloud project, use the restored records to set up a fresh synchronized dataset.
+
+For later updates to the same package, export a backup and install the new APK over the existing app. Uninstalling removes the app's local records.
 
 ## Desktop
 

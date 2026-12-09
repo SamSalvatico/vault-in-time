@@ -5,7 +5,7 @@ import type { UnlockPorts } from './app-unlock';
 
 const key = 'financial-life.app-unlock.enabled';
 const options = {
-  keychainService: 'app.financiallife.companion.unlock',
+  keychainService: 'app.vaultintime.companion.unlock',
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
 };
 export const nativeUnlockPorts: UnlockPorts = {

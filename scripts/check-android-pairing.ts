@@ -9,7 +9,7 @@ import { formatRecoverySecret, hex } from "../packages/sync/src/crypto.ts";
 
 const serial = process.argv[2];
 if (!serial || !/^emulator-\d+$/.test(serial)) throw new Error("Supply the isolated Android emulator serial");
-const app = "app.financiallife.companion.checks";
+const app = "app.vaultintime.companion.checks";
 const fictionalKey = new Uint8Array(32).fill(0xa6);
 
 function adb(...args: string[]) {

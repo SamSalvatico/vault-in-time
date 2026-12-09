@@ -55,7 +55,7 @@ A successful replacement rotates the recovery copy once. A repeated operation wi
 
 ## Native verification
 
-Run the isolated verification build with `pnpm --filter @financial-life/mobile checks:apk`. It uses application ID `app.financiallife.companion.checks` and database `native-checks.sqlite`. It cannot access the personal application's storage.
+Run the isolated verification build with `pnpm --filter @financial-life/mobile checks:apk`. It uses application ID `app.vaultintime.companion.checks` and database `native-checks.sqlite`. It cannot access the personal application's storage.
 
 The test fixture is fictional. It contains records in every portable table, including income, bond schedules, receipt links, allocation settings, import and price receipts, current monthly checks, historical completion versions and an unidentified historical instrument.
 
@@ -64,12 +64,12 @@ The verification build logs lines prefixed `FL_CHECK` and native export chunks p
 ```sh
 adb shell am start -W -a android.intent.action.VIEW \
   -d 'financiallife://checks?phase=prepare-crash' \
-  app.financiallife.companion.checks
+  app.vaultintime.companion.checks
 # Wait for FL_CHECK READY_TO_KILL in logcat, then:
-adb shell am force-stop app.financiallife.companion.checks
+adb shell am force-stop app.vaultintime.companion.checks
 adb shell am start -W -a android.intent.action.VIEW \
   -d 'financiallife://checks?phase=recover' \
-  app.financiallife.companion.checks
+  app.vaultintime.companion.checks
 ```
 
 The normal APK excludes the verification entry point and fixture from its JavaScript bundle. The check APK emits fictional backup data to logs for desktop round-trip validation. Do not adapt that logging to the personal database.
@@ -96,13 +96,18 @@ Build on a machine or under an account that cannot read the retained pilot
 keystore or signing configuration. Use a fresh checkout of the exact reviewed
 release tag. Install dependencies with `pnpm install --frozen-lockfile`.
 
-Use a known-good pilot APK. Read its signer, package ID, and version with
-`apksigner verify --print-certs` and `aapt dump badging` from Android SDK
-build-tools. Record the SHA-256 certificate fingerprint and version code in
-the release log. Keep the signing password and key private.
+Use a known-good test APK with package `app.vaultintime.companion` and the
+retained signing key as the pilot APK. For the first release of this package,
+build it on the signing host with `pnpm mobile:apk` before raising the version
+code. Use the retained signing files at the mobile paths in [Build and install](#build-and-install)
+and the release Web client ID in `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`. Save the APK
+for the signing check. Read its signer, package ID, and version with `apksigner
+verify --print-certs` and `aapt dump badging` from Android SDK build-tools.
+Record the SHA-256 certificate fingerprint and version code in the release log.
+Keep the signing password and key private.
 
-Increase `expo.android.versionCode` in `apps/mobile/app.json` above the pilot
-code and all previously published Android APK codes before you tag the release.
+Before you tag the release, set `expo.android.versionCode` in
+`apps/mobile/app.json` above the pilot code and all published codes for this package.
 
 Use the public Web client ID from the same production OAuth project as the
 desktop clients. Register the Android client with the package ID and the
@@ -134,8 +139,9 @@ The signing command checks the candidate checksum, app ID, version, and
 architecture before signing. It verifies the pilot certificate and the signed APK
 before exporting the public APK and checksum in `dist/release/`.
 
-On a supported Android device, check a clean install and a pilot-to-public
-update with fictional data. Keep the pilot installed for the update test.
+On a supported Android device, check a clean install and an update from the
+signed test APK with fictional data. For an older pilot with the previous package,
+check that you can export a backup and restore it in the new app.
 Verify device unlock, local records, backup, and Google sign-in with a
 fictional dataset. Verify sync with a second supported platform. Record the
 device model, Android version, app ID,

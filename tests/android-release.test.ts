@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 const modulePath = new URL("../scripts/lib/android-release.mjs", import.meta.url).href;
 const signer = "a".repeat(64);
-const known = { packageId: "app.financiallife.companion", versionCode: 1, signer };
-const incoming = { package: "app.financiallife.companion", versionCode: 2 };
+const known = { packageId: "app.vaultintime.companion", versionCode: 1, signer };
+const incoming = { package: "app.vaultintime.companion", versionCode: 2 };
 
 test("public Android build requires both retained signing files", async () => {
   const { requireRetainedSigning } = await import(modulePath);

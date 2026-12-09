@@ -1,6 +1,6 @@
 # Google Drive sync setup and delivery
 
-The desktop/phone Drive probe, cancellation, and revocation checks are complete. Do not repeat those checks.
+The desktop/phone Drive probe, cancellation, and revocation checks passed with the previous package ID. Verify sign-in again after registering the new Android package.
 
 ## Set up public OAuth branding
 
@@ -29,8 +29,8 @@ Use the same Google Cloud project as the existing desktop and web OAuth clients.
 1. Open Google Cloud Console. Select that project.
 2. Open **Google Auth platform → Clients → Create client**.
 3. Select **Android**. Use a name such as `Vault In Time personal Android`.
-4. Enter package name `app.financiallife.companion`.
-5. Enter this SHA-1 fingerprint from the existing personal signing certificate:
+4. Enter package name `app.vaultintime.companion`.
+5. Enter the SHA-1 of the certificate that signs the APK users install. For Google Play, use the app signing certificate shown in Play Console. For a local APK signed with the existing personal key, use:
 
    `9E:07:9D:B4:D9:4F:2B:BF:C1:DB:58:62:F8:75:61:AC:DA:DA:73:B7`
 
@@ -65,7 +65,7 @@ Dated instrument tax settings, the tax residence, and entered disposal proceeds 
 
 If you lose every connected device and every copy of the Sync code, Google sign-in alone cannot recover the encrypted data. Financial JSON exports are unencrypted.
 
-For routine updates, install the signed financial APK over the existing app. This retains local records and secure storage. For the one-time disposal tax upgrade, complete the [disposal tax cutover](disposal-tax-cutover.md) before reconnecting Android.
+For updates within the same Android package, install the signed financial APK over the existing app. This retains local records and secure storage. When moving from the previous package, follow the [Android backup and restore instructions](https://samsalvatico.github.io/vault-in-time/docs/download-and-install/#android). For the one-time disposal tax upgrade, complete the [disposal tax cutover](disposal-tax-cutover.md) before reconnecting Android.
 
 If the Google account changes, a connected dataset is missing, or several datasets are found, the app stops and preserves local records. Check the original Google account and Drive folder before retrying. It does not silently create a replacement. Cancel an unfinished first setup or sign out to release its provisional account choice.
 
@@ -81,7 +81,7 @@ A manual JSON restore is separate. After a restore, Sync requires an explicit ch
 
 The normal package's Google registration and physical-device flow require owner participation. Emulator evidence cannot establish native Google authorization for the owner's normal package.
 
-1. After registration, install the delivered APK on the Pixel. Confirm the offline records remain readable before connection.
+1. After registration, install the delivered APK on the Pixel. Restore a backup if you are moving from the previous package. Confirm that you can read the records offline before connecting to Drive.
 2. Use a disposable Google account and fictional records. Start sync on each platform and join from the other platform using the Sync code. Check that you can reveal the code only after local verification. Test joining an empty device, then test replacing local records and exporting the recovery copy.
 3. Make independent fictional edits on both devices. Sync each device, then sync the first device again. Confirm convergence.
 4. Make conflicting edits to one complete record. Sync both. Confirm read-only financial browsing, blocked saves/imports/quote saves, and persistence after force-stop/reopen.

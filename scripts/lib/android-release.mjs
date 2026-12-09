@@ -4,7 +4,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { androidWebClientId } from "./android-oauth.ts";
 
-const appId = "app.financiallife.companion";
+const appId = "app.vaultintime.companion";
 
 export function requireRetainedSigning(keystore, configuration) {
   if (!existsSync(keystore) || !existsSync(configuration)) {

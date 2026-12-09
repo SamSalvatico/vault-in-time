@@ -5,8 +5,8 @@ export function configureVariants(source: string): string {
     "",
   );
   result = result.replace(
-    /applicationId 'app.financiallife.companion(?:\.checks|\.driveprobe)?'/,
-    "applicationId 'app.financiallife.companion'\n        applicationIdSuffix (System.getenv('FL_PROBE_SUFFIX') ?: '')",
+    /applicationId 'app\.vaultintime\.companion(?:\.checks|\.driveprobe)?'/,
+    "applicationId 'app.vaultintime.companion'\n        applicationIdSuffix (System.getenv('FL_PROBE_SUFFIX') ?: '')",
   );
   if (!result.includes("task.inputs.property('financialLifeChecks'"))
     result += `\ntasks.configureEach { task ->
