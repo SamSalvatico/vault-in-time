@@ -1,3 +1,18 @@
 {
-  "buildPath": "code"
+  "buildPath": "code",
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "showcase/index.html"
+        ],
+        "createdAt": "2026-12-09T14:18:41.190Z",
+        "reason": "Agent verified in Chromium that every flagged section has at least 16px of computed padding on all sides at viewport widths from 320px to 1440px. The detector flags the same sections on main and does not resolve the responsive CSS padding."
+      }
+    ]
+  }
 }

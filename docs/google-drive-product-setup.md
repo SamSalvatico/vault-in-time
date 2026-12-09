@@ -2,6 +2,26 @@
 
 The desktop/phone Drive probe, cancellation, and revocation checks are complete. Do not repeat those checks.
 
+## Set up public OAuth branding
+
+The Vault In Time homepage, Privacy Policy, and Terms of Service are built by the GitHub Pages workflow. The current Pages addresses are:
+
+| Google Auth Platform → Branding field | GitHub Pages address or value |
+| --- | --- |
+| App name | Vault In Time |
+| User support email | `vaultintime@gmail.com` |
+| Application home page | `https://samsalvatico.github.io/vault-in-time/` |
+| Application privacy policy link | `https://samsalvatico.github.io/vault-in-time/docs/privacy/` |
+| Application terms of service link | `https://samsalvatico.github.io/vault-in-time/docs/terms/` |
+
+Use the Pages addresses to review the published pages. For production verification, set up an owned custom domain for the GitHub Pages site and verify its DNS domain in Google Search Console with a Cloud project owner account. Use the resulting public HTTPS URLs in **Branding** and register the domain under **Authorized domains**. Use the same privacy policy URL on the homepage and in Branding. Check all three addresses while signed out. [Google branding requirements](https://support.google.com/cloud/answer/15549049) · [Google domain verification](https://support.google.com/cloud/answer/13804266) · [GitHub Pages custom domains](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site)
+
+If GitHub Pages serves the showcase at the root of the custom domain, use that domain as the User Guide's `site` and `/docs` as its `base` in `apps/docs/astro.config.mjs`. Rebuild and check the Pages artifact before using the custom URLs in Google Cloud.
+
+Sign in to the Cloud Console as the support account when selecting that address in Branding. The support address must be available in the drop-down. Enter the monitored project contact under **Contact Information**. [Google support email setup](https://support.google.com/cloud/answer/15549049)
+
+Under **Data Access**, declare `https://www.googleapis.com/auth/drive.file` for synchronization. Before publishing, verify that the official Desktop and Android clients belong to this External project and that signed release builds can exchange data with a Google account outside the testing list once production access is available. Register Android against the package name and signing certificate used by the distributed APK. Keep development clients in a separate testing project. [Drive scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) · [OAuth production setup](https://developers.google.com/identity/protocols/oauth2/production-readiness/policy-compliance)
+
 ## Register the financial Android app
 
 Use the same Google Cloud project as the existing desktop and web OAuth clients. The probe registration does not cover the financial app.

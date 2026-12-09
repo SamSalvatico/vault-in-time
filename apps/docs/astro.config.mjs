@@ -17,6 +17,7 @@ export default defineConfig({
         { slug: 'record-a-transaction' },
         { slug: 'read-a-report' },
         { slug: 'backup-and-restore' },
+        { label: 'Legal', items: [{ slug: 'privacy' }, { slug: 'terms' }] },
       ],
     }),
   ],

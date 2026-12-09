@@ -8,6 +8,7 @@ const base = '/vault-in-time/';
 const guideRoutes = [
   'docs/', 'docs/download-and-install/', 'docs/get-started/',
   'docs/record-a-transaction/', 'docs/read-a-report/', 'docs/backup-and-restore/',
+  'docs/privacy/', 'docs/terms/',
 ];
 
 test('the Pages artifact serves the showcase and guide under the project base', () => {
@@ -50,4 +51,14 @@ test('the published walkthrough matches the fictional showcase report', () => {
   const transaction = readFileSync(new URL('docs/record-a-transaction/index.html', artifact), 'utf8');
   assert.match(transaction, /Save manual price/);
   assert.match(transaction, /Save price/);
+});
+
+test('the public homepage links to the published legal documents', () => {
+  const showcase = readFileSync(new URL('index.html', artifact), 'utf8');
+  for (const [route, title] of [['privacy', 'Privacy Policy'], ['terms', 'Terms of Service']]) {
+    assert.ok(showcase.includes(`href="docs/${route}/">${title}</a>`));
+    const page = readFileSync(new URL(`docs/${route}/index.html`, artifact), 'utf8');
+    assert.ok(page.includes(`>${title}</h1>`));
+    assert.match(page, /mailto:vaultintime@gmail\.com/);
+  }
 });
