@@ -8,6 +8,7 @@ import {
 } from "react-native-nitro-google-signin";
 import type { Database } from "@financial-life/data/database";
 import { createCoordinator } from "@financial-life/sync/coordinator";
+import { createPricingKeySync } from "@financial-life/sync/pricing-key";
 import { createDrive } from "@financial-life/sync/drive";
 import { createSecureKeys } from "@financial-life/sync/secure-keys";
 import { verifyDriveToken } from "@financial-life/sync/scopes";
@@ -93,8 +94,9 @@ function buildMobileSync(db: Database) {
     crypto: nativeCrypto,
     keys: createSecureKeys(vault),
     backups,
-    configuration: readConfiguration(db),
+    configuration: () => readConfiguration(db),
     drive,
+    pricingKeys: createPricingKeySync(drive, nativeCrypto),
     webClientId,
   });
   const exchange = <T>(operation: () => Promise<T>) =>
@@ -102,12 +104,16 @@ function buildMobileSync(db: Database) {
   return {
     ...core,
     signIn: async () => {
+      core.clearPricingShare();
       const result = await auth.signIn(webClientId);
-      if (result.connected) core.resumeAutomaticSync();
+      if (result.connected) {
+        core.resumeAutomaticSync();
+      }
       return result;
     },
     signOut: async () => {
       const result = await auth.signOut();
+      core.clearPricingShare();
       if (!core.status().enrolled) await core.cancelSetup();
       else core.pauseAutomaticSync("Sign in to Google Drive to resume automatic sync.");
       return result;
@@ -115,6 +121,18 @@ function buildMobileSync(db: Database) {
     isSignedIn: auth.isSignedIn,
     accountEmail: () => GoogleOneTapSignIn.getCurrentUser()?.user.email ?? null,
     discoverSync: () => exchange(core.discoverSync),
+    changePricingShare: (...args: Parameters<typeof core.changePricingShare>) => withSyncExchange(db, async () => {
+      let authorized = false;
+      try {
+        await auth.withAccess(webClientId, () => {
+          authorized = true;
+          return core.changePricingShare(...args);
+        }, false, false);
+      } catch (error) {
+        if (!authorized && !(error instanceof TemporarySyncError)) core.clearPricingShare();
+        throw error;
+      }
+    }),
     setupSync: () => exchange(core.setupSync),
     joinWithCode: (code: string) => exchange(() => core.joinWithCode(code)),
     revealSyncCode: async (promptMessage: string, canRead: () => Promise<boolean>) => {

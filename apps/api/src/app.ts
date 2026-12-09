@@ -8,6 +8,7 @@ import autoload from "@fastify/autoload";
 import { fileURLToPath } from "node:url";
 import type { AppLanguagePreference } from "./app-language-preference.ts";
 import { trackDatasetHandlers } from "./plugins/dataset-boundary.ts";
+import { createPricingSettings } from "@financial-life/data/portable/pricing-settings";
 
 type AppOptions = {
   access: import("./access.ts").AppAccess;
@@ -21,7 +22,7 @@ type AppOptions = {
 };
 export function createServer() {
   return Fastify({
-    logger: {level: "silent", redact: ['req.headers.cookie', 'res.headers["set-cookie"]', 'req.headers["x-app-pin"]', 'req.headers["x-app-proof"]', 'req.headers["x-app-csrf"]', 'proof', '*.proof', '*.pin', '*.currentPin', '*.nextPin', '*.confirmation', '*.capability']},
+    logger: {level: "silent", redact: ['req.headers.cookie', 'res.headers["set-cookie"]', 'req.headers["x-app-pin"]', 'req.headers["x-app-proof"]', 'req.headers["x-app-csrf"]', 'req.body.key', 'proof', '*.proof', '*.pin', '*.currentPin', '*.nextPin', '*.confirmation', '*.capability']},
     ajv: {
       customOptions: {
         coerceTypes: false,
@@ -42,6 +43,7 @@ export function buildApp({
   app = createServer(),
 }: AppOptions) {
   const base = new URL("./", import.meta.url);
+  createPricingSettings(db).initializeGap(process.env.EODHD_MIN_PRICE_DATE_GAP_DAYS);
   const generations = trackDatasetHandlers(app, db);
   app.register(autoload, {
     dir: fileURLToPath(new URL("plugins", base)),

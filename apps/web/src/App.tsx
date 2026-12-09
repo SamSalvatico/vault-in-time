@@ -422,7 +422,10 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
               />
             </div>
             <div hidden={view !== "import"}><Import onSaved={changed} onPendingChange={setPending} /></div>
-            <div hidden={view !== "eodhd"}><Eodhd instruments={instruments} onSaved={changed} onConfigure={() => {
+            <div hidden={view !== "eodhd"}><Eodhd active={view === "eodhd"} instruments={instruments} onSaved={changed} onPricingSettings={() => {
+              setView("settings");
+              requestAnimationFrame(() => document.getElementById("automatic-pricing-settings")?.focus());
+            }} onConfigure={() => {
               setView("instruments");
               requestAnimationFrame(() => document.getElementById("instrument-settings")?.focus());
             }} /></div>

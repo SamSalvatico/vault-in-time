@@ -17,6 +17,7 @@ import { Records } from './src/screens/Records';
 import type { EditRequest } from './src/screens/Records';
 import { Editor } from './src/screens/Editor';
 import { Prices } from './src/screens/Prices';
+import { PricingSettings } from './src/screens/PricingSettings';
 import { Transfer } from './src/screens/Transfer';
 import { Settings, settingsTitles, TaxResidence, type SettingsPage } from './src/screens/Settings';
 import { InstrumentGuide } from './src/screens/InstrumentGuide';
@@ -130,7 +131,7 @@ function Companion(){
       </View>}
     </>}
     {priceRequest && <View style={[styles.grow,{paddingTop:insets.top,paddingBottom:insets.bottom}]}>
-      <Prices db={db} config={config} onChanged={changed} initialInstrument={priceRequest.instrumentId}
+      <Prices db={db} config={config} onChanged={changed} onPricingSettings={() => navigate('pricing')} initialInstrument={priceRequest.instrumentId}
         initialDate={priceRequest.date} onReturn={() => setPriceRequest(null)}/>
     </View>}
     <View style={[styles.grow,isSettingsPage?undefined:{paddingTop:insets.top},editorHidden?{display:'none'}:undefined]}>
@@ -151,10 +152,11 @@ function Companion(){
             onOpenPrices={(instrumentId,date) => setPriceRequest({ instrumentId,date })}/>
         </View>
         {screen==='records'&&<Records db={db} savedTransactionId={savedTransactionId} onDismissSave={clearSavedTransaction} onEdit={request=>{clearSavedTransaction();setEdit(request);}}/>}
-        {screen==='prices'&&<Prices db={db} config={config} onChanged={changed}/>}
+        {screen==='prices'&&<Prices db={db} config={config} onChanged={changed} onPricingSettings={() => navigate('pricing')}/>}
         {screen==='settings'&&<Settings syncBlocked={syncBlocked} onOpen={navigate}
           samplePortfolioEnabled={samplePortfolioEnabled} onSamplePortfolioChange={changeSamplePortfolio}/>}
         {screen==='transfer'&&<Transfer db={db} config={config} onChanged={changed}/>}
+        {screen==='pricing'&&<PricingSettings db={db} onChanged={changed}/>}
         {screen==='tax-residence'&&<TaxResidence db={db} syncBlocked={syncBlocked} onChanged={changed}/>}
         {screen==='instrument-guide'&&<InstrumentGuide/>}
         {screen==='shared-tax-rules'&&<SharedTaxRules/>}

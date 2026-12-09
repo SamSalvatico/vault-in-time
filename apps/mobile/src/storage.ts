@@ -6,6 +6,7 @@ import { openEncryptedDatabase } from './database-encryption';
 import { openExpoDatabase } from '@financial-life/data/expo';
 import { configureRandomUUID } from '@financial-life/data/portable/crypto';
 import { createBackupService } from '@financial-life/data/portable/backups';
+import { createPricingSettings } from '@financial-life/data/portable/pricing-settings';
 import type { Database } from '@financial-life/data/database';
 import type { BackupConfiguration } from '@financial-life/data/backups';
 configureRandomUUID(Crypto.randomUUID);
@@ -15,7 +16,7 @@ export function openLocalDatabase(name: string): Database {
   if (name === ':memory:') return openExpoDatabase(SQLite.openDatabaseSync, name);
   const path = (file: string) => SQLite.defaultDatabaseDirectory.replace(/\/$/, '') + '/' + file;
   const fileAt = (file: string) => new File('file://' + path(file));
-  return openExpoDatabase(() => openEncryptedDatabase(name, {
+  const db = openExpoDatabase(() => openEncryptedDatabase(name, {
     open: file => SQLite.openDatabaseSync(file, { useNewConnection: true }),
     path,
     exists: file => fileAt(file).exists,
@@ -27,13 +28,26 @@ export function openLocalDatabase(name: string): Database {
       byte => byte.toString(16).padStart(2, '0'),
     ).join(''),
   }), name);
+  const oldKeyId = 'financial-life-eodhd-key';
+  try {
+    const oldKey = SecureStore.getItem(oldKeyId);
+    if (oldKey) {
+      createPricingSettings(db).importLocalKey(oldKey);
+      void SecureStore.deleteItemAsync(oldKeyId).catch(() => undefined);
+    }
+  } catch {
+    // Keep the legacy entry for retry if secure storage is temporarily unavailable.
+  }
+  return db;
 }
 export const backups = createBackupService(() => openLocalDatabase(':memory:'), '0.1.0');
 export function readConfiguration(db: Database): BackupConfiguration {
   // Settings are device-local; backup format 1 keeps destination configuration on restore.
   db.exec('CREATE TABLE IF NOT EXISTS mobile_configuration(singleton INTEGER PRIMARY KEY CHECK(singleton=1),stale_days INTEGER NOT NULL,price_gap INTEGER NOT NULL)');
   const row=db.prepare('SELECT stale_days AS staleDays,price_gap AS priceDateGapDays FROM mobile_configuration WHERE singleton=1').get() as BackupConfiguration|undefined;
-  return row ?? {staleDays:7,priceDateGapDays:7};
+  const pricing = createPricingSettings(db);
+  pricing.initializeGap(row?.priceDateGapDays);
+  return { staleDays: row?.staleDays ?? 7, priceDateGapDays: pricing.gap() };
 }
 export function saveConfiguration(db: Database, config: BackupConfiguration) {
   for (const value of Object.values(config)) if (!Number.isSafeInteger(value) || value < 0) throw new Error('Use nonnegative whole numbers for day settings.');

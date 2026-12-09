@@ -17,4 +17,10 @@ description: Set up app access and try Vault In Time with fictional records.
 2. On first launch, enter and confirm a six-digit app PIN when prompted. Use the same PIN when the app locks.
 3. Open **Accounts** under **Manage** to begin entering records.
 
+## Automatic pricing
+
+Open **Settings → Automatic pricing** to save your EODHD API key and set the minimum gap between price dates. The gap applies to this device. Enter **0** to disable the minimum.
+
+On Android and macOS, connect to your synchronized dataset in Google Drive before sharing the key. Select **Share local key** to make it available to your connected devices. Each device can select which key it uses if it has also saved its own key. Financial backups exclude the API key.
+
 Continue with the [fictional transaction](../record-a-transaction/) and [check the report](../read-a-report/).

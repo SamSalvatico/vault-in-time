@@ -1,42 +1,44 @@
-import { appLabel, formatDate, formatExactDecimal } from "@financial-life/i18n";
+import { appLabel, errorText, formatDate, formatExactDecimal } from "@financial-life/i18n";
 import { useAppLanguage } from "../AppLanguage";
 import {replicaStatus} from '@financial-life/sync/local';
 import { useEffect, useState } from 'react';
 import { BackHandler, Keyboard } from 'react-native';
 import {withFinancialWrite} from '@financial-life/sync/access';
 import { Button, Checkbox, Text, useTheme } from 'react-native-paper';
-import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import type { Database } from '@financial-life/data/database';
 import type { BackupConfiguration } from '@financial-life/data/backups';
 import { datasetGeneration } from '@financial-life/data/portable/backups';
 import { listRecords, mutateRecord, normalizeEntryRow, saveBatch } from '@financial-life/data/portable/records';
 import { fetchPrices, reviewPrices, commitPrices, eodhdProvider } from '@financial-life/data/portable/prices';
+import { createPricingSettings, parsePriceDateGap } from '@financial-life/data/portable/pricing-settings';
+import { DomainError } from "@financial-life/domain/contracts";
 import type { Price } from "@financial-life/domain/contracts";
 import type { FetchRow } from '@financial-life/data/portable/prices';
 import { Page, Section, Field, Choice, Notice, Row, PrimaryAction, ErrorMessage, confirm } from '../components';
 import { today, saveConfiguration } from '../storage';
 import type { SignalTheme } from '../theme';
 const fetchStatus = { success: "priceFetchSuccess", reused: "priceFetchReused", blocked: "priceFetchBlocked", failed: "priceFetchFailed" } as const;
-const credentialKey='financial-life-eodhd-key';
-export function Prices({ db, config, onChanged, initialInstrument, initialDate, onReturn }: {
+export function Prices({ db, config, onChanged, initialInstrument, initialDate, onReturn, onPricingSettings }: {
   db: Database;
   config: BackupConfiguration;
   onChanged: () => void;
   initialInstrument?: string;
   initialDate?: string;
   onReturn?: () => void;
+  onPricingSettings?: () => void;
 }) {
   const { language: appLanguage, t: appText } = useAppLanguage();
   const { colors } = useTheme<SignalTheme>();
-  const [key,setKey]=useState(''),[keyStatus,setKeyStatus]=useState('Credentials are stored only on this phone.'),[date,setDate]=useState(initialDate??today());
-  const [gap,setGap]=useState(String(config.priceDateGapDays)),[stale,setStale]=useState(String(config.staleDays));
+  const pricing = createPricingSettings(db);
+  const [date,setDate]=useState(initialDate??today());
+  const [stale,setStale]=useState(String(config.staleDays));
   const [selected,setSelected]=useState<string[]>(initialInstrument?[initialInstrument]:[]),[rows,setRows]=useState<FetchRow[]>([]),[review,setReview]=useState<ReturnType<typeof reviewPrices>|null>(null);
   const [savedCount, setSavedCount] = useState<number>();
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[saveId,setSaveId]=useState(Crypto.randomUUID);
   const [manualInstrument,setManualInstrument]=useState(initialInstrument??''),[quote,setQuote]=useState('');
   const instruments=listRecords(db,'instruments'),readOnly=replicaStatus(db).blocked;
-  async function run(action:()=>Promise<void>|void,financial=true){if(busy)return;setBusy(true);setError('');setMessage('');setSavedCount(undefined);try{if(financial)await withFinancialWrite(db,action);else await action();}catch(e){setError(ErrorMessage(e));}finally{setBusy(false);}}
+  async function run(action:()=>Promise<void>|void,financial=true){if(busy)return;setBusy(true);setError('');setMessage('');setSavedCount(undefined);try{if(financial)await withFinancialWrite(db,action);else await action();}catch(e){setError(e instanceof DomainError ? e.errors.map(issue => errorText(appLanguage, appText, issue)).join(" ") : appLabel(appText, ErrorMessage(e)));}finally{setBusy(false);}}
   function runForGeneration(generation: string, action: () => void) {
     return run(() => {
       if (datasetGeneration(db) !== generation)
@@ -96,13 +98,18 @@ export function Prices({ db, config, onChanged, initialInstrument, initialDate, 
   return <Page>
     <Text variant="headlineSmall" accessibilityRole="header">{appText("savedPrices")}</Text>
     <Notice>{appText("fetchQuotesDirectlyFromEodhdAFetchUpdates")}</Notice>
+    {!pricing.status().configured && onPricingSettings && <>
+      <Notice>{appText("pricingKeyMissing")}</Notice>
+      <Button mode="outlined" onPress={onPricingSettings} contentStyle={{minHeight:48}}>{appText("pricingOpenSettings")}</Button>
+    </>}
     {dateField}
     <Section title={appText("instrumentsToFetch")}>
       {instruments.length===0&&<Notice>{appText("addInstrumentsInRecordsIncludingPricingListingsAnd")}</Notice>}
       {instruments.map(i=><Checkbox.Item key={i.id} color={colors.selection} label={appText("nameValue2", { name: i.name, value2: i.eodhdTicker&&i.eodhdExchange?i.eodhdTicker+'.'+i.eodhdExchange:appText("priceNoListing") })} status={selected.includes(i.id)?'checked':'unchecked'} disabled={busy} onPress={()=>{setSelected(ids=>ids.includes(i.id)?ids.filter(id=>id!==i.id):[...ids,i.id]);invalidate();}}/>)}
       <PrimaryAction disabled={busy||readOnly||!selected.length} loading={busy} onPress={()=>run(async()=>{
         invalidate();
-        const fetched=await fetchPrices(db,selected,date,config.priceDateGapDays,async(ticker,exchange,day)=>eodhdProvider(await SecureStore.getItemAsync(credentialKey)??'',ticker,exchange,day));setRows(fetched);
+        const key = pricing.selectedKey() ?? '';
+        const fetched=await fetchPrices(db,selected,date,pricing.gap(),(ticker,exchange,day)=>eodhdProvider(key,ticker,exchange,day));setRows(fetched);
         const successful=fetched.filter(r=>r.status==='success'||r.status==='reused').map(r=>r.instrumentId);
         if(successful.length){setReview(reviewPrices(db,date,successful));setSaveId(Crypto.randomUUID());}
       })}>{appText("fetchAndReviewQuotes")}</PrimaryAction>
@@ -110,7 +117,8 @@ export function Prices({ db, config, onChanged, initialInstrument, initialDate, 
       {rows.map(row=><Notice key={row.instrumentId} error={row.status==='failed'}>{appText("priceFetchedNotice", {
         instrument: instruments.find(i => i.id === row.instrumentId)?.name ?? row.instrumentId,
         status: appText(fetchStatus[row.status]),
-        detail: row.message ?? (row.quote ? appText("priceFetchQuote", { quote: formatExactDecimal(appLanguage, row.quote) }) : ""),
+        detail: row.message ? errorText(appLanguage, appText, { ...row, message: row.message }) :
+          row.quote ? appText("priceFetchQuote", { quote: formatExactDecimal(appLanguage, row.quote) }) : "",
       })}</Notice>)}
     </Section>
     {review&&<Section title={appText("quoteReview")}>
@@ -126,17 +134,10 @@ export function Prices({ db, config, onChanged, initialInstrument, initialDate, 
       <Button mode="outlined" disabled={busy} onPress={()=>setReview(null)} contentStyle={{minHeight:48}}>{appText("cancelQuoteReview")}</Button>
     </Section>}
     {manualObservation}
-    <Section title={appText("providerCredentials")}>
-      <Field label={appText("eodhdApiKey")} value={key} onChange={setKey} secret/>
-      <Notice>{appLabel(appText, keyStatus)}</Notice>
-      <Button mode="outlined" disabled={busy||!key.trim()} onPress={()=>run(async()=>{await SecureStore.setItemAsync(credentialKey,key.trim());setKey('');setKeyStatus('API key saved in Android secure storage.');},false)} contentStyle={{minHeight:48}}>{appText("saveLocalApiKey")}</Button>
-      <Button mode="text" disabled={busy} onPress={()=>run(async()=>{await SecureStore.deleteItemAsync(credentialKey);setKey('');setKeyStatus('Local API key removed.');},false)} contentStyle={{minHeight:48}}>{appText("clearLocalApiKey")}</Button>
-    </Section>
     <Section title={appText("localConfiguration")}>
-      <Field label={appText("minimumPriceDateGapDays")} value={gap} onChange={setGap} decimal/>
       <Field label={appText("reviewStalePriceThresholdDays")} value={stale} onChange={setStale} decimal/>
       <Notice>{appText("theseSettingsStayOnThisPhoneDuringImport")}</Notice>
-      <Button mode="outlined" disabled={busy} onPress={()=>run(()=>{if(!/^\d+$/.test(gap)||!/^\d+$/.test(stale))throw new Error('Enter nonnegative whole numbers.');saveConfiguration(db,{priceDateGapDays:Number(gap),staleDays:Number(stale)});setMessage('Local configuration saved.');onChanged();},false)} contentStyle={{minHeight:48}}>{appText("saveLocalConfiguration")}</Button>
+      <Button mode="outlined" disabled={busy} onPress={()=>run(()=>{saveConfiguration(db,{priceDateGapDays:pricing.gap(),staleDays:parsePriceDateGap(stale)});setMessage(appText("pricingSaved"));onChanged();},false)} contentStyle={{minHeight:48}}>{appText("saveLocalConfiguration")}</Button>
     </Section>
     {(message || savedCount !== undefined) && <Notice tone="success" live>{savedCount === undefined ? appLabel(appText, message) : appText("pricesObservationsSaved", { count: savedCount })}</Notice>}{!!error&&<Notice error>{error}</Notice>}
   </Page>;

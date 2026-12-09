@@ -1,16 +1,19 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Database } from "@financial-life/data/database";
+import { createPricingSettings } from "@financial-life/data/portable/pricing-settings";
 import {
   createBackup,
   validateBackup,
 } from "@financial-life/data/node/backups";
 import { createCoordinator } from "@financial-life/sync/coordinator";
+import { createPricingKeySync } from "@financial-life/sync/pricing-key";
 import { createDrive } from "@financial-life/sync/drive";
 import { nodeCrypto } from "@financial-life/sync/node-crypto";
 import { createNodeDevicePairing } from "@financial-life/sync/node-device-pairing";
 import type { DeviceApprovalCommand } from "@financial-life/sync/presentation";
 import { createSecureKeys } from "@financial-life/sync/secure-keys";
+import { TemporarySyncError } from "@financial-life/sync/network";
 import { repositoryRoot } from "../paths.ts";
 import { desktopKeychain } from "./keychain.ts";
 import { createDesktopAuthorization } from "./authorization.ts";
@@ -49,6 +52,7 @@ export function loadSyncConfiguration(): Configuration {
   return raw;
 }
 export function createDesktopSync(db: Database) {
+  const pricing = createPricingSettings(db);
   const vault = desktopKeychain(),
     auth = createDesktopAuthorization({
       vault,
@@ -61,11 +65,12 @@ export function createDesktopSync(db: Database) {
     crypto: nodeCrypto,
     keys: createSecureKeys(vault),
     backups: { createBackup, validateBackup },
-    configuration: {
+    configuration: () => ({
       staleDays: 7,
-      priceDateGapDays: Number(process.env.EODHD_MIN_PRICE_DATE_GAP_DAYS ?? 7),
-    },
+      priceDateGapDays: pricing.gap(),
+    }),
     drive,
+    pricingKeys: process.platform === "darwin" ? createPricingKeySync(drive, nodeCrypto) : undefined,
     approval: { drive, createPairing: createNodeDevicePairing },
     get webClientId() {
       return loadSyncConfiguration().webClientId;
@@ -79,6 +84,7 @@ export function createDesktopSync(db: Database) {
       return { connected, email };
     },
     signIn: async () => {
+      core.clearPricingShare();
       const result = await auth.signIn();
       if (result.connected) {
         core.resetDeviceApproval();
@@ -88,12 +94,25 @@ export function createDesktopSync(db: Database) {
     },
     signOut: async () => {
       const result = await auth.signOut();
+      core.clearPricingShare();
       core.resetDeviceApproval();
       if (!core.status().enrolled) await core.cancelSetup();
       else core.pauseAutomaticSync("Sign in to Google Drive to resume automatic sync.");
       return result;
     },
     startSync: (beforeCreate?:()=>Promise<void>) => auth.withAccess(()=>core.startSync(beforeCreate)),
+    async changePricingShare(...args: Parameters<typeof core.changePricingShare>) {
+      let authorized = false;
+      try {
+        await auth.withAccess(() => {
+          authorized = true;
+          return core.changePricingShare(...args);
+        }, false);
+      } catch (error) {
+        if (!authorized && !(error instanceof TemporarySyncError)) core.clearPricingShare();
+        throw error;
+      }
+    },
     discoverSync: () => auth.withAccess(core.discoverSync),
     setupSync: () => auth.withAccess(core.setupSync),
     rotateSyncCode: () => auth.withAccess(core.rotateSyncCode),

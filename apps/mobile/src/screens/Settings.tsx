@@ -12,6 +12,7 @@ import type { SignalTheme } from '../theme';
 
 export const settingsTitles = {
   sync: 'googleDriveSync',
+  pricing: 'automaticPricing',
   transfer: 'importExport',
   'tax-residence': 'taxResidence',
   'instrument-guide': 'instrumentGuide',
@@ -50,6 +51,11 @@ export function Settings({ syncBlocked, onOpen, samplePortfolioEnabled, onSample
             right={props => <List.Icon {...props} icon="chevron-right" />}
             onPress={() => onOpen('sync')}
           />
+          <Divider />
+          <List.Item title={appText(settingsTitles.pricing)} accessibilityRole="button"
+            left={props => <List.Icon {...props} icon="tag-outline" />}
+            right={props => <List.Icon {...props} icon="chevron-right" />}
+            onPress={() => onOpen('pricing')} />
           <Divider />
           <List.Item
             title={appText(settingsTitles.transfer)}

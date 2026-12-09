@@ -5,6 +5,8 @@ import type {
 } from "@financial-life/data/backups";
 import { datasetGeneration } from "@financial-life/data/portable/backups";
 import { sha256 } from "@financial-life/data/portable/crypto";
+import { createPricingSettings } from "@financial-life/data/portable/pricing-settings";
+import { pricingShareError, type PricingKeySync } from "./pricing-key.ts";
 import { canonical, exact, object, makeBatch, locator } from "./protocol.ts";
 import type { Batch, Change, Identity } from "./protocol.ts";
 import { formatRecoverySecret, parseRecoverySecret, hex } from "./crypto.ts";
@@ -81,10 +83,14 @@ type Options = {
     ): PortableBackup;
     validateBackup(raw: unknown): PortableBackup;
   };
-  configuration: BackupConfiguration;
+  configuration: BackupConfiguration | (() => BackupConfiguration);
   webClientId: string;
   approval?: { drive: ApprovalDrive; createPairing: DevicePairingFactory };
+  pricingKeys?: PricingKeySync;
 };
+export type PricingShareStatus = { available: boolean; state: "unchecked" | "ready" | "conflict" | "unavailable";
+  revision: string | null };
+type PricingSnapshot = Awaited<ReturnType<PricingKeySync["read"]>>;
 type Enrollment = {
   token: string;
   connection: Connection;
@@ -115,7 +121,9 @@ export function createCoordinator(options: Options) {
   const { db, drive, crypto, keys, backups, configuration } = options;
   initializeReplica(db);
   initializeSupport(db);
-  const capture = () => backups.createBackup(db, configuration),
+  const pricing = options.pricingKeys && createPricingSettings(db);
+  const currentConfiguration = () => typeof configuration === "function" ? configuration() : configuration;
+  const capture = () => backups.createBackup(db, currentConfiguration()),
     validate = backups.validateBackup;
   const approval = options.approval && createDeviceApproval({
     ...options.approval,
@@ -139,13 +147,81 @@ export function createCoordinator(options: Options) {
     },
   });
   const fingerprint = () =>
-    sha256(canonical([datasetGeneration(db), capture().data, configuration]));
+    sha256(canonical([datasetGeneration(db), capture().data, currentConfiguration()]));
   const connection = (previewToken?: string) => {
     if (previewToken === undefined)
       return property<Connection>(db, "connection");
     const preview = property<Join>(db, "pendingJoin");
     return preview?.token === previewToken ? preview.connection : undefined;
   };
+  function clearPricingShare() {
+    if (!pricing) return;
+    db.transaction(() => {
+      pricing.setSharedKey(null);
+      deleteProperty(db, "pricingShare");
+    }).immediate();
+  }
+  function pricingShareStatus(): PricingShareStatus {
+    const available = !!(pricing && connection() && property(db, "googleAccount") && !property(db, "pendingRotation"));
+    const state = available ? property<Omit<PricingShareStatus, "available">>(db, "pricingShare") : undefined;
+    return { available, state: state?.state ?? "unchecked", revision: state?.revision ?? null };
+  }
+  function retainPricingShare(snapshot: Pick<PricingSnapshot, "key" | "status" | "revision">) {
+    if (!pricing) return;
+    db.transaction(() => {
+      pricing.setSharedKey(snapshot.key);
+      putProperty(db, "pricingShare", { state: snapshot.status, revision: snapshot.revision });
+    }).immediate();
+  }
+  function pricingScope(c: Connection, accountId: string) {
+    return "pricingShareHeads:" + sha256(canonical([c.datasetId, c.folderId, accountId]));
+  }
+  async function refreshPricingShare(c: Connection, key: Uint8Array, reportFailure = false) {
+    const accountId = property<string>(db, "googleAccount");
+    if (!options.pricingKeys || !accountId || property(db, "pendingRotation")) return;
+    const scope = pricingScope(c, accountId), context = { ...c, accountId, key };
+    try {
+      const snapshot = await options.pricingKeys.read(context, property<string[]>(db, scope));
+      retainPricingShare(snapshot);
+      if (snapshot.status !== "unavailable") putProperty(db, scope, snapshot.heads);
+      await options.pricingKeys.retireKeys(context, snapshot).catch(() => undefined);
+    }
+    catch (error) {
+      if (!(error instanceof TemporarySyncError))
+        retainPricingShare({ status: "unavailable", revision: null, key: null });
+      if (reportFailure) throw error;
+    }
+  }
+  async function changePricingShare(action: "refresh" | "publish" | "remove", revision?: string, localKeyRevision?: number) {
+    const share = options.pricingKeys, c = connection();
+    if (!share || !c || !pricingShareStatus().available || operations.has(db))
+      throw pricingShareError("Connect to your synchronized dataset and try again.", "pricingShareConnect");
+    const value = action === "publish" ? pricing?.localKey() : null;
+    if (action === "publish" && localKeyRevision !== pricing?.localKeyRevision())
+      throw pricingShareError("The local key changed. Review it and confirm again.", "pricingLocalKeyChanged", "pricing_share_changed");
+    if (value === undefined || (action === "publish" && value === null))
+      throw pricingShareError("Save a local EODHD API key before sharing it.", "pricingSaveBeforeSharing");
+    operations.add(db);
+    try {
+      await inspectDiscovery(c);
+      const key = await keyFor(c);
+      const accountId = property<string>(db, "googleAccount")!;
+      if (action === "refresh") {
+        await refreshPricingShare(c, key, true);
+        return;
+      }
+      const scope = pricingScope(c, accountId);
+      try {
+        const snapshot = await share.write({ ...c, key, accountId }, revision ?? "", value, property<string[]>(db, scope));
+        retainPricingShare(snapshot);
+        putProperty(db, scope, snapshot.heads);
+      }
+      catch (error) {
+        await refreshPricingShare(c, key);
+        throw error;
+      }
+    } finally { operations.delete(db); }
+  }
   const progress = () =>
     property<Progress>(db, "progress") ?? {
       phase: "not-connected",
@@ -245,6 +321,7 @@ export function createCoordinator(options: Options) {
     }
   }
   function authorizationFailed() {
+    clearPricingShare();
     const message =
       "Google Drive access is unavailable. Sign in again or retry secure storage. Local records and pending changes were retained.";
     putProperty(db, "progress", {
@@ -261,8 +338,10 @@ export function createCoordinator(options: Options) {
   async function inspectDiscovery(expected?: Connection, allowMissing = false, allowRotation = false) {
     const account = await drive.accountId();
     const retained = property<string>(db, "googleAccount");
-    if (retained && retained !== account)
+    if (retained && retained !== account) {
+      clearPricingShare();
       throw new Error("The Google account changed. Sign in to the original Google account and retry. Local records were retained.");
+    }
     const observedKey = "observedDataset:" + sha256(account);
     const observed = property<Pick<Connection, "datasetId" | "folderId"> & { lineageId?: string }>(db, observedKey);
     const known = expected ?? observed;
@@ -271,8 +350,10 @@ export function createCoordinator(options: Options) {
     if (known && (!found || found.datasetId !== known.datasetId || found.folderId !== known.folderId)) {
       const successor = allowRotation && found && drive.metadata &&
         (await drive.metadata(found.folderId)).appProperties?.financialLifeLineage === (observed?.lineageId ?? sha256(known.datasetId));
-      if (!successor && (found || !expected || !allowMissing))
+      if (!successor && (found || !expected || !allowMissing)) {
+        clearPricingShare();
         throw new Error("The connected dataset is missing or another dataset was found. Check the Google account and restore access to the original Drive folder. Local records were retained.");
+      }
     }
     if (found && !known) {
       const metadata = await drive.metadata?.(found.folderId);
@@ -496,6 +577,8 @@ export function createCoordinator(options: Options) {
     return { ...c } as Connection;
   }
   function bind(c: Connection, generation: Generation, key: Uint8Array) {
+    const previous = connection();
+    if (previous?.datasetId !== c.datasetId || previous.folderId !== c.folderId) clearPricingShare();
     putProperty(db, "connection", c);
     putProperty(db, "generation", generation);
     putProperty(db, "keyFingerprint", sha256(hex(key)));
@@ -723,6 +806,7 @@ export function createCoordinator(options: Options) {
         new Date().toISOString(),
       );
     }).immediate();
+    await refreshPricingShare(p.connection, key);
     return status();
   }
   async function rotateSyncCode() {
@@ -744,6 +828,7 @@ export function createCoordinator(options: Options) {
           generationId: await newId(), keyFingerprint: sha256(hex(key)) };
         await keys.setKey(target.datasetId, key);
         putProperty(db, "pendingRotation", rotation);
+        clearPricingShare();
       }
       const { source, target, generationId, keyFingerprint } = rotation;
       const key = await keys.getKey(target.datasetId);
@@ -941,6 +1026,7 @@ export function createCoordinator(options: Options) {
     }
     await uploadPending(db, drive, crypto, key, c);
     if (discovered) await inspectDiscovery(c);
+    await refreshPricingShare(c, key);
     const local = replicaStatus(db);
     resumeAutomaticSync();
     deleteProperty(db, "automaticSyncRetry");
@@ -1232,6 +1318,9 @@ export function createCoordinator(options: Options) {
   }
   return {
     authorizationFailed,
+    pricingShareStatus,
+    clearPricingShare,
+    changePricingShare,
     status,
     connection,
     prepareEnrollment,

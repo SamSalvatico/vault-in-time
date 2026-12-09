@@ -4,16 +4,15 @@ Vault In Time retrieves daily EUR closing prices for the listings you configure.
 
 ## Configure EODHD
 
-1. Copy `apps/api/.env.sample` to `apps/api/.env`.
-2. Set `EODHD_API_KEY` in `apps/api/.env`.
-3. Restart the server.
-4. Open **Instruments** under **Manage**, or select **Configure instruments** from **Automatic pricing**.
-5. Edit the instrument and expand **EODHD provider**. Set the ticker and exchange.
-6. Confirm that the instrument's quotation convention matches the listing.
+1. Open **Settings → Automatic pricing**.
+2. Enter your EODHD API key and select **Save and use local key**.
+3. Open **Instruments** under **Manage**, or select **Configure instruments** from **Automatic pricing**.
+4. Edit the instrument and expand **EODHD provider**. Set the ticker and exchange.
+5. Confirm that the instrument's quotation convention matches the listing.
 
 **Market** is an optional description. The ticker and exchange identify the listing. Vault In Time checks the listing currency and uses the quote units from EODHD.
 
-If `apps/api/.env` is absent, Vault In Time can use the legacy `server/.env` file. Values already set in the process environment take precedence.
+If you previously set a key in the desktop environment, enter it in Settings once. On Android and macOS, you can also select **Share local key** after connecting to an encrypted Drive dataset. A connected device with its own local key can select **Use shared key**. Use **Remove shared key** to remove it on other devices when they next sync. Use **Clear local API key** to remove a key saved on this device. Revoke a key in EODHD to stop it working immediately.
 
 ## Review and save prices
 
@@ -30,6 +29,6 @@ Vault In Time can reuse a lookup for instruments that share a listing. An uncach
 
 ## Review cached prices
 
-The `EODHD_MIN_PRICE_DATE_GAP_DAYS` setting gives the minimum gap between the last successful fetch date and another requested date. The default is seven days. After a successful 20 November fetch, the gap blocks dates from 14 to 26 November.
+**Minimum price-date gap (days)** gives the minimum gap between the last successful fetch date and another requested date. The default is seven days. After a successful 20 November fetch, the gap blocks dates from 14 to 26 November. Enter **0** to disable the minimum on this device.
 
 Select **Review cached quotes** to inspect saved fetch results. You can retry failed requests. Changing the listing or quotation convention clears its confirmation and retained result.

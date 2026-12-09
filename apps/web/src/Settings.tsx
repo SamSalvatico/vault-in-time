@@ -5,6 +5,7 @@ import {useFreshPin} from './FreshPin.tsx';
 import { AppUnlockSettings } from './AppUnlock.tsx';
 import { AppLanguageControl, useAppLanguage } from "./AppLanguage.tsx";
 import { TaxResidence } from './TaxResidence.tsx';
+import { PricingSettings } from './PricingSettings.tsx';
 import { useEffect, useState } from 'react';
 import { RequestError, request, write } from './api.ts';
 import { staleAfterDays } from '@financial-life/domain/freshness';
@@ -67,6 +68,7 @@ export function Settings({
  <h1>{appText("settings")}</h1>
  <AppLanguageControl compact/>
  <AppUnlockSettings/>
+ <PricingSettings onPendingChange={onPendingChange}/>
  <TaxResidence onPendingChange={onPendingChange} onSaved={onSaved} onOpenTaxRules={onOpenTaxRules}/>
  <section aria-labelledby="instrument-guide-settings">
   <h2 id="instrument-guide-settings">{appText("instrumentClassification")}</h2>

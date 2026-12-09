@@ -1,6 +1,33 @@
 import { openApp, reloadApp } from "./helpers.ts";
 import { test, expect } from "./fixtures.ts";
 
+test("pricing settings mask the key, save zero spacing, and translate validation", async ({ page, request }) => {
+  const path = "/api/pricing-settings";
+  await openApp(page);
+  await page.getByRole("button", { name: "Automatic pricing", exact: true }).click();
+  await page.getByRole("button", { name: "Open pricing settings", exact: true }).click();
+  const panel = page.locator('section[aria-labelledby="automatic-pricing-settings"]');
+  const key = panel.getByLabel("EODHD API key", { exact: true });
+  await expect(key).toHaveAttribute("type", "password");
+  try {
+    await key.fill("browser-test-key");
+    await panel.getByRole("button", { name: "Save and use local key" }).click();
+    await expect(key).toHaveValue("");
+    await expect(panel.getByText("Using the API key saved on this device.")).toBeVisible();
+    const gap = panel.getByLabel(/Minimum price-date gap/);
+    await gap.fill("0");
+    await panel.getByRole("button", { name: "Save price-date spacing" }).click();
+    await expect.poll(async () => (await (await request.get(path)).json()).priceDateGapDays).toBe(0);
+    await page.getByLabel("App language").selectOption("it");
+    await panel.getByLabel(/Intervallo minimo tra le date dei prezzi/).fill("-1");
+    await panel.getByRole("button", { name: "Salva l’intervallo tra le date dei prezzi" }).click();
+    await expect(panel.getByRole("alert")).toHaveText("Inserisci un numero intero di giorni maggiore o uguale a zero.");
+  } finally {
+    await request.post(path, { data: { action: "remove-local-key" } });
+    await request.post(path, { data: { action: "save-gap", days: 7 } });
+  }
+});
+
 test("automatic pricing starts unselected and asks before replacing an existing price", async ({page,request}) => {
  const instrument = await (await request.post("/api/instruments",{data:{name:"EOD sample",assetType:"etf",quotation:"per-unit",eodhdTicker:"SAMPLE",eodhdExchange:"MI",eodhdQuotationConfirmed:true}})).json();
  let commits=0;
@@ -16,7 +43,7 @@ test("automatic pricing starts unselected and asks before replacing an existing 
  const replace=page.getByRole("checkbox",{name:"Replace existing price"}); await expect(replace).not.toBeChecked();
  await expect(page.getByRole("button",{name:"Save selected prices"})).toBeDisabled();
  await replace.check(); await page.getByRole("button",{name:"Save selected prices"}).click();
- await expect(page.getByRole("status").filter({hasText:"Saved 1"})).toBeVisible(); expect(commits).toBe(1);
+ await expect(page.getByRole("status").filter({hasText:"1 price observation saved."})).toBeVisible(); expect(commits).toBe(1);
 });
 
 test("automatic pricing defaults to the previous local calendar day", async ({page}) => {

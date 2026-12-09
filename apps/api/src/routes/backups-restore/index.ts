@@ -4,5 +4,5 @@ import { destinationConfiguration, createBackup, previewRestore, restoreBackup, 
 import {verifyAction} from '../../access-http.ts';
 import { DomainError } from '@financial-life/domain/contracts';
 export default async function(app:FastifyInstance,{db,access}:RouteOptions){
- app.post('/api/backups/restore',{bodyLimit:64*1024*1024},async r=>{const b=r.body as any;if(b?.confirm!==true)throw new DomainError('Confirm complete dataset replacement before restoring',422);await verifyAction(access,r);return restoreBackup(db,b.backup,destinationConfiguration(b.configuration),b.token,b.operationId);});
+ app.post('/api/backups/restore',{bodyLimit:64*1024*1024},async r=>{const b=r.body as any;if(b?.confirm!==true)throw new DomainError('Confirm complete dataset replacement before restoring',422);await verifyAction(access,r);return restoreBackup(db,b.backup,destinationConfiguration(db,b.configuration),b.token,b.operationId);});
 }

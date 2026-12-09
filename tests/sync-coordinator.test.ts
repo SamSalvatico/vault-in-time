@@ -11,6 +11,8 @@ import {
   restoreBackup,
 } from "@financial-life/data/node/backups";
 import { createCoordinator } from "../packages/sync/src/coordinator.ts";
+import { createPricingKeySync } from "../packages/sync/src/pricing-key.ts";
+import { createPricingSettings } from "@financial-life/data/portable/pricing-settings";
 import { blockReplica } from "../packages/sync/src/local.ts";
 import { TemporarySyncError } from "../packages/sync/src/network.ts";
 import { nodeCrypto } from "../packages/sync/src/node-crypto.ts";
@@ -46,6 +48,19 @@ class Cloud {
   afterApproval: (() => void) | null = null;
   approvalWrites: string[] = [];
   approvals = new Map<string, { scope: string; requestId: string; index: boolean; content: string }>();
+  pricingKeys = new Map<string, { scope: string; content: string }>();
+  async listPricingKeys(scope: string) {
+    return [...this.pricingKeys].flatMap(([id, record]) => record.scope === scope ? [id] : []);
+  }
+  async writePricingKey(id: string, scope: string, content: string) {
+    this.pricingKeys.set(id, { scope, content });
+  }
+  async readPricingKey(id: string) {
+    return this.pricingKeys.get(id)!.content;
+  }
+  async retirePricingKey(id: string, content: string) {
+    this.pricingKeys.get(id)!.content = content;
+  }
   async writeApproval(id: string, scope: string, requestId: string, index: boolean, content: string) {
     this.approvalWrites.push(id);
     const message = { scope, requestId, index, content };
@@ -554,6 +569,7 @@ function device(
     configuration: config,
     webClientId: "123-test.apps.googleusercontent.com",
     approval: { drive: cloud, createPairing: createNodeDevicePairing },
+    pricingKeys: createPricingKeySync(cloud, nodeCrypto),
   };
   return {
     db,
@@ -562,6 +578,32 @@ function device(
     restart: () => createCoordinator(options),
   };
 }
+
+test("enrolled devices exchange a shared key and keep their local key when the Drive account changes", async () => {
+  const cloud = new Cloud(), owner = device(cloud, true), other = device(cloud);
+  try {
+    const local = createPricingSettings(owner.db), receiving = createPricingSettings(other.db);
+    local.saveLocalKey("owner-test-key");
+    await owner.sync.setupSync();
+    const initial = owner.sync.pricingShareStatus();
+    assert.ok(initial.revision);
+    const revision = local.localKeyRevision();
+    local.saveLocalKey("updated-owner-test-key");
+    await assert.rejects(owner.sync.changePricingShare("publish", initial.revision, revision), { code: "pricing_share_changed" });
+    await owner.sync.changePricingShare("publish", initial.revision, local.localKeyRevision());
+
+    receiving.saveLocalKey("receiving-test-key");
+    await other.sync.joinWithCode((await owner.sync.revealSyncCode()).code);
+    assert.equal(receiving.selectedKey(), "receiving-test-key");
+    receiving.use("shared");
+    assert.equal(receiving.selectedKey(), "updated-owner-test-key");
+    cloud.account = "different-account";
+    await assert.rejects(other.sync.syncNow(), /Google account changed/);
+    assert.equal(receiving.selectedKey(), null);
+    receiving.use("local");
+    assert.equal(receiving.selectedKey(), "receiving-test-key");
+  } finally { owner.db.close(); other.db.close(); }
+});
 async function approvalDevices(populated = false) {
   const cloud = new Cloud(), connected = device(cloud, true), next = device(cloud, populated);
   const enrollment = await connected.sync.prepareEnrollment();

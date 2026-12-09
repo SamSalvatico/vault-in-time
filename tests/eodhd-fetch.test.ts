@@ -49,6 +49,26 @@ test("provider requires EUR listing metadata and an exact date closing price", a
  await assert.rejects(eodhdProvider("secret","TEST","MI","2026-11-20"),/EUR/);
 });
 
+test("provider denials expose localized reasons without upstream credential data", async t => {
+ const { eodhdProvider } = await import("../apps/api/src/services/eodhd.ts");
+ const { createTranslator, errorText } = await import("../packages/i18n/src/index.ts");
+ const original = globalThis.fetch;
+ t.after(() => { globalThis.fetch = original; });
+ const rejected = new Map([
+  [401, "EODHD ha rifiutato la chiave API. Controllala nelle Impostazioni."],
+  [403, "Il tuo abbonamento EODHD non include questi dati."],
+  [429, "Hai raggiunto il limite di richieste EODHD. Riprova più tardi."],
+ ]);
+ for (const [status, italian] of rejected) {
+  globalThis.fetch = async () => new Response("provider echoed test-only-secret", { status });
+  await assert.rejects(eodhdProvider("test-only-secret", "TEST", "MI", "2026-11-20"), (error: any) => {
+   assert.doesNotMatch(JSON.stringify(error) + error.message, /test-only-secret/);
+   assert.equal(errorText("it", createTranslator("it"), error.errors[0]), italian);
+   return true;
+  });
+ }
+});
+
 test("duplicate listings share one request and concurrent nearby dates obey spacing", async t => {
  const db=openDatabase(":memory:"); t.after(()=>db.close());
  const input={assetType:"etf",quotation:"per-unit",eodhdTicker:"SAME",eodhdExchange:"MI",eodhdQuotationConfirmed:true};
@@ -62,12 +82,19 @@ test("duplicate listings share one request and concurrent nearby dates obey spac
 test("EODHD lookup and review work through the local API without exposing the key", async t => {
  const { createAuthenticatedApi } = await import("./helpers/authenticated-api.ts");
  const db=openDatabase(":memory:"), {app, inject} = await createAuthenticatedApi({db});
- const oldKey=process.env.EODHD_API_KEY, oldFetch=globalThis.fetch; process.env.EODHD_API_KEY="private-key";
+ const oldKey=process.env.EODHD_API_KEY, oldFetch=globalThis.fetch; process.env.EODHD_API_KEY="legacy-key";
  t.after(async()=>{if(oldKey===undefined) delete process.env.EODHD_API_KEY; else process.env.EODHD_API_KEY=oldKey; globalThis.fetch=oldFetch; await app.close(); db.close();});
- globalThis.fetch=async input=>new Response(JSON.stringify(String(input).includes("exchange-symbol-list")?[{Code:"AAA",Exchange:"MI",Currency:"EUR"}]:[{date:"2026-11-20",close:4,adjusted_close:2}]),{status:200});
+ assert.deepEqual((await inject("/api/eodhd/status")).json(), { configured: false });
+ const keys: string[] = [];
+ globalThis.fetch=async input=>{
+  keys.push(new URL(String(input)).searchParams.get("api_token") ?? "");
+  return new Response(JSON.stringify(String(input).includes("exchange-symbol-list")?[{Code:"AAA",Exchange:"MI",Currency:"EUR"}]:[{date:"2026-11-20",close:4,adjusted_close:2}]),{status:200});
+ };
  const instrument=createMetadata(db,"instruments",{name:"A",assetType:"etf",quotation:"per-unit",eodhdTicker:"AAA",eodhdExchange:"MI",eodhdQuotationConfirmed:true});
  const post=(url:string,payload:object)=>inject({method:"POST",url,headers:{host:"localhost"},payload});
+ assert.equal((await post("/api/pricing-settings", { action: "save-key", key: "private-key" })).statusCode, 200);
  const fetched=await post("/api/eodhd/fetch",{date:"2026-11-20",ids:[instrument.id]}); assert.equal(fetched.statusCode,200); assert.equal(fetched.json()[0].quote,"4"); assert.doesNotMatch(fetched.body,/private-key/);
+ assert.deepEqual(keys,["private-key","private-key"]);
  const preview=await post("/api/eodhd/review",{date:"2026-11-20",ids:[instrument.id]}); assert.equal(preview.json().rows[0].action,"create");
  const saved=await post("/api/eodhd/commit",{date:"2026-11-20",ids:[instrument.id],token:preview.json().token,saveId:"save-1"}); assert.equal(saved.json().saved,1);
 });

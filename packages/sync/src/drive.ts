@@ -444,24 +444,49 @@ export function createDrive(
       match("financialLifeApproval", scope),
       requestId ? match("financialLifeApprovalRequest", requestId) : match("financialLifeApprovalIndex", "1"),
     ].join(" and ");
+    return listAppFiles(q, "device approval");
+  }
+  async function listAppFiles(q: string, label: string) {
     const ids = new Set<string>(), cursors = new Set<string>();
     let token = "";
     for (let page = 0; page < 4; page++) {
       const params = new URLSearchParams({ q, spaces: "drive", pageSize: "100", fields: "files(id),nextPageToken,incompleteSearch" });
       if (token) params.set("pageToken", token);
       const value = await json("files?" + params);
-      if (value.incompleteSearch || !Array.isArray(value.files)) throw new Error("Drive: incomplete device approval listing");
+      if (value.incompleteSearch && label === "pricing key") throw new TemporarySyncError("Drive pricing key listing is incomplete.");
+      if (value.incompleteSearch || !Array.isArray(value.files)) throw new Error(`Drive: incomplete ${label} listing`);
       for (const file of value.files) {
-        if (typeof file?.id !== "string") throw new Error("Drive: malformed device approval listing");
+        if (typeof file?.id !== "string") throw new Error(`Drive: malformed ${label} listing`);
         ids.add(identifier(file.id));
       }
       if (value.nextPageToken === undefined || value.nextPageToken === "") return [...ids];
       if (typeof value.nextPageToken !== "string" || cursors.has(value.nextPageToken))
-        throw new Error("Drive: invalid device approval page token");
+        throw new Error(`Drive: invalid ${label} page token`);
       cursors.add(value.nextPageToken);
       token = value.nextPageToken;
     }
-    throw new Error("Drive: too many device approval messages");
+    throw new Error(`Drive: too many ${label} files`);
+  }
+  function listPricingKeys(scope: string) {
+    return listAppFiles(`trashed = false and appProperties has { key='financialLifePricingKey' and value='${identifier(scope)}' }`, "pricing key");
+  }
+  async function readPricingKey(id: string) {
+    const result = await request(`files/${identifier(id)}?alt=media`, {}, false, MAX_APPROVAL_BYTES);
+    return result.text;
+  }
+  function writePricingKey(id: string, scope: string, content: string) {
+    if (new TextEncoder().encode(content).length > MAX_APPROVAL_BYTES) throw new Error("Drive: pricing key record is too large");
+    const appProperties = { financialLifePricingKey: identifier(scope) };
+    return createBlob(identifier(id), "Vault In Time Pricing Key", content, { appProperties }, async (old) => {
+      if (old.appProperties?.financialLifePricingKey !== scope)
+        throw new Error("Drive: immutable pricing key identity differs");
+      return readPricingKey(id);
+    });
+  }
+  async function retirePricingKey(id: string, content: string) {
+    await json(`https://www.googleapis.com/upload/drive/v3/files/${identifier(id)}?uploadType=media&fields=id`, {
+      method: "PATCH", headers: { "Content-Type": "application/octet-stream" }, body: content,
+    });
   }
   return {
     allocateId,
@@ -480,5 +505,9 @@ export function createDrive(
     listApprovals,
     readApproval,
     writeApproval,
+    listPricingKeys,
+    readPricingKey,
+    writePricingKey,
+    retirePricingKey,
   };
 }

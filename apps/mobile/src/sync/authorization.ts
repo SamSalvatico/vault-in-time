@@ -57,6 +57,7 @@ export function createMobileAuthorization({
     webClientId: string,
     operation: () => Promise<T>,
     automatic = false,
+    reportFailure = true,
   ): Promise<T> {
     if (busy) throw new Error("Wait for the current Google operation");
     busy = true;
@@ -70,7 +71,7 @@ export function createMobileAuthorization({
       } catch (error) {
         if (error instanceof TemporarySyncError) throw error;
         connected = false;
-        onAccessFailure?.();
+        if (reportFailure) onAccessFailure?.();
         throw new Error(
           "Google Drive access is unavailable. Sign in again; local data and pending edits were retained.",
         );

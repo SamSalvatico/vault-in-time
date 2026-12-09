@@ -175,6 +175,12 @@ The way an investment price is expressed: money per unit or a percentage of its 
 **Price observation**:
 A recorded market price for an investment on a particular date, separate from the price recorded in an investment transaction. The latest recorded price is not necessarily a current market price.
 
+**EODHD API key**:
+A private credential issued by EODHD that authorizes Vault In Time to fetch market prices under the dataset owner's EODHD subscription.
+
+**Shared EODHD API key**:
+The **EODHD API key** the **Dataset owner** chooses to make available to devices connected to the same **Synchronized dataset**.
+
 **Price-date spacing**:
 The minimum calendar-day distance between a requested price date and an instrument's last successfully fetched price date. It is independent of the time elapsed since the fetch.
 _Avoid_: Cooldown, request-rate limit

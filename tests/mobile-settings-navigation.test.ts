@@ -43,6 +43,7 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
   };
   const sync = {
     status: () => ({ phase: 'not-connected', blocked: false, automaticSync, enrolled }),
+    pricingShareStatus: () => ({ available: false, state: 'unchecked', revision: null }),
     setAutomaticSync: (enabled: boolean) => { automaticSync = enabled; },
     isSignedIn: () => signedIn,
     accountEmail: () => 'drive@example.com',
@@ -85,6 +86,8 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
     '@financial-life/sync/access': mobileRequire('@financial-life/sync/access'),
     '@financial-life/data/portable/sale-tax': disposalTax,
     '@financial-life/data/portable/sample-portfolio-preference': mobileRequire('@financial-life/data/portable/sample-portfolio-preference'),
+    '@financial-life/data/portable/pricing-settings': mobileRequire('@financial-life/data/portable/pricing-settings'),
+    '@financial-life/domain/contracts': mobileRequire('@financial-life/domain/contracts'),
     '@financial-life/domain/instrument-guide': mobileRequire('@financial-life/domain/instrument-guide'),
     '@financial-life/domain/input': mobileRequire('@financial-life/domain/input'),
     '@financial-life/domain/sale-tax': mobileRequire('@financial-life/domain/sale-tax'),
@@ -92,7 +95,7 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
     './src/sync/runtime': {
       openCompanionDatabase: () => db, mobileSync: () => sync,
     },
-    './src/components': { Page: 'Page', Section: 'Section', Notice: 'Notice', Field: 'Field', ErrorMessage, styles: { grow: { flex: 1 } } },
+    './src/components': { Page: 'Page', Section: 'Section', Notice: 'Notice', Field: 'Field', Action: 'Action', PrimaryAction: 'PrimaryAction', ErrorMessage, styles: { grow: { flex: 1 } } },
     './src/theme': { ledgerTheme: () => ({}), signal: { graphite: '#20232B', navigationText: '#CDD1DA' } },
     './src/AppUnlock': { AppUnlock: 'AppUnlock', useAppUnlock: () => ({ enabled: true, covered }) },
     '@financial-life/i18n': localization,
@@ -115,7 +118,7 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
     });
     const exports: any = {};
     new Function('require', 'exports', code)((name: string) => {
-      if (['./src/screens/Settings', './src/screens/InstrumentGuide', './src/screens/SharedTaxRules'].includes(name)) return load(new URL(name + '.tsx', appFile));
+      if (['./src/screens/Settings', './src/screens/PricingSettings', './src/screens/InstrumentGuide', './src/screens/SharedTaxRules'].includes(name)) return load(new URL(name + '.tsx', appFile));
       const aliases: Record<string, string> = {
         '../components': './src/components', '../AppUnlock': './src/AppUnlock',
         '../AppLanguage': './src/AppLanguage',
@@ -147,6 +150,16 @@ test('phone Settings opens both guides, declares tax residence, and supports Bac
 
     assert.equal(tree.root.findAllByType('Header').length, 0);
     assert.ok(setting('App unlock'));
+
+    await act(async () => { row('Automatic pricing').props.onPress(); });
+    assert.equal(title(), 'Automatic pricing');
+    const keyField = () => tree.root.findAllByType('Field').find((field: any) => field.props.label === 'EODHD API key');
+    assert.equal(keyField().props.secret, true);
+    await act(async () => { keyField().props.onChange('native-test-key'); });
+    await act(async () => { tree.root.findByType('PrimaryAction').props.onPress(); });
+    assert.equal(keyField().props.value, '');
+    assert.equal(mobileRequire('@financial-life/data/portable/pricing-settings').createPricingSettings(db).selectedKey(), 'native-test-key');
+    await act(async () => assert.equal(hardwareBack?.(), true));
 
     const sampleButton = (label: string) => tree.root.findAllByType('Button').find((item: any) => item.props.children === label);
     const overview = () => tree.root.findByType('Overview');
