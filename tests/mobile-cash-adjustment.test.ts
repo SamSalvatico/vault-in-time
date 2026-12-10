@@ -47,6 +47,7 @@ function loadEditor(onBack?: (handler: () => boolean) => void, fontScale = 1, fi
     },
     '../storage': { today: () => '2026-11-02' },
     '../forms': { assetTypeLabels, updateForm },
+    '../WalkthroughUI': { WalkthroughHighlight: React.Fragment },
     './InstrumentGuide': { InstrumentGuide: 'GuideScreen' },
     './SharedTaxRules': { SharedTaxRules: 'SharedTaxRulesScreen' },
   };

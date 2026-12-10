@@ -225,3 +225,52 @@ test('local-format entry dates use the same normalized source and valuation date
   const cash: GuideDraft = { ...draft, route: 'cash', instrument: undefined, purchase: undefined };
   assert.equal(previewGuide(db, memory, cash).date, '2026-11-05');
 });
+
+test('a recorded zero cash balance satisfies the purchase guide without adding live cash to the run', t => {
+  const db = guideDatabase(t);
+  const account = createMetadata(db, 'accounts', { name: 'Brokerage', institution: 'Example', kind: 'broker', holdsCash: true });
+  saveBatch(db, { kind: 'cash', rows: [{ accountId: account.id, date: '2026-10-31', balance: '0' }] });
+  const preview = previewGuide(db, memory, { ...purchaseDraft(db), account: { id: account.id } });
+  assert.equal(preview.cashMissing, false);
+  assert.equal(preview.liveValue, '0');
+  assert.equal(preview.report.investmentValue, '500');
+  assert.equal(preview.cashDate, undefined);
+});
+
+test('a live cash snapshot for the same date must be corrected before preview or Keep', t => {
+  const db = guideDatabase(t);
+  const account = createMetadata(db, 'accounts', { name: 'Bank', institution: 'Example', kind: 'bank', holdsCash: true });
+  const date = '2026-11-01';
+  const draft: GuideDraft = { id: 'cash', generation: datasetGeneration(db), route: 'cash', account: { id: account.id }, cash: { date, balance: '40' } };
+  writeGuideDraft(db, draft);
+  const { token } = previewGuide(db, memory, draft);
+  saveBatch(db, { kind: 'cash', rows: [{ accountId: account.id, date, balance: '15' }] });
+  const chooseDate = { step: 'cash', message: /another date/ };
+  assert.throws(() => previewGuide(db, memory, draft), chooseDate);
+  assert.throws(() => keepGuide(db, memory, draft.id, token), chooseDate);
+  assert.equal(readGuideDraft(db)?.cash?.balance, '40');
+  assert.equal(listRecords(db, 'cash')[0].balance, '15');
+});
+
+test('a matching live purchase must be corrected before preview or Keep', t => {
+  const db = guideDatabase(t);
+  const account = createMetadata(db, 'accounts', { name: 'Brokerage', institution: 'Example', kind: 'broker', holdsCash: false });
+  const instrument = createMetadata(db, 'instruments', { name: 'ETF', assetType: 'etf', exposure: 'equity', quotation: 'per-unit' });
+  const draft: GuideDraft = { ...purchaseDraft(db), account: { id: account.id }, instrument: { id: instrument.id, quotation: 'per-unit' } };
+  writeGuideDraft(db, draft);
+  const { token } = previewGuide(db, memory, draft);
+  saveManualTransaction(db, { ...draft.purchase!, action: 'buy', accountId: account.id, instrumentId: instrument.id });
+  assert.throws(() => previewGuide(db, memory, draft), { step: 'purchase', message: /matching purchase/ });
+  assert.throws(() => keepGuide(db, memory, draft.id, token), { step: 'purchase', message: /matching purchase/ });
+  assert.equal(listRecords(db, 'transactions').length, 1);
+});
+
+test('a previous guide resumes at its first incomplete step and keeps any saved values', async t => {
+  const { resumeGuidePosition } = await import('../apps/mobile/src/walkthrough.ts');
+  const db = guideDatabase(t);
+  const draft = purchaseDraft(db);
+  const partial = { ...draft, purchase: { ...draft.purchase!, quantity: '' } };
+  writeGuideDraft(db, partial);
+  assert.deepEqual(resumeGuidePosition(readGuideDraft(db)!), { step: 'purchase', target: 'records' });
+  assert.equal(readGuideDraft(db)?.purchase?.date, '2026-11-01');
+});

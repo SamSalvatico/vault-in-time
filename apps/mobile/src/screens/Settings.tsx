@@ -12,6 +12,7 @@ import { ErrorMessage, Notice, Page, styles } from '../components';
 import type { SignalTheme } from '../theme';
 
 export const settingsTitles = {
+  'getting-started': 'guideGetStarted',
   'app-language': 'appLanguage',
   sync: 'googleDriveSync',
   pricing: 'automaticPricing',
@@ -20,22 +21,21 @@ export const settingsTitles = {
   'instrument-guide': 'instrumentGuide',
   'shared-tax-rules': 'sharedTaxRules',
   'app-unlock': 'appUnlock',
-  'sample-portfolio': 'samplePortfolio',
 } as const;
 export type SettingsPage = keyof typeof settingsTitles;
 
 const settingsColumn = { width: '100%', maxWidth: 640, alignSelf: 'center' } as const;
 const settingsDetail = { ...settingsColumn, gap: 12 };
 
-export function Settings({ syncBlocked, onOpen, samplePortfolioEnabled }: {
+export function Settings({ syncBlocked, onOpen }: {
   syncBlocked: boolean;
   onOpen: (page: SettingsPage) => void;
-  samplePortfolioEnabled: boolean;
 }) {
   const { language, t: appText } = useAppLanguage();
   const theme = useTheme<SignalTheme>();
   const unlock = useAppUnlock();
   const items: { page: SettingsPage; icon: string; description?: string }[] = [
+    { page: 'getting-started', icon: 'compass-outline' },
     { page: 'app-language', icon: 'translate', description: languageNames[language] },
     {
       page: 'sync',
@@ -48,11 +48,6 @@ export function Settings({ syncBlocked, onOpen, samplePortfolioEnabled }: {
     { page: 'shared-tax-rules', icon: 'percent-outline', description: appText('seeTheDefaultDisposalTaxRulesByAsset') },
     { page: 'instrument-guide', icon: 'book-open-variant-outline', description: appText('compareAssetTypesAndExposures') },
     { page: 'app-unlock', icon: 'lock-outline', description: appText(unlock.enabled ? 'settingOn' : 'settingOff') },
-    {
-      page: 'sample-portfolio',
-      icon: 'chart-box-outline',
-      description: appText(samplePortfolioEnabled ? 'settingOn' : 'settingOff'),
-    },
   ];
 
   return (
@@ -122,29 +117,6 @@ export function AppUnlockSettings() {
         <Notice>{unlock.enabled ? appText('appUnlockIsEnabledVerificationIsRequiredAt') : appText('appUnlockIsDisabledScreenshotsAndRecordingsAre')} {appText('changesRequireVerificationRecentAppPreviewsStayHidden')}</Notice>
         <Notice>{appText('thisSettingStaysOnThisPhoneItIs')}</Notice>
         {!!unlock.error && <Notice error>{unlock.error}</Notice>}
-      </View>
-    </Page>
-  );
-}
-
-export function SamplePortfolioSettings({ enabled, onChange }: {
-  enabled: boolean;
-  onChange: (enabled: boolean) => void;
-}) {
-  const { t: appText } = useAppLanguage();
-  const [error, setError] = useState('');
-
-  function changeSamplePortfolio(next: boolean) {
-    setError('');
-    try { onChange(next); }
-    catch (error) { setError(ErrorMessage(error)); }
-  }
-
-  return (
-    <Page>
-      <View style={settingsDetail}>
-        <SettingSwitch label={appText('showSamplePortfolioInOverview')} value={enabled} onValueChange={changeSamplePortfolio} />
-        {!!error && <Notice error>{error}</Notice>}
       </View>
     </Page>
   );
