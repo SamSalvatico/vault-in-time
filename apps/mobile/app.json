@@ -30,6 +30,7 @@
       "expo-dev-client",
       "./plugins/with-native-title-disabled.cjs",
       "./plugins/with-app-privacy.cjs",
+      "./plugins/with-predictive-back.cjs",
       "@react-native-community/datetimepicker"
     ],
     "scheme": "financiallife"

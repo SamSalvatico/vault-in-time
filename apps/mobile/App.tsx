@@ -19,7 +19,9 @@ import { Editor } from './src/screens/Editor';
 import { Prices } from './src/screens/Prices';
 import { PricingSettings } from './src/screens/PricingSettings';
 import { Transfer } from './src/screens/Transfer';
-import { Settings, settingsTitles, TaxResidence, type SettingsPage } from './src/screens/Settings';
+import {
+  AppLanguageSettings, AppUnlockSettings, SamplePortfolioSettings, Settings, settingsTitles, TaxResidence, type SettingsPage,
+} from './src/screens/Settings';
 import { InstrumentGuide } from './src/screens/InstrumentGuide';
 import { SharedTaxRules } from './src/screens/SharedTaxRules';
 import { ErrorMessage, styles } from './src/components';
@@ -154,7 +156,10 @@ function Companion(){
         {screen==='records'&&<Records db={db} savedTransactionId={savedTransactionId} onDismissSave={clearSavedTransaction} onEdit={request=>{clearSavedTransaction();setEdit(request);}}/>}
         {screen==='prices'&&<Prices db={db} config={config} onChanged={changed} onPricingSettings={() => navigate('pricing')}/>}
         {screen==='settings'&&<Settings syncBlocked={syncBlocked} onOpen={navigate}
-          samplePortfolioEnabled={samplePortfolioEnabled} onSamplePortfolioChange={changeSamplePortfolio}/>}
+          samplePortfolioEnabled={samplePortfolioEnabled}/>}
+        {screen==='app-language'&&<AppLanguageSettings/>}
+        {screen==='app-unlock'&&<AppUnlockSettings/>}
+        {screen==='sample-portfolio'&&<SamplePortfolioSettings enabled={samplePortfolioEnabled} onChange={changeSamplePortfolio}/>}
         {screen==='transfer'&&<Transfer db={db} config={config} onChanged={changed}/>}
         {screen==='pricing'&&<PricingSettings db={db} onChanged={changed}/>}
         {screen==='tax-residence'&&<TaxResidence db={db} syncBlocked={syncBlocked} onChanged={changed}/>}

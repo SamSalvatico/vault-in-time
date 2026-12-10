@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
+import { languageNames } from '@financial-life/i18n';
 import { View } from 'react-native';
 import { Button, Divider, List, Switch, Text, useTheme } from 'react-native-paper';
 import type { Database } from '@financial-life/data/database';
@@ -7,115 +8,143 @@ import type { TaxResidence as TaxResidenceValue } from '@financial-life/domain/s
 import { assertFinancialWrite } from '@financial-life/sync/access';
 import { useAppUnlock } from '../AppUnlock';
 import { AppLanguageControl, useAppLanguage } from "../AppLanguage";
-import { ErrorMessage, Notice, Page, Section, styles } from '../components';
+import { ErrorMessage, Notice, Page, styles } from '../components';
 import type { SignalTheme } from '../theme';
 
 export const settingsTitles = {
+  'app-language': 'appLanguage',
   sync: 'googleDriveSync',
   pricing: 'automaticPricing',
   transfer: 'importExport',
   'tax-residence': 'taxResidence',
   'instrument-guide': 'instrumentGuide',
   'shared-tax-rules': 'sharedTaxRules',
+  'app-unlock': 'appUnlock',
+  'sample-portfolio': 'samplePortfolio',
 } as const;
 export type SettingsPage = keyof typeof settingsTitles;
 
-export function Settings({ syncBlocked, onOpen, samplePortfolioEnabled, onSamplePortfolioChange }: {
+const settingsColumn = { width: '100%', maxWidth: 640, alignSelf: 'center' } as const;
+const settingsDetail = { ...settingsColumn, gap: 12 };
+
+export function Settings({ syncBlocked, onOpen, samplePortfolioEnabled }: {
   syncBlocked: boolean;
   onOpen: (page: SettingsPage) => void;
   samplePortfolioEnabled: boolean;
-  onSamplePortfolioChange: (enabled: boolean) => void;
 }) {
-  const { t: appText } = useAppLanguage();
+  const { language, t: appText } = useAppLanguage();
   const theme = useTheme<SignalTheme>();
   const unlock = useAppUnlock();
-  const [sampleError, setSampleError] = useState('');
+  const items: { page: SettingsPage; icon: string; description?: string }[] = [
+    { page: 'app-language', icon: 'translate', description: languageNames[language] },
+    {
+      page: 'sync',
+      icon: syncBlocked ? 'sync-alert' : 'sync',
+      description: appText(syncBlocked ? 'reviewASyncIssueToResumeEditing' : 'syncRecordsAcrossYourDevices'),
+    },
+    { page: 'pricing', icon: 'tag-outline' },
+    { page: 'transfer', icon: 'file-swap-outline', description: appText('importOrExportABackupFile') },
+    { page: 'tax-residence', icon: 'map-marker-outline', description: appText('declareATaxResidenceForDisposalEstimates') },
+    { page: 'shared-tax-rules', icon: 'percent-outline', description: appText('seeTheDefaultDisposalTaxRulesByAsset') },
+    { page: 'instrument-guide', icon: 'book-open-variant-outline', description: appText('compareAssetTypesAndExposures') },
+    { page: 'app-unlock', icon: 'lock-outline', description: appText(unlock.enabled ? 'settingOn' : 'settingOff') },
+    {
+      page: 'sample-portfolio',
+      icon: 'chart-box-outline',
+      description: appText(samplePortfolioEnabled ? 'settingOn' : 'settingOff'),
+    },
+  ];
 
-  function changeSamplePortfolio() {
-    setSampleError('');
-    try { onSamplePortfolioChange(!samplePortfolioEnabled); }
-    catch (error) { setSampleError(ErrorMessage(error)); }
-  }
   return (
     <Page>
-      <View style={{ width: '100%', maxWidth: 640, alignSelf: 'center', gap: 12 }}>
-        <AppLanguageControl />
-        <View style={[styles.panel, { backgroundColor: theme.colors.surface, overflow: 'hidden' }]}>
-          <List.Item
-            title={appText(settingsTitles.sync)}
-            description={syncBlocked ? appText("reviewASyncIssueToResumeEditing") : appText("syncRecordsAcrossYourDevices")}
-            titleNumberOfLines={2}
-            descriptionNumberOfLines={3}
-            accessibilityRole="button"
-            left={props => <List.Icon {...props} icon={syncBlocked ? 'sync-alert' : 'sync'} color={syncBlocked ? theme.colors.error : props.color} />}
-            right={props => <List.Icon {...props} icon="chevron-right" />}
-            onPress={() => onOpen('sync')}
-          />
-          <Divider />
-          <List.Item title={appText(settingsTitles.pricing)} accessibilityRole="button"
-            left={props => <List.Icon {...props} icon="tag-outline" />}
-            right={props => <List.Icon {...props} icon="chevron-right" />}
-            onPress={() => onOpen('pricing')} />
-          <Divider />
-          <List.Item
-            title={appText(settingsTitles.transfer)}
-            description={appText("importOrExportABackupFile")}
-            titleNumberOfLines={2}
-            descriptionNumberOfLines={3}
-            accessibilityRole="button"
-            left={props => <List.Icon {...props} icon="file-swap-outline" />}
-            right={props => <List.Icon {...props} icon="chevron-right" />}
-            onPress={() => onOpen('transfer')}
-          />
-          <Divider />
-          <List.Item
-            title={appText(settingsTitles['tax-residence'])}
-            description={appText("declareATaxResidenceForDisposalEstimates")}
-            titleNumberOfLines={2}
-            descriptionNumberOfLines={3}
-            accessibilityRole="button"
-            left={props => <List.Icon {...props} icon="map-marker-outline" />}
-            right={props => <List.Icon {...props} icon="chevron-right" />}
-            onPress={() => onOpen('tax-residence')}
-          />
-          <Divider />
-          <List.Item
-            title={appText(settingsTitles['shared-tax-rules'])}
-            description={appText("seeTheDefaultDisposalTaxRulesByAsset")}
-            titleNumberOfLines={2}
-            descriptionNumberOfLines={3}
-            accessibilityRole="button"
-            left={props => <List.Icon {...props} icon="percent-outline" />}
-            right={props => <List.Icon {...props} icon="chevron-right" />}
-            onPress={() => onOpen('shared-tax-rules')}
-          />
-          <Divider />
-          <List.Item
-            title={appText(settingsTitles['instrument-guide'])}
-            description={appText("compareAssetTypesAndExposures")}
-            titleNumberOfLines={2}
-            descriptionNumberOfLines={3}
-            accessibilityRole="button"
-            left={props => <List.Icon {...props} icon="book-open-variant-outline" />}
-            right={props => <List.Icon {...props} icon="chevron-right" />}
-            onPress={() => onOpen('instrument-guide')}
-          />
-        </View>
-        <Section title={appText("appUnlock")}>
-          <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-            <Text style={{ flex: 1 }}>{appText("verifyWithThisPhone")}</Text>
-            <Switch color={theme.colors.selection} accessibilityLabel={appText("appUnlock")} value={unlock.enabled} disabled={unlock.busy} onValueChange={enabled => { void unlock.setEnabled(enabled); }} />
-          </View>
-          <Notice>{unlock.enabled ? appText("appUnlockIsEnabledVerificationIsRequiredAt") : appText("appUnlockIsDisabledScreenshotsAndRecordingsAre")} {appText("changesRequireVerificationRecentAppPreviewsStayHidden")}</Notice>
-          <Notice>{appText("thisSettingStaysOnThisPhoneItIs")}</Notice>
-          {!!unlock.error && <Notice error>{unlock.error}</Notice>}
-        </Section>
-        <Section title={appText("samplePortfolio")}>
-          <Button mode="outlined" contentStyle={{ minHeight: 48 }} onPress={changeSamplePortfolio}>
-            {samplePortfolioEnabled ? appText("disableSamplePortfolio") : appText("enableSamplePortfolio")}
-          </Button>
-          {!!sampleError && <Notice error>{sampleError}</Notice>}
-        </Section>
+      <View style={[settingsColumn, styles.panel, { backgroundColor: theme.colors.surface, overflow: 'hidden' }]}>
+        {items.map(({ page, icon, description }, index) => (
+          <Fragment key={page}>
+            {index > 0 && <Divider />}
+            <List.Item
+              title={appText(settingsTitles[page])}
+              description={description}
+              titleNumberOfLines={2}
+              descriptionNumberOfLines={3}
+              accessibilityRole="button"
+              left={props => <List.Icon {...props} icon={icon}
+                color={page === 'sync' && syncBlocked ? theme.colors.error : props.color} />}
+              right={props => <List.Icon {...props} icon="chevron-right" />}
+              onPress={() => onOpen(page)}
+            />
+          </Fragment>
+        ))}
+      </View>
+    </Page>
+  );
+}
+
+export function AppLanguageSettings() {
+  return (
+    <Page>
+      <View style={settingsDetail}>
+        <AppLanguageControl showHeading={false} />
+      </View>
+    </Page>
+  );
+}
+
+function SettingSwitch({ label, value, disabled, onValueChange }: {
+  label: string;
+  value: boolean;
+  disabled?: boolean;
+  onValueChange: (enabled: boolean) => void;
+}) {
+  const { colors } = useTheme<SignalTheme>();
+  return (
+    <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+      <Text style={styles.grow} importantForAccessibility="no">{label}</Text>
+      <Switch
+        style={styles.touchTarget}
+        color={colors.selection}
+        accessibilityLabel={label}
+        value={value}
+        disabled={disabled}
+        onValueChange={onValueChange}
+      />
+    </View>
+  );
+}
+
+export function AppUnlockSettings() {
+  const { t: appText } = useAppLanguage();
+  const unlock = useAppUnlock();
+  return (
+    <Page>
+      <View style={settingsDetail}>
+        <SettingSwitch label={appText('verifyWithThisPhone')}
+          value={unlock.enabled} disabled={unlock.busy} onValueChange={enabled => { void unlock.setEnabled(enabled); }} />
+        <Notice>{unlock.enabled ? appText('appUnlockIsEnabledVerificationIsRequiredAt') : appText('appUnlockIsDisabledScreenshotsAndRecordingsAre')} {appText('changesRequireVerificationRecentAppPreviewsStayHidden')}</Notice>
+        <Notice>{appText('thisSettingStaysOnThisPhoneItIs')}</Notice>
+        {!!unlock.error && <Notice error>{unlock.error}</Notice>}
+      </View>
+    </Page>
+  );
+}
+
+export function SamplePortfolioSettings({ enabled, onChange }: {
+  enabled: boolean;
+  onChange: (enabled: boolean) => void;
+}) {
+  const { t: appText } = useAppLanguage();
+  const [error, setError] = useState('');
+
+  function changeSamplePortfolio(next: boolean) {
+    setError('');
+    try { onChange(next); }
+    catch (error) { setError(ErrorMessage(error)); }
+  }
+
+  return (
+    <Page>
+      <View style={settingsDetail}>
+        <SettingSwitch label={appText('showSamplePortfolioInOverview')} value={enabled} onValueChange={changeSamplePortfolio} />
+        {!!error && <Notice error>{error}</Notice>}
       </View>
     </Page>
   );

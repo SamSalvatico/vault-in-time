@@ -64,10 +64,10 @@ export function useAppLanguage(): LanguageContext {
   return context;
 }
 
-export function AppLanguageControl() {
+export function AppLanguageControl({ showHeading = true }: { showHeading?: boolean }) {
   const { language, setLanguage, t, saving, saveFailed } = useAppLanguage();
   return <View style={{ gap: 8 }} accessibilityRole="radiogroup">
-    <Text variant="titleMedium" accessibilityRole="header">{t("appLanguage")}</Text>
+    {showHeading && <Text variant="titleMedium" accessibilityRole="header">{t("appLanguage")}</Text>}
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
       {appLanguages.map(option => <Button key={option} accessibilityRole="radio"
         accessibilityLanguage={option} accessibilityState={{ checked: option === language, disabled: saving }}
