@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { openDatabase } from '@financial-life/data/node/db';
 import { createMetadata, listRecords, mutateRecord, saveBatch } from '@financial-life/data/portable/records';
 import { createBackupService, datasetGeneration } from '@financial-life/data/portable/backups';
+import { setSamplePortfolioEnabled } from '@financial-life/data/portable/sample-portfolio-preference';
 import * as walkthrough from '../apps/mobile/src/walkthrough.ts';
 import { initializeReplica, replicaStatus } from '../packages/sync/src/local.ts';
 import * as guideDraft from '../apps/mobile/src/guide-draft.ts';
@@ -183,6 +184,7 @@ function output(tree: any): string {
 test('first cash guide blocks other paths and saves a zero balance only after Keep', t => {
   const { db, mount } = mobileFixture(t);
   const tree = mount();
+  assert.doesNotMatch(output(tree), /Try sample portfolio/);
   assert.match(output(tree), /Restore a backup/);
   assert.match(output(tree), /Connect another device/);
   press(tree, 'Getting started');
@@ -220,16 +222,26 @@ test('first cash guide blocks other paths and saves a zero balance only after Ke
   assert.doesNotMatch(output(tree), /Exit walkthrough/);
 });
 
-test('Settings replay saves partial editor values across restart and deletes only the draft', t => {
+test('Settings opens both guides on an existing portfolio with the old sample preference', t => {
   const fixture = mobileFixture(t);
+  setSamplePortfolioEnabled(fixture.db, true);
   const account = createMetadata(fixture.db, 'accounts', { name: 'Broker', institution: 'Example', kind: 'broker', holdsCash: true });
   createMetadata(fixture.db, 'accounts', { name: 'Bank', institution: 'Example', kind: 'bank', holdsCash: true });
   const instrument = createMetadata(fixture.db, 'instruments', { name: 'Bond', assetType: 'bond', exposure: 'government-bonds', quotation: 'percentage' });
   saveBatch(fixture.db, { kind: 'cash', rows: [{ accountId: account.id, date: '2026-10-30', balance: '250' }] });
   let tree = fixture.mount();
+  assert.match(output(tree), /250\.00/);
+  assert.doesNotMatch(output(tree), /Try sample portfolio/);
   tab(tree, 'Settings');
   press(tree, 'Getting started');
   assert.doesNotMatch(output(tree), /Exit walkthrough/);
+  press(tree, 'Record a cash balance');
+  tab(tree, 'Records');
+  press(tree, 'Accounts');
+  assert.ok(findAction(tree, 'Use Bank'));
+  press(tree, 'Exit walkthrough');
+  tab(tree, 'Settings');
+  press(tree, 'Getting started');
   press(tree, 'Record an investment purchase');
   tab(tree, 'Records');
   press(tree, 'Accounts');
@@ -250,8 +262,11 @@ test('Settings replay saves partial editor values across restart and deletes onl
   assert.equal(tree.root.findAllByType('Field').find((node: any) => node.props.label === 'Nominal amount').props.value, '1000');
   press(tree, 'Exit walkthrough');
   press(tree, 'Save progress and exit');
+  const savedDraft = guideDraft.readGuideDraft(fixture.db);
+  assert.ok(savedDraft);
   fixture.unmount();
   tree = fixture.mount();
+  assert.deepEqual(guideDraft.readGuideDraft(fixture.db), savedDraft);
   press(tree, 'Getting started');
   press(tree, 'Record a cash balance');
   assert.match(output(tree), /A draft is open for Record an investment purchase/);

@@ -6,7 +6,6 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type { Database } from '@financial-life/data/database';
-import { isSamplePortfolioEnabled, setSamplePortfolioEnabled } from '@financial-life/data/portable/sample-portfolio-preference';
 import { scheduleAutomaticSync } from '@financial-life/sync/automatic';
 import { readConfiguration, today } from './src/storage';
 import {Sync} from './src/screens/Sync';
@@ -21,7 +20,7 @@ import { Prices } from './src/screens/Prices';
 import { PricingSettings } from './src/screens/PricingSettings';
 import { Transfer } from './src/screens/Transfer';
 import {
-  AppLanguageSettings, AppUnlockSettings, SamplePortfolioSettings, Settings, settingsTitles, TaxResidence, type SettingsPage,
+  AppLanguageSettings, AppUnlockSettings, Settings, settingsTitles, TaxResidence, type SettingsPage,
 } from './src/screens/Settings';
 import { InstrumentGuide } from './src/screens/InstrumentGuide';
 import { SharedTaxRules } from './src/screens/SharedTaxRules';
@@ -41,12 +40,11 @@ const routes = [
   { key: 'settings', title: 'Settings', focusedIcon: 'cog-outline' },
 ] satisfies { key: Tab; title: string; focusedIcon: string }[];
 
-type Startup = { db: Database; samplePortfolioEnabled: boolean; error?: never } | { db?: never; error?: string };
+type Startup = { db: Database; error?: never } | { db?: never; error?: string };
 
 function openRecords(): Startup {
   try {
-    const db = openCompanionDatabase();
-    return { db, samplePortfolioEnabled: isSamplePortfolioEnabled(db) };
+    return { db: openCompanionDatabase() };
   } catch (error) {
     return { error: ErrorMessage(error) };
   }
@@ -112,11 +110,6 @@ function Companion(){
   }, [db]);
   if(!db)return <View style={[styles.page,styles.grow,{paddingTop:insets.top+24,backgroundColor:theme.colors.background}]}><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Image source={brandSymbol} accessible={false} style={{width:32,height:32}} resizeMode="contain"/><Text variant="headlineMedium" accessibilityRole="header">Vault In Time</Text></View><Text accessibilityRole="alert">{startup.error??appText("openingLocalRecords")}</Text>{startup.error&&<Button onPress={() => setStartup(openRecords())}>{appText("retryOpeningDatabase")}</Button>}</View>;
   const config=readConfiguration(db);
-  const { samplePortfolioEnabled } = startup;
-  const changeSamplePortfolio = (enabled: boolean) => {
-    setSamplePortfolioEnabled(db, enabled);
-    setStartup({ db, samplePortfolioEnabled: enabled });
-  };
   const syncStatus = mobileSync(db).status();
   const syncBlocked = syncStatus.blocked;
   const clearSavedTransaction = () => setSavedTransactionId(undefined);
@@ -178,7 +171,7 @@ function Companion(){
       <View style={styles.grow}>
         <View style={[styles.grow,screen!=='overview'?{display:'none'}:undefined]}>
           <Overview key={position ? 'walkthrough' : 'portfolio'} db={db} revision={revision} active={screen==='overview'&&!editorHidden&&!position&&!picking} syncBlocked={syncBlocked}
-            samplePortfolioEnabled={samplePortfolioEnabled} date={overviewDate} onDateChange={setOverviewDate}
+            date={overviewDate} onDateChange={setOverviewDate}
             walkthrough={position ? { preview: guide.run?.preview, reviewing: position.target === 'preview',
               onKeep: guide.keep, onDelete: guide.discard, onAddCash: guide.addCash } : undefined}
             onOpenGuide={openGuide}
@@ -191,11 +184,9 @@ function Companion(){
           guide={draft && position && { draft, section: position.step === 'preview' ? 'accounts' : guideSections[position.step],
             choosing: position.target === 'record', onOpenSection: guide.openSection, onAdd: guide.openEditor, onSelect: guide.selectRecord }}/>}
         {screen==='prices'&&<Prices db={db} config={config} onChanged={changed} onPricingSettings={() => navigate('pricing')}/>}
-        {screen==='settings'&&<Settings syncBlocked={syncBlocked} onOpen={navigate}
-          samplePortfolioEnabled={samplePortfolioEnabled}/>}
+        {screen==='settings'&&<Settings syncBlocked={syncBlocked} onOpen={navigate}/>}
         {screen==='app-language'&&<AppLanguageSettings/>}
         {screen==='app-unlock'&&<AppUnlockSettings/>}
-        {screen==='sample-portfolio'&&<SamplePortfolioSettings enabled={samplePortfolioEnabled} onChange={changeSamplePortfolio}/>}
         {screen==='transfer'&&<Transfer db={db} config={config} onChanged={changed} onReturnToGuide={openGuide}/>}
         {screen==='pricing'&&<PricingSettings db={db} onChanged={changed}/>}
         {screen==='tax-residence'&&<TaxResidence db={db} syncBlocked={syncBlocked} onChanged={changed}/>}

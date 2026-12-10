@@ -1,4 +1,4 @@
-import { appLabel, formatDate, formatMoney } from "@financial-life/i18n";
+import { formatDate, formatMoney } from "@financial-life/i18n";
 import { useAppLanguage } from "../AppLanguage";
 import { useEffect, useMemo, useState } from 'react';
 import { BackHandler, Image, View } from 'react-native';
@@ -6,8 +6,6 @@ import { Text, Button, Divider, IconButton, useTheme } from 'react-native-paper'
 import type { Database } from '@financial-life/data/database';
 import { portfolioOverviewAt, wealthSeries } from '@financial-life/data/portable/reports';
 import { allocationGroups } from '@financial-life/domain/allocation';
-import { displayDate } from '@financial-life/domain/input';
-import { samplePortfolio } from '@financial-life/domain/sample-portfolio';
 import { today } from '../storage';
 import { confirm, Page, Section, Notice, Field, PrimaryAction, styles, ErrorMessage } from '../components';
 import { canStartGuide, readGuideDraft } from '../guide-draft';
@@ -29,14 +27,13 @@ type OverviewWalkthrough = {
 const summaryMoney = (language: import("@financial-life/i18n").AppLanguage, value: string | null) => formatMoney(language, value).replace(' EUR', '\u00a0EUR');
 
 export function Overview({
-  db, revision, active, syncBlocked, samplePortfolioEnabled, date, onDateChange,
+  db, revision, active, syncBlocked, date, onDateChange,
   onOpenGuide, onRestoreBackup, onOpenSync, onOpenRecords, walkthrough, ...actions
 }: PortfolioActions & {
   db: Database;
   revision: number;
   active: boolean;
   syncBlocked: boolean;
-  samplePortfolioEnabled: boolean;
   date: string;
   onDateChange: (date: string) => void;
   onOpenGuide: () => void;
@@ -50,7 +47,6 @@ export function Overview({
   const [dateOpen, setDateOpen] = useState(false);
   const [period, setPeriod] = useState<HistoryPeriod>('3M');
   const [details, setDetails] = useState<{ exposure?: string } | null>(null);
-  const [sampleOpen, setSampleOpen] = useState(false);
   const theme = useTheme();
   const data = useMemo(() => {
     try {
@@ -61,18 +57,13 @@ export function Overview({
     } catch (error) { return { error: ErrorMessage(error) }; }
   }, [db, date, period, revision]);
   useEffect(() => {
-    if (!active) {
-      setSampleOpen(false);
-      return;
-    }
-    if (!sampleOpen && !details) return;
+    if (!active || !details) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (sampleOpen) setSampleOpen(false);
-      else setDetails(null);
+      setDetails(null);
       return true;
     });
     return () => subscription.remove();
-  }, [active, details, sampleOpen]);
+  }, [active, details]);
   // Keep the date field mounted while the user types an incomplete date.
   const dateControls = <View style={{ gap: 12 }}>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -122,10 +113,8 @@ export function Overview({
       {data.overview?.state !== 'setup' && data.overview && <Text variant="headlineSmall">{money(data.overview.report.total)}</Text>}
     </View>
   </Page>;
-  if (samplePortfolioEnabled && sampleOpen) return <SamplePortfolio onExit={() => setSampleOpen(false)} />;
-  const sampleAction = samplePortfolioEnabled && <Button mode="outlined" onPress={() => setSampleOpen(true)} contentStyle={{ minHeight: 48 }}>{appText("trySamplePortfolio")}</Button>;
   const continueGuide = readGuideDraft(db) && <PrimaryAction onPress={onOpenGuide}>{appText("guideGetStarted")}</PrimaryAction>;
-  if (!data.overview) return <Page>{dateControls}{continueGuide}<Notice error>{data.error}</Notice>{sampleAction}</Page>;
+  if (!data.overview) return <Page>{dateControls}{continueGuide}<Notice error>{data.error}</Notice></Page>;
   const { points, overview: { report, state, firstRecordedDate } } = data;
   if (state === 'setup') {
     const canStart = canStartGuide(db);
@@ -134,7 +123,6 @@ export function Overview({
       <Section title={appText("noPortfolioRecordsYet")}>
         {canStart && !continueGuide && <Notice>{appText("guideStartHint")}</Notice>}
         {continueGuide ?? (canStart && <PrimaryAction onPress={onOpenGuide}>{appText("guideGetStarted")}</PrimaryAction>)}
-        {sampleAction}
         <Button mode="outlined" onPress={onRestoreBackup} contentStyle={styles.touchTarget}>{appText("restoreABackup")}</Button>
         <Button mode="outlined" onPress={onOpenSync} contentStyle={styles.touchTarget}>{appText("connectAnotherDevice")}</Button>
         <Button onPress={onOpenRecords} contentStyle={styles.touchTarget}>{appText("openRecords")}</Button>
@@ -154,7 +142,6 @@ export function Overview({
           {latest < firstRecordedDate ? appText("useFirstValuationDate") : appText("returnToLatestValuation")}
         </Button>
         {continueGuide}
-        {sampleAction}
       </Section>
     </Page>;
   }
@@ -188,7 +175,6 @@ export function Overview({
     </View>
     {incomplete && <Button mode="outlined" onPress={() => setDetails({})} contentStyle={{ minHeight: 48 }}>{appText("reviewMissingDataLength", { length: (report.missing.length ?? "") })}</Button>}
     <Notice>{appText("valuesUseObservationsDatedOnOrBeforeDate", { date: formatDate(appLanguage, date) })}</Notice>
-    {sampleAction}
     {groups.length > 0 && <Section title={appText("allocationByExposure")}>
       <AllocationChart groups={groups} complete={report.complete} onSelect={exposure => setDetails({ exposure })} />
     </Section>}
@@ -206,31 +192,5 @@ export function Overview({
       <Notice>{appText("remainingHoldingsExcludesIncomeSaleFeesAndTaxes")}</Notice>
     </View>
     <Button mode="outlined" icon="format-list-bulleted" onPress={() => setDetails({})} contentStyle={{ minHeight: 48 }}>{appText("portfolioDetails")}</Button>
-  </Page>;
-}
-
-function SamplePortfolio({ onExit }: { onExit: () => void }) {
-  const { language: appLanguage, t: appText } = useAppLanguage();
-  const { date, accountName, total, cash, investment } = samplePortfolio;
-  return <Page>
-    <Text variant="headlineSmall" accessibilityRole="header">{appText("samplePortfolio")}</Text>
-    <Notice>{appText("thisValuationUsesFictionalRecords")}</Notice>
-    <Button mode="outlined" onPress={onExit} contentStyle={{ minHeight: 48 }}>{appText("exitSample")}</Button>
-    <Section title={appText("sampleValuation")}>
-      <Text>{appText("valuationDateValue1", { value1: displayDate(date) })}</Text>
-      <Text>{appLabel(appText, accountName)}</Text>
-      <Text variant="labelLarge">{appText("totalValue")}</Text>
-      <Text selectable variant="headlineLarge" style={styles.amount}>{summaryMoney(appLanguage, total)}</Text>
-    </Section>
-    <Divider />
-    <Section title={appText("cash")}>
-      <Text selectable variant="titleMedium" style={styles.amount}>{summaryMoney(appLanguage, cash.balance)}</Text>
-      <Notice>{appText("snapshotValue1", { value1: displayDate(cash.date) })}</Notice>
-    </Section>
-    <Section title={appText("investments")}>
-      <Text selectable variant="titleMedium" style={styles.amount}>{summaryMoney(appLanguage, investment.value)}</Text>
-      <Text>{appText("nameQuantityUnitsAtValue3Each", { name: appLabel(appText, investment.name), quantity: investment.quantity, value3: summaryMoney(appLanguage, investment.quote) })}</Text>
-      <Notice>{appText("priceValue1", { value1: displayDate(investment.priceDate) })}</Notice>
-    </Section>
   </Page>;
 }

@@ -97,7 +97,6 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     '@financial-life/sync/presentation': syncPresentation,
     '@financial-life/sync/access': mobileRequire('@financial-life/sync/access'),
     '@financial-life/data/portable/sale-tax': disposalTax,
-    '@financial-life/data/portable/sample-portfolio-preference': mobileRequire('@financial-life/data/portable/sample-portfolio-preference'),
     '@financial-life/data/portable/pricing-settings': mobileRequire('@financial-life/data/portable/pricing-settings'),
     '@financial-life/domain/contracts': mobileRequire('@financial-life/domain/contracts'),
     '@financial-life/domain/instrument-guide': mobileRequire('@financial-life/domain/instrument-guide'),
@@ -175,7 +174,7 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     const settingsRows = tree.root.findAllByType('ListItem').filter((item: any) => item.props.accessibilityRole === 'button');
     assert.deepEqual(settingsRows.map((item: any) => item.props.title), [
       'Getting started', 'App language', 'Google Drive sync', 'Automatic pricing', 'Import & export', 'Tax residence',
-      'Shared tax rules', 'Instrument guide', 'App unlock', 'Sample portfolio',
+      'Shared tax rules', 'Instrument guide', 'App unlock',
     ]);
     assert.equal(setting('Verify with this phone'), undefined);
     assert.equal(row('App language').props.description, 'English');
@@ -186,10 +185,6 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     await act(async () => back());
     assert.equal(row('Lingua dell’app').props.description, 'Italiano');
     assert.equal(row('Sblocco dell’app').props.description, 'Attivo');
-    await act(async () => { row('Portafoglio di esempio').props.onPress(); });
-    assert.equal(title(), 'Portafoglio di esempio');
-    assert.equal(setting('Mostra il portafoglio di esempio nella Panoramica').props.value, true);
-    await act(async () => back());
     await act(async () => { row('Lingua dell’app').props.onPress(); });
     await act(async () => { languageOption('English').props.onPress(); });
     await act(async () => back());
@@ -213,28 +208,6 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     assert.equal(keyField().props.value, '');
     assert.equal(mobileRequire('@financial-life/data/portable/pricing-settings').createPricingSettings(db).selectedKey(), 'native-test-key');
     await act(async () => assert.equal(hardwareBack?.(), true));
-
-    const sampleSwitch = () => setting('Show sample portfolio in Overview');
-    const overview = () => tree.root.findByType('Overview');
-    assert.equal(overview().props.samplePortfolioEnabled, true);
-    assert.equal(row('Sample portfolio').props.description, 'On');
-    await act(async () => { row('Sample portfolio').props.onPress(); });
-    assert.equal(title(), 'Sample portfolio');
-    assert.equal(sampleSwitch().props.value, true);
-    await act(async () => { sampleSwitch().props.onValueChange(false); });
-    assert.equal(overview().props.samplePortfolioEnabled, false);
-    await act(async () => back());
-    assert.equal(row('Sample portfolio').props.description, 'Off');
-    await act(async () => tree.unmount());
-    await act(async () => { tree = create(React.createElement(App)); });
-    assert.equal(overview().props.samplePortfolioEnabled, false);
-    await act(async () => { tree.root.findByType('BottomBar').props.onTabPress({ route }); });
-    assert.equal(row('Sample portfolio').props.description, 'Off');
-    await act(async () => { row('Sample portfolio').props.onPress(); });
-    await act(async () => { sampleSwitch().props.onValueChange(true); });
-    assert.equal(overview().props.samplePortfolioEnabled, true);
-    await act(async () => assert.equal(hardwareBack?.(), true));
-    assert.equal(row('Sample portfolio').props.description, 'On');
 
     await act(async () => { row('Google Drive sync').props.onPress(); });
     assert.equal(title(), 'Google Drive sync');
