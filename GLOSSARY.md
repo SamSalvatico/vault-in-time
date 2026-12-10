@@ -77,6 +77,9 @@ The financial records, retained evidence, settings, and operational history mana
 **Sample portfolio**:
 A set of fictional cash and investment records for exploring portfolio reports. It is separate from the dataset owner's financial records.
 
+**Guided walkthrough**:
+An optional sequence of steps that shows the **Dataset owner** which controls to use to record and review a portfolio value on mobile.
+
 **Guide draft**:
 The records added during guided setup while the **Dataset owner** decides whether to keep them. The draft stays outside the **Financial dataset** until the owner chooses to keep it.
 
