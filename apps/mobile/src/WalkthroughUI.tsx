@@ -1,10 +1,11 @@
 import { useEffect, type ReactNode } from 'react';
-import { AccessibilityInfo, Modal, ScrollView, View } from 'react-native';
+import { AccessibilityInfo, Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text, TouchableRipple, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { appLabel, type MessageKey } from '@financial-life/i18n';
 import { useAppLanguage } from './AppLanguage';
 import { Notice, styles } from './components';
+import { space } from './theme';
 import type { GuidePosition } from './guide-draft';
 
 const sectionHint = {
@@ -38,29 +39,43 @@ export function WalkthroughAction({ children, onPress, disabled = false, mode = 
       borderRadius: 18, borderWidth: mode === 'outlined' ? 1 : 0, borderColor: colors.outline,
       backgroundColor: primary ? colors.primaryContainer : undefined, opacity: disabled ? 0.5 : 1,
       justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 8,
-      alignSelf: mode === 'text' ? 'flex-start' : undefined,
+      maxWidth: '100%',
     }]}>
     <Text variant="labelLarge" style={{ textAlign: 'center', color: primary ? colors.onPrimaryContainer : colors.onSurface }}>{children}</Text>
   </TouchableRipple>;
 }
 
-export function WalkthroughBanner({ position, error, blocked, reason, onExit, onSkipCash }: {
-  position: GuidePosition; error: string; blocked: boolean; reason?: string; onExit: () => void; onSkipCash?: () => void;
+export function WalkthroughBanner({ position, error, blocked, reason, leadingInset = 0, onExit, onSkipCash }: {
+  position: GuidePosition; error: string; blocked: boolean; reason?: string; leadingInset?: number;
+  onExit: () => void; onSkipCash?: () => void;
 }) {
   const { t } = useAppLanguage();
-  const theme = useTheme();
+  const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const hint = t(instruction(position));
   useEffect(() => { AccessibilityInfo.announceForAccessibility(hint); }, [hint]);
-  return <View style={{ backgroundColor: theme.colors.secondaryContainer, paddingHorizontal: 12, paddingVertical: 4 }}>
-    <WalkthroughAction mode="text" onPress={onExit}>{t('guideExit')}</WalkthroughAction>
-    <View style={{ maxHeight: 112 }}>
-      <ScrollView keyboardShouldPersistTaps="handled">
-        <Text variant="bodyMedium" style={{ color: theme.colors.onSecondaryContainer }}>{hint}</Text>
+  return <View style={{
+    backgroundColor: colors.background, borderBottomColor: colors.outlineVariant, borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingStart: leadingInset + space('5'), paddingEnd: space('5'), paddingVertical: space('2'),
+  }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end',
+      columnGap: space('3'), rowGap: space('1') }}>
+      <View style={{
+        flexGrow: 1, flexBasis: 144 * fontScale, maxWidth: '100%', maxHeight: 112, justifyContent: 'center',
+      }}>
+        <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
+          <Text variant="bodyMedium" style={{ color: colors.onSurface }}>{hint}</Text>
+        </ScrollView>
+      </View>
+      <WalkthroughAction mode="text" onPress={onExit}>{t('guideExit')}</WalkthroughAction>
+    </View>
+    {(blocked || !!error || onSkipCash) &&
+      <ScrollView style={{ maxHeight: 112 }} keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ gap: space('1'), alignItems: 'flex-start' }}>
         {blocked && <Notice error>{reason ? appLabel(t, reason) : t('readOnlyResolveConflictsInSyncBeforeSaving')}</Notice>}
         {!!error && <Notice error>{error}</Notice>}
         {onSkipCash && <WalkthroughAction mode="text" onPress={onSkipCash}>{t('guideSkipCash')}</WalkthroughAction>}
-      </ScrollView>
-    </View>
+      </ScrollView>}
   </View>;
 }
 

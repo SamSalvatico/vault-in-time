@@ -1,5 +1,5 @@
 import { formatDate, formatMoney } from "@financial-life/i18n";
-import { useAppLanguage } from "../AppLanguage";
+import { AppLanguageControl, useAppLanguage } from "../AppLanguage";
 import { useEffect, useMemo, useState } from 'react';
 import { BackHandler, Image, View } from 'react-native';
 import { Text, Button, Divider, IconButton, useTheme } from 'react-native-paper';
@@ -121,6 +121,7 @@ export function Overview({
     return <Page>
       {!canStart && dateControls}
       <Section title={appText("noPortfolioRecordsYet")}>
+        <AppLanguageControl />
         {canStart && !continueGuide && <Notice>{appText("guideStartHint")}</Notice>}
         {continueGuide ?? (canStart && <PrimaryAction onPress={onOpenGuide}>{appText("guideGetStarted")}</PrimaryAction>)}
         <Button mode="outlined" onPress={onRestoreBackup} contentStyle={styles.touchTarget}>{appText("restoreABackup")}</Button>

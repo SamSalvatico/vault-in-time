@@ -13,9 +13,11 @@ We also considered highlighting the normal navigation and opening dedicated guid
 ## Start and replay
 
 - Show **Getting started** on Overview when the portfolio has no cash balance snapshots or investment transactions, or when there is an unfinished guide draft. Accounts and instruments can already exist. Keep **Restore a backup** and **Connect another device** available from empty Overview.
+- On the **No portfolio records yet** screen, show **App language** directly below the heading. This gives users a choice after biometric unlock, including when a guide draft exists. Use the same device preference as Settings and the app unlock screen.
 - Offer **Getting started** in Settings at any time. Both entry points open the same guide picker for **Record a cash balance** and **Record an investment purchase**. An existing portfolio can use the same guides and the same final choice.
 - Start the overlay only after the user selects a guide. Highlight the next action. Dim and disable unrelated controls, including navigation that would take the user away from the guide. Block activation by touch, keyboard, and TalkBack. Allow the fields, choices, and scrolling necessary to complete the step. Advance when the required action succeeds.
 - Keep **Exit walkthrough** visible and easy to reach at every step, including while editing and at the final preview. Treat Android Back as an exit request when it would leave the guide. Let it close the keyboard or an open field picker first. Announce each step and keep the required controls and exit available to TalkBack. Keep instructions and the exit control readable at large text sizes and clear of the keyboard.
+- Use a neutral walkthrough header. Align the instruction with the page content and place **Exit walkthrough** beside it, or below it when space is limited. Keep Exit outside the scrolling instructions and use yellow for the highlighted next action.
 
 ## Guide steps
 
@@ -57,6 +59,7 @@ Reuse the current draft and preview rules where possible. The implementation can
 ## Acceptance checks
 
 - Overview and Settings open the same picker. Either guide can start from Settings with existing records. No overlay appears until the user picks a guide.
+- After biometric unlock into empty Overview, choose **English** or **Italiano** and verify that the screen updates and the preference survives reopening. Check that the selector leaves Overview after the first balance or purchase is kept, including a zero balance.
 - A first cash balance and a first purchase each produce a preview with the correct account, amount, and date. Verify zero cash, both quotation conventions, and a purchase in a cash-tracked broker account with and without a usable balance.
 - Keep makes the complete set of entries visible once in normal Overview and Records. Before Keep, sync and backup contain only the live dataset. Delete leaves existing records intact. Check a cash balance date conflict and a matching purchase.
 - Check the three exit choices, interruption and resume, switching guides with an unfinished draft, a draft from the previous guide, and dataset replacement with a draft open.
