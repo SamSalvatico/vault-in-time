@@ -13,7 +13,8 @@
     },
     "android": {
       "package": "app.vaultintime.companion",
-      "versionCode": 2,
+      "versionCode": 3,
+      "blockedPermissions": ["android.permission.READ_MEDIA_IMAGES"],
       "allowBackup": false,
       "predictiveBackGestureEnabled": true,
       "adaptiveIcon": {
