@@ -33,6 +33,7 @@ import { WalkthroughBanner, WalkthroughExit, WalkthroughHighlight } from './src/
 import { guideQuotation, guideScreen, guideSections, guideTab } from './src/walkthrough';
 type Tab = 'overview' | 'records' | 'prices' | 'settings';
 type Screen = Tab | SettingsPage;
+const navigationRailWidth = 200;
 const routes = [
   { key: 'overview', title: 'Overview', focusedIcon: 'chart-box-outline' },
   { key: 'records', title: 'Records', focusedIcon: 'format-list-bulleted' },
@@ -136,6 +137,7 @@ function Companion(){
     <View style={[styles.grow,{backgroundColor:theme.colors.background}, position && { paddingTop: insets.top }, picking && { display: 'none' }]}>
     {position && <>
       <WalkthroughBanner position={position} error={guide.error} blocked={syncBlocked} reason={syncStatus.reason ?? undefined}
+        leadingInset={expanded && !editorHidden ? navigationRailWidth : 0}
         onExit={guide.requestExit} onSkipCash={guide.canSkipCash ? guide.skipCash : undefined}/>
       <WalkthroughExit visible={guide.exitOpen && !covered} onContinue={guide.continueGuide} onSave={guide.saveAndExit} onDelete={guide.discard}/>
     </>}
@@ -160,7 +162,7 @@ function Companion(){
       <Appbar.Content title={appText(settingsTitles[screen as SettingsPage])} />
     </Appbar.Header>}
     <View style={{flex:1,flexDirection:'row'}}>
-      {expanded&&<View style={{width:200,paddingTop:16}}>{routes.map(route => {
+      {expanded&&<View style={{width:navigationRailWidth,paddingTop:16}}>{routes.map(route => {
         const allowed = !position || targetTab === route.key;
         if (!allowed) return <View key={route.key} pointerEvents="none" importantForAccessibility="no-hide-descendants" style={{opacity:0.45}}>
           <Drawer.Item label={appLabel(appText, route.title)} icon={route.focusedIcon} active={activeTab===route.key} disabled/>

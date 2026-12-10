@@ -34,6 +34,7 @@ function load(screen: string, modules: Record<string, unknown> = {}, cache = new
     react: React,
     'react/jsx-runtime': mobileRequire('react/jsx-runtime'),
     'react-native': { View: 'View', Image: 'Image', ScrollView: 'ScrollView', StatusBar: 'StatusBar', KeyboardAvoidingView: 'KeyboardAvoidingView',
+      StyleSheet: { hairlineWidth: 1 },
       Modal: ({ visible, children }: any) => visible ? children : null, Platform: { OS: 'android' }, AppState: { currentState: 'active' },
       AccessibilityInfo: { announceForAccessibility() {} }, Keyboard: { dismiss() {} }, useColorScheme: () => 'light', useWindowDimensions: () => ({ width: 360, fontScale: 1 }),
       BackHandler: { addEventListener: (_name: string, listener: () => boolean) => {
@@ -45,14 +46,15 @@ function load(screen: string, modules: Record<string, unknown> = {}, cache = new
       BottomNavigation: { Bar: (props: any) => React.createElement('Navigation', props, props.navigationState.routes.map((route: any) => {
         const tab = { key: route.key, route, accessibilityLabel: route.title, onPress: () => props.onTabPress({ route }), children: route.title };
         return props.renderTouchable ? props.renderTouchable(tab) : React.createElement('TouchableRipple', tab);
-      })) }, TouchableRipple: 'TouchableRipple', PaperProvider: ({ children }: any) => children, useTheme: () => ({ colors: {} }) },
+      })) }, TouchableRipple: 'TouchableRipple', PaperProvider: ({ children }: any) => children, useTheme: () => ({ colors: modules.themeColors ?? {} }) },
     'react-native-safe-area-context': { SafeAreaProvider: React.Fragment, useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     'react-native-gesture-handler': { GestureHandlerRootView: 'View' },
     '@expo/vector-icons/MaterialCommunityIcons': 'Icon',
     '@financial-life/sync/automatic': { scheduleAutomaticSync: () => () => {} },
     'expo-crypto': { randomUUID: () => 'guide-id' },
     '@financial-life/i18n': localization,
-    AppLanguage: { AppLanguageProvider: React.Fragment, useAppLanguage: () => ({ language: 'en', t: localization.createTranslator('en') }) },
+    AppLanguage: { AppLanguageProvider: React.Fragment, AppLanguageControl: 'AppLanguageControl',
+      useAppLanguage: () => ({ language: 'en', t: localization.createTranslator('en') }) },
     AppUnlock: { AppUnlock: React.Fragment, useAppUnlock: () => ({ covered: false }) },
     components: {
       Page: 'Page', Section: 'Section', Field: 'Field', Choice: 'Choice', SearchChoice: 'SearchChoice', Notice: 'Notice', Row: 'Row',
@@ -181,15 +183,36 @@ function output(tree: any): string {
   return JSON.stringify(tree.toJSON());
 }
 
+test('the dark walkthrough header leads with the instruction and pairs its actions with a neutral surface', t => {
+  const { WalkthroughBanner } = load('./src/WalkthroughUI.tsx', {
+    themeColors: { background: '#16181e', onSurface: '#f1f2f4', secondaryContainer: '#f4d53f', onSecondaryContainer: '#20232b' },
+  });
+  let tree: any;
+  act(() => { tree = create(React.createElement(WalkthroughBanner, {
+    position: { target: 'records', step: 'account' }, error: '', blocked: false, leadingInset: 200, onExit() {}, onSkipCash() {},
+  })); });
+  t.after(() => act(() => tree.unmount()));
+  const translate = localization.createTranslator('en');
+  const text = tree.root.findAllByType('Text');
+  assert.deepEqual(text.map((node: any) => node.props.children),
+    [translate('guideOpenRecords'), translate('guideExit'), translate('guideSkipCash')]);
+  const headerStyle = tree.root.findAllByType('View')[0].props.style;
+  assert.equal(headerStyle.backgroundColor, '#16181e');
+  assert.equal(headerStyle.paddingStart - headerStyle.paddingEnd, 200);
+  assert.ok(text.every((node: any) => node.props.style.color === '#f1f2f4'));
+});
+
 test('first cash guide blocks other paths and saves a zero balance only after Keep', t => {
   const { db, mount } = mobileFixture(t);
   const tree = mount();
   assert.doesNotMatch(output(tree), /Try sample portfolio/);
   assert.match(output(tree), /Restore a backup/);
   assert.match(output(tree), /Connect another device/);
+  assert.equal(tree.root.findAllByType('AppLanguageControl').length, 1);
   press(tree, 'Getting started');
   assert.doesNotMatch(output(tree), /Exit walkthrough/);
   press(tree, 'Record a cash balance');
+  assert.equal(tree.root.findAllByType('AppLanguageControl').length, 0);
   assert.deepEqual(tree.root.findAllByType('TouchableRipple').filter((node: any) => node.props.route === undefined && node.props.children === 'Records').map((node: any) => node.props.accessibilityLabel), ['Records']);
   const nav = tree.root.findByType('Navigation');
   act(() => nav.props.onTabPress({ route: { key: 'settings' } }));
@@ -219,6 +242,7 @@ test('first cash guide blocks other paths and saves a zero balance only after Ke
   assert.equal(guideDraft.readGuideDraft(db), null);
   assert.equal(listRecords(db, 'cash')[0].balance, '0');
   assert.equal(listRecords(db, 'accounts').length, 1);
+  assert.equal(tree.root.findAllByType('AppLanguageControl').length, 0);
   assert.doesNotMatch(output(tree), /Exit walkthrough/);
 });
 
