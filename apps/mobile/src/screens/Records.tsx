@@ -8,14 +8,29 @@ import type { Database } from '@financial-life/data/database';
 import { listRecords } from '@financial-life/data/portable/records';
 import type { Collection, RecordMap } from '@financial-life/data/portable/records';
 import { Page, Row, Action, PrimaryAction, styles, Notice } from '../components';
+import type { Account, Instrument } from '@financial-life/domain/contracts';
+import type { GuideDraft } from '../guide-draft';
+import type { Form } from '../forms';
+import { WalkthroughHighlight } from '../WalkthroughUI';
 export type Editable = Exclude<Collection,'prices'>;
-export type EditRequest={kind:Editable;row?:RecordMap[Editable];prefill?:{accountId:string;date:string}};
+export type EditRequest={kind:Editable;row?:RecordMap[Editable];prefill?:Form};
 const labels={accounts:'Accounts',instruments:'Instruments',cash:'Cash',transactions:'Transactions'};
-export function Records({db,onEdit,savedTransactionId,onDismissSave}:{db:Database;onEdit:(request:EditRequest)=>void;savedTransactionId?:string;onDismissSave:()=>void}) {
+type GuidedRecords = {
+  draft: GuideDraft;
+  section: Editable;
+  choosing: boolean;
+  onOpenSection: () => void;
+  onAdd: () => void;
+  onSelect: (selection: { kind: 'accounts'; row: Account } | { kind: 'instruments'; row: Instrument }) => void;
+};
+
+export function Records({db,onEdit,savedTransactionId,onDismissSave,guide}:{db:Database;onEdit:(request:EditRequest)=>void;savedTransactionId?:string;onDismissSave:()=>void;guide?:GuidedRecords}) {
   const { language: appLanguage, t: appText } = useAppLanguage();
   const theme=useTheme(),readOnly=replicaStatus(db).blocked;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const [kind,setKind]=useState<Editable>('accounts'),[search,setSearch]=useState(''),[limit,setLimit]=useState(30);
+  const [selected,setKind]=useState<Editable>('accounts'),[search,setSearch]=useState(''),[limit,setLimit]=useState(30);
+  const kind = guide?.choosing ? guide.section : selected;
+  const canChoose = !!guide?.choosing && (kind === 'accounts' || kind === 'instruments');
   const accounts=listRecords(db,'accounts'),instruments=listRecords(db,'instruments');
   const name=(id:string)=>accounts.find(a=>a.id===id)?.name??instruments.find(i=>i.id===id)?.name??id;
   const rows=listRecords(db,kind).slice().reverse().map(row=>{
@@ -30,10 +45,28 @@ export function Records({db,onEdit,savedTransactionId,onDismissSave}:{db:Databas
     setSearch(value);
     onDismissSave();
   }
+  function selection(row: RecordMap[Editable]) {
+    if (!guide || !canChoose || readOnly) return;
+    if ('assetType' in row) return { kind: 'instruments', row } as const;
+    if ('institution' in row && (guide.draft.route === 'cash' ? row.holdsCash
+      : row.kind === 'broker' && (!guide.draft.cash || row.holdsCash))) return { kind: 'accounts', row } as const;
+  }
+  function addLabel() {
+    return `${appText("add")} ${kind==='cash'?appText("cashSnapshot"):kind==='transactions'?appText("transaction"):kind==='accounts'?appText("account_ca20728"):appText("instrument_2f342f5")}`;
+  }
   return <Page scrollRef={scroll}>
-    <View style={styles.row}>{(['accounts','instruments','cash','transactions'] as Editable[]).map(key=><Button key={key} mode={kind===key?'contained-tonal':'text'} onPress={()=>{setKind(key);setLimit(30);changeSearch('');}} contentStyle={{minHeight:48}}>{appLabel(appText, labels[key])}</Button>)}</View>
-    <Searchbar style={{backgroundColor:theme.colors.surfaceVariant}} placeholder={appText("searchValue1", { value1: appLabel(appText, labels[kind]).toLowerCase() })} accessibilityLabel={appText("searchRecords")} clearAccessibilityLabel={appText("clearSearch")} value={search} onChangeText={changeSearch}/>
-    <PrimaryAction icon="plus" disabled={readOnly} onPress={()=>onEdit({kind})}>{appText("add")} {kind==='cash'?appText("cashSnapshot"):kind==='transactions'?appText("transaction"):kind==='accounts'?appText("account_ca20728"):appText("instrument_2f342f5")}</PrimaryAction>
+    <View style={styles.row}>{(['accounts','instruments','cash','transactions'] as Editable[]).map(key => {
+      const target = guide?.section === key && !guide.choosing;
+      const disabled = !!guide && !target;
+      const button = <Button key={key} mode={kind===key?'contained-tonal':'text'} disabled={disabled}
+        onPress={disabled ? undefined : () => { setKind(key); setLimit(30); changeSearch(''); guide?.onOpenSection(); }}
+        contentStyle={{minHeight:48}}>{appLabel(appText, labels[key])}</Button>;
+      return target ? <WalkthroughHighlight key={key}>{button}</WalkthroughHighlight> : button;
+    })}</View>
+    {(!guide || canChoose) && <Searchbar style={{backgroundColor:theme.colors.surfaceVariant}} placeholder={appText("searchValue1", { value1: appLabel(appText, labels[kind]).toLowerCase() })} accessibilityLabel={appText("searchRecords")} clearAccessibilityLabel={appText("clearSearch")} value={search} onChangeText={changeSearch}/>}
+    {guide?.choosing ? <WalkthroughHighlight>
+      <PrimaryAction icon="plus" disabled={readOnly} onPress={guide.onAdd}>{addLabel()}</PrimaryAction>
+    </WalkthroughHighlight> : <PrimaryAction icon="plus" disabled={readOnly || !!guide} onPress={guide ? undefined : () => onEdit({kind})}>{addLabel()}</PrimaryAction>}
     {saved && <View onLayout={hiddenBySearch ? ({nativeEvent}) => {
       scroll.current?.scrollTo({ y: Math.max(0, nativeEvent.layout.y - 16), animated: false });
     } : undefined}>
@@ -42,9 +75,14 @@ export function Records({db,onEdit,savedTransactionId,onDismissSave}:{db:Databas
     </View>}
     <Text variant="titleLarge" accessibilityRole="header">{appLabel(appText, labels[kind])} · {rows.length}</Text>
     {rows.length===0&&<Notice>{search?appText("noRecordsMatchThisSearch"):appText("noRecordsYetAddARecordOrImport")}</Notice>}
-    {rows.slice(0,limit).map(({row,title,detail})=><Row key={'id' in row?row.id:row.accountId+row.date} title={title} detail={detail}>
-      <Action onPress={()=>onEdit({kind,row})}>{appText("viewAndEdit")}</Action>
-    </Row>)}
-    {rows.length>limit&&<Action onPress={()=>setLimit(limit+30)}>{appText("showMoreRecords")}</Action>}
+    {rows.slice(0,limit).map(({row,title,detail}) => {
+      const candidate = selection(row);
+      return <Row key={'id' in row?row.id:row.accountId+row.date} title={title} detail={detail} selectable={!guide}>
+        {candidate && guide ? <WalkthroughHighlight><Action onPress={() => guide.onSelect(candidate)}
+          label={appText('guideUseNamed', { name: title })}>{appText('guideUseRecord')}</Action></WalkthroughHighlight>
+          : <Action disabled={!!guide} onPress={guide ? undefined : () => onEdit({kind,row})}>{appText("viewAndEdit")}</Action>}
+      </Row>;
+    })}
+    {rows.length>limit&&(!guide||canChoose)&&<Action onPress={()=>setLimit(limit+30)}>{appText("showMoreRecords")}</Action>}
   </Page>;
 }

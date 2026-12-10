@@ -119,6 +119,8 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     '@financial-life/i18n': localization,
     './src/transfer': { pruneStagedExports() {} },
     './src/screens/Overview': { Overview: 'Overview' },
+    './src/useWalkthrough': { useWalkthrough: () => ({ editRequest: () => undefined }) },
+    './src/WalkthroughUI': {}, './src/walkthrough': {},
     './src/screens/GetStarted': { GetStarted: 'GetStarted' }, '../guide-draft': guideDraft,
     './src/screens/Records': {}, './src/screens/Prices': {},
     './src/screens/Transfer': { Transfer: 'TransferScreen' }, './src/screens/Editor': {},
@@ -172,7 +174,7 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     assert.equal(tree.root.findAllByType('Header').length, 0);
     const settingsRows = tree.root.findAllByType('ListItem').filter((item: any) => item.props.accessibilityRole === 'button');
     assert.deepEqual(settingsRows.map((item: any) => item.props.title), [
-      'App language', 'Google Drive sync', 'Automatic pricing', 'Import & export', 'Tax residence',
+      'Getting started', 'App language', 'Google Drive sync', 'Automatic pricing', 'Import & export', 'Tax residence',
       'Shared tax rules', 'Instrument guide', 'App unlock', 'Sample portfolio',
     ]);
     assert.equal(setting('Verify with this phone'), undefined);

@@ -3,11 +3,19 @@ import { datasetGeneration } from '@financial-life/data/portable/backups';
 import type { Account, CashSnapshot, Instrument, Quotation, TransactionInput } from '@financial-life/domain/contracts';
 import { replicaStatus } from '@financial-life/sync/local';
 import { property } from '@financial-life/sync/replica-support';
+import type { Form } from './forms.ts';
+
+export type GuideStep = 'account' | 'instrument' | 'cash' | 'purchase';
+export type GuidePosition =
+  | { step: GuideStep; target: 'records' | 'section' | 'record' | 'editor' }
+  | { step: 'preview'; target: 'overview' | 'preview' };
 
 export type GuideDraft = {
   id: string;
   generation: string;
   route: 'cash' | 'purchase';
+  position?: GuidePosition;
+  editor?: Form;
   account?: { id: string } | { create: Pick<Account, 'name' | 'institution' | 'kind' | 'holdsCash'> };
   instrument?: { id: string; quotation: Quotation } | { create: Pick<Instrument, 'name' | 'assetType' | 'exposure' | 'quotation'> };
   cash?: Pick<CashSnapshot, 'date' | 'balance'>;

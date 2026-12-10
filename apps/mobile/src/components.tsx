@@ -61,7 +61,7 @@ export function Choice({label,value,options,onChange}:{label:string;value:string
   const { colors } = useTheme<SignalTheme>();
   return <View style={{gap:4}}><Text variant="labelLarge">{label}</Text><RadioButton.Group value={value} onValueChange={onChange}>{options.map(option=><RadioButton.Item key={option.value} label={option.label} value={option.value} color={colors.selection} style={{minHeight:48}} labelStyle={{flexShrink:1}} position="leading"/>)}</RadioButton.Group>{options.length===0&&<Text>{appText("createARecordFirst")}</Text>}</View>;
 }
-export function Row({title,detail,children}:{title:string;detail?:string;children?:ReactNode}) {const theme=useTheme();return <View style={[styles.panel, {backgroundColor:theme.colors.surface}]}><View style={styles.item}><Text variant="titleMedium">{title}</Text>{detail&&<Text selectable>{detail}</Text>}{children}</View></View>;}
+export function Row({title,detail,children,selectable=true}:{title:string;detail?:string;children?:ReactNode;selectable?:boolean}) {const theme=useTheme();return <View style={[styles.panel, {backgroundColor:theme.colors.surface}]}><View style={styles.item}><Text variant="titleMedium">{title}</Text>{detail&&<Text selectable={selectable}>{detail}</Text>}{children}</View></View>;}
 export function Notice({ children, error = false, tone = 'neutral', live = false }: {
   children: ReactNode;
   error?: boolean;
@@ -81,25 +81,36 @@ export function confirm(t: Translator, title: string, message: string, onConfirm
   ]);
 }
 export { ErrorMessage } from './errors';
-export function Action({children,onPress,disabled=false}:{children:string;onPress:()=>void;disabled?:boolean}) {return <Button mode="outlined" onPress={onPress} disabled={disabled} contentStyle={styles.touchTarget}>{children}</Button>;}
+export function Action({children,onPress,disabled=false,label}:{children:string;onPress?:()=>void;disabled?:boolean;label?:string}) {return <Button mode="outlined" onPress={onPress} disabled={disabled} accessibilityLabel={label} contentStyle={styles.touchTarget}>{children}</Button>;}
 
 
 /** Search keeps long account and instrument lists out of the editor's scroll path. */
-export function SearchChoice({label,value,options,onChange}:{label:string;value:string;options:{label:string;value:string}[];onChange:(value:string)=>void}) {
+export function SearchChoice({label,value,options,onChange,onExitWalkthrough}:{label:string;value:string;options:{label:string;value:string}[];onChange:(value:string)=>void;onExitWalkthrough?:()=>void}) {
   const { t: appText } = useAppLanguage();
   const [open,setOpen]=useState(false),[search,setSearch]=useState('');
   const covered=useContext(AppUnlockContext)?.covered??false;
   const theme=useTheme<SignalTheme>(),insets=useSafeAreaInsets();
   const selected=options.find(option=>option.value===value);
   const matches=options.filter(option=>option.label.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
+  const heading = <Text accessibilityRole="header" variant="titleLarge">{appText("selectValue1", { value1: label.toLowerCase() })}</Text>;
+  const searchField = <TextInput mode="outlined" outlineStyle={styles.fieldOutline}
+    label={appText("searchValue1", { value1: label.toLowerCase() })} value={search} onChangeText={setSearch}
+    autoCorrect={false} style={{marginVertical:space('4')}}/>;
+  const cancel = <Button onPress={()=>setOpen(false)} textColor={theme.colors.onSurface} contentStyle={{minHeight:48}}>{appText("cancelSelection")}</Button>;
   return <View style={{gap:6}}>
     <Text variant="labelLarge">{label}</Text>
     <Button mode="outlined" textColor={theme.colors.onSurface} accessibilityLabel={appText("labelValue2", { label: label, value2: selected?.label ?? appText("selectButton") })} onPress={()=>{setSearch('');setOpen(true);}} contentStyle={{minHeight:52,justifyContent:'flex-start'}} labelStyle={{flexShrink:1,textAlign:'left'}} style={{backgroundColor:theme.colors.surface,borderRadius:signal.controlRadius}}>{selected?.label??appText("selectValue1", { value1: label.toLowerCase() })}</Button>
-    <Modal visible={open&&!covered} transparent onRequestClose={()=>setOpen(false)}><KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':'height'} style={{flex:1,justifyContent:'center',backgroundColor:theme.colors.backdrop,paddingTop:insets.top,paddingBottom:insets.bottom}}><View style={[styles.panel,{marginHorizontal:space('5'),padding:space('5'),backgroundColor:theme.colors.surface,maxHeight:'85%'}]}>
-      <Text accessibilityRole="header" variant="titleLarge">{appText("selectValue1", { value1: label.toLowerCase() })}</Text>
-      <TextInput mode="outlined" outlineStyle={styles.fieldOutline} label={appText("searchValue1", { value1: label.toLowerCase() })} value={search} onChangeText={setSearch} autoCorrect={false} style={{marginVertical:space('4')}}/>
-      <FlatList keyboardShouldPersistTaps="handled" data={matches} keyExtractor={option=>option.value} renderItem={({item})=><RadioButton.Item value={item.value} label={item.label} status={value===item.value?'checked':'unchecked'} onPress={()=>{onChange(item.value);setOpen(false);}} color={theme.colors.selection} labelStyle={{flexShrink:1}} style={{minHeight:48}}/>} ListEmptyComponent={<Text>{options.length?appText("noMatchesTryAnotherName"):appText("createARecordInRecordsFirst")}</Text>}/>
-      <Button onPress={()=>setOpen(false)} textColor={theme.colors.onSurface} contentStyle={{minHeight:48}}>{appText("cancelSelection")}</Button>
-    </View></KeyboardAvoidingView></Modal>
+    <Modal visible={open&&!covered} transparent onRequestClose={()=>setOpen(false)}>
+      <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':onExitWalkthrough?undefined:'height'} style={{flex:1,justifyContent:'center',backgroundColor:theme.colors.backdrop,paddingTop:insets.top,paddingBottom:insets.bottom}}>
+        <View style={[styles.panel,{marginHorizontal:space('5'),padding:space('5'),backgroundColor:theme.colors.surface,maxHeight:'85%'}]}>
+          {onExitWalkthrough ? <Button onPress={() => {setOpen(false);onExitWalkthrough();}} contentStyle={styles.touchTarget}>{appText('guideExit')}</Button> : <>{heading}{searchField}</>}
+          <FlatList keyboardShouldPersistTaps="handled" data={matches} keyExtractor={option=>option.value}
+            ListHeaderComponent={onExitWalkthrough ? searchField : undefined} ListFooterComponent={onExitWalkthrough ? cancel : undefined}
+            renderItem={({item})=><RadioButton.Item value={item.value} label={item.label} status={value===item.value?'checked':'unchecked'} onPress={()=>{onChange(item.value);setOpen(false);}} color={theme.colors.selection} labelStyle={{flexShrink:1}} style={{minHeight:48}}/>}
+            ListEmptyComponent={<Text>{options.length?appText("noMatchesTryAnotherName"):appText("createARecordInRecordsFirst")}</Text>}/>
+          {!onExitWalkthrough && cancel}
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
   </View>;
 }

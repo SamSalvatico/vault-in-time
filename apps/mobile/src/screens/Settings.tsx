@@ -12,6 +12,7 @@ import { ErrorMessage, Notice, Page, styles } from '../components';
 import type { SignalTheme } from '../theme';
 
 export const settingsTitles = {
+  'getting-started': 'guideGetStarted',
   'app-language': 'appLanguage',
   sync: 'googleDriveSync',
   pricing: 'automaticPricing',
@@ -36,6 +37,7 @@ export function Settings({ syncBlocked, onOpen, samplePortfolioEnabled }: {
   const theme = useTheme<SignalTheme>();
   const unlock = useAppUnlock();
   const items: { page: SettingsPage; icon: string; description?: string }[] = [
+    { page: 'getting-started', icon: 'compass-outline' },
     { page: 'app-language', icon: 'translate', description: languageNames[language] },
     {
       page: 'sync',

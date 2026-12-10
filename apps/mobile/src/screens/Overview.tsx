@@ -9,18 +9,28 @@ import { allocationGroups } from '@financial-life/domain/allocation';
 import { displayDate } from '@financial-life/domain/input';
 import { samplePortfolio } from '@financial-life/domain/sample-portfolio';
 import { today } from '../storage';
-import { Page, Section, Notice, Field, PrimaryAction, styles, ErrorMessage } from '../components';
+import { confirm, Page, Section, Notice, Field, PrimaryAction, styles, ErrorMessage } from '../components';
 import { canStartGuide, readGuideDraft } from '../guide-draft';
 import { historyStart, type HistoryPeriod } from '../overview-data';
 import { AllocationChart, HistoryChart } from '../OverviewCharts';
 import { PortfolioDetails, type PortfolioActions } from './PortfolioDetails';
 import { signal, space } from '../theme';
+import type { GuidePreview } from '../guide-portfolio';
+import { WalkthroughAction, WalkthroughHighlight } from '../WalkthroughUI';
+
+type OverviewWalkthrough = {
+  preview?: GuidePreview;
+  reviewing: boolean;
+  onKeep: () => void;
+  onDelete: () => void;
+  onAddCash: () => void;
+};
 
 const summaryMoney = (language: import("@financial-life/i18n").AppLanguage, value: string | null) => formatMoney(language, value).replace(' EUR', '\u00a0EUR');
 
 export function Overview({
   db, revision, active, syncBlocked, samplePortfolioEnabled, date, onDateChange,
-  onOpenGuide, onRestoreBackup, onOpenSync, onOpenRecords, ...actions
+  onOpenGuide, onRestoreBackup, onOpenSync, onOpenRecords, walkthrough, ...actions
 }: PortfolioActions & {
   db: Database;
   revision: number;
@@ -30,6 +40,7 @@ export function Overview({
   date: string;
   onDateChange: (date: string) => void;
   onOpenGuide: () => void;
+  walkthrough?: OverviewWalkthrough;
   onRestoreBackup: () => void;
   onOpenSync: () => void;
   onOpenRecords: () => void;
@@ -76,18 +87,53 @@ export function Overview({
     </View>
     {dateOpen && <Field label={appText("valuationDateYyyyMmDd")} value={date} onChange={onDateChange} date="required" />}
   </View>;
+  if (walkthrough?.reviewing) {
+    const preview = walkthrough.preview;
+    return <Page><Section title={appText('preview')}>
+      {preview && <>
+        <Notice>{appText('guidePreviewHint')}</Notice>
+        <Text variant="titleMedium">{preview.accountName}</Text>
+        <Text>{appText('valuationDate')} {formatDate(appLanguage, preview.date)}</Text>
+        <Text variant="labelLarge">{appText('guideRunValue')}</Text>
+        <Text variant="headlineSmall" style={styles.amount}>{money(preview.runValue)}</Text>
+        {preview.purchaseDate && <View>
+          <Text variant="labelLarge">{appText('investments')} · {money(preview.report.investmentValue)}</Text>
+          <Text>{appText('guidePurchaseSource', { date: formatDate(appLanguage, preview.purchaseDate) })}</Text>
+          {preview.report.holdings[0]?.priceDate && <Text>{appText('guidePriceSource', { date: formatDate(appLanguage, preview.report.holdings[0].priceDate) })}</Text>}
+        </View>}
+        {preview.cashDate && <View>
+          <Text variant="labelLarge">{appText('cash')} · {money(preview.report.cashValue)}</Text>
+          <Text>{appText('guideCashSource', { date: formatDate(appLanguage, preview.cashDate) })}</Text>
+        </View>}
+        {preview.liveValue !== undefined && <View>
+          <Text variant="labelLarge">{appText(preview.liveIncomplete ? 'guideLiveSubtotal' : 'guideLiveValue')}</Text>
+          <Text variant="titleMedium">{money(preview.liveValue)}</Text>
+        </View>}
+        {preview.cashMissing && <Notice tone="warning" live>{appText('guideCashMissing')}</Notice>}
+        <WalkthroughHighlight><WalkthroughAction mode="primary" onPress={walkthrough.onKeep} disabled={syncBlocked}>{appText('guideKeep')}</WalkthroughAction></WalkthroughHighlight>
+        {preview.cashMissing && <WalkthroughAction onPress={walkthrough.onAddCash} disabled={syncBlocked}>{appText('guideAddCash')}</WalkthroughAction>}
+      </>}
+      <WalkthroughAction onPress={() => confirm(appText, appText('guideDelete'), appText('guideDeletePrompt'), walkthrough.onDelete, true)}>{appText('guideDelete')}</WalkthroughAction>
+    </Section></Page>;
+  }
+  if (walkthrough) return <Page>
+    <View style={{ opacity: 0.55 }}>
+      <Text variant="titleLarge" accessibilityRole="header">{appText(data.overview?.state === 'setup' ? 'noPortfolioRecordsYet' : 'trackedFinancialAssets')}</Text>
+      {data.overview?.state !== 'setup' && data.overview && <Text variant="headlineSmall">{money(data.overview.report.total)}</Text>}
+    </View>
+  </Page>;
   if (samplePortfolioEnabled && sampleOpen) return <SamplePortfolio onExit={() => setSampleOpen(false)} />;
   const sampleAction = samplePortfolioEnabled && <Button mode="outlined" onPress={() => setSampleOpen(true)} contentStyle={{ minHeight: 48 }}>{appText("trySamplePortfolio")}</Button>;
-  const continueGuide = readGuideDraft(db) && <PrimaryAction onPress={onOpenGuide}>{appText("guideContinue")}</PrimaryAction>;
+  const continueGuide = readGuideDraft(db) && <PrimaryAction onPress={onOpenGuide}>{appText("guideGetStarted")}</PrimaryAction>;
   if (!data.overview) return <Page>{dateControls}{continueGuide}<Notice error>{data.error}</Notice>{sampleAction}</Page>;
   const { points, overview: { report, state, firstRecordedDate } } = data;
   if (state === 'setup') {
     const canStart = canStartGuide(db);
     return <Page>
       {!canStart && dateControls}
-      <Section title={appText(canStart || continueGuide ? "guideGetStarted" : "noPortfolioRecordsYet")}>
+      <Section title={appText("noPortfolioRecordsYet")}>
         {canStart && !continueGuide && <Notice>{appText("guideStartHint")}</Notice>}
-        {continueGuide ?? (canStart && <PrimaryAction onPress={onOpenGuide}>{appText("startWithMyData")}</PrimaryAction>)}
+        {continueGuide ?? (canStart && <PrimaryAction onPress={onOpenGuide}>{appText("guideGetStarted")}</PrimaryAction>)}
         {sampleAction}
         <Button mode="outlined" onPress={onRestoreBackup} contentStyle={styles.touchTarget}>{appText("restoreABackup")}</Button>
         <Button mode="outlined" onPress={onOpenSync} contentStyle={styles.touchTarget}>{appText("connectAnotherDevice")}</Button>

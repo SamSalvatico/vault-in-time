@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import { openDatabase } from '@financial-life/data/node/db';
 import { createMetadata, listRecords, mutateRecord, saveBatch } from '@financial-life/data/portable/records';
 import { createBackupService, datasetGeneration } from '@financial-life/data/portable/backups';
-import { initializeReplica } from '../packages/sync/src/local.ts';
+import * as walkthrough from '../apps/mobile/src/walkthrough.ts';
+import { initializeReplica, replicaStatus } from '../packages/sync/src/local.ts';
 import * as guideDraft from '../apps/mobile/src/guide-draft.ts';
 import * as guidePortfolio from '../apps/mobile/src/guide-portfolio.ts';
 import * as forms from '../apps/mobile/src/forms.ts';
@@ -20,29 +21,58 @@ const { act, create } = mobileRequire('react-test-renderer');
 const { transformSync } = expoRequire('@babel/core');
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-function load(screen: string, modules: Record<string, unknown> = {}) {
+const backListeners = new Set<() => boolean>();
+const appFiles = new Set([
+  'WalkthroughUI', 'useWalkthrough', 'Editor', 'GetStarted', 'Overview', 'Records', 'Settings', 'GuideReplacementChoice',
+]);
+
+function load(screen: string, modules: Record<string, unknown> = {}, cache = new Map<string, unknown>()) {
   const file = new URL(screen, app);
+  if (cache.has(file.href)) return cache.get(file.href) as any;
   const defaults: Record<string, unknown> = {
     react: React,
     'react/jsx-runtime': mobileRequire('react/jsx-runtime'),
-    'react-native': { View: 'View', Keyboard: { dismiss() {} }, BackHandler: { addEventListener: () => ({ remove() {} }) } },
-    'react-native-paper': { Text: 'Text', Button: 'Button', IconButton: 'IconButton', Divider: 'Divider', Checkbox: { Item: 'Checkbox' }, useTheme: () => ({ colors: {} }) },
+    'react-native': { View: 'View', Image: 'Image', ScrollView: 'ScrollView', StatusBar: 'StatusBar', KeyboardAvoidingView: 'KeyboardAvoidingView',
+      Modal: ({ visible, children }: any) => visible ? children : null, Platform: { OS: 'android' }, AppState: { currentState: 'active' },
+      AccessibilityInfo: { announceForAccessibility() {} }, Keyboard: { dismiss() {} }, useColorScheme: () => 'light', useWindowDimensions: () => ({ width: 360, fontScale: 1 }),
+      BackHandler: { addEventListener: (_name: string, listener: () => boolean) => {
+        backListeners.add(listener); return { remove: () => backListeners.delete(listener) };
+      } } },
+    'react-native-paper': { Text: 'Text', Button: 'Button', IconButton: 'IconButton', Divider: 'Divider', Checkbox: { Item: 'Checkbox' },
+      Appbar: { Header: 'Header', Content: 'HeaderContent', BackAction: 'BackAction' }, Drawer: { Item: 'DrawerItem' },
+      Searchbar: 'Searchbar', SegmentedButtons: 'SegmentedButtons', List: { Item: 'ListItem', Icon: 'ListIcon' }, Switch: 'Switch',
+      BottomNavigation: { Bar: (props: any) => React.createElement('Navigation', props, props.navigationState.routes.map((route: any) => {
+        const tab = { key: route.key, route, accessibilityLabel: route.title, onPress: () => props.onTabPress({ route }), children: route.title };
+        return props.renderTouchable ? props.renderTouchable(tab) : React.createElement('TouchableRipple', tab);
+      })) }, TouchableRipple: 'TouchableRipple', PaperProvider: ({ children }: any) => children, useTheme: () => ({ colors: {} }) },
+    'react-native-safe-area-context': { SafeAreaProvider: React.Fragment, useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+    'react-native-gesture-handler': { GestureHandlerRootView: 'View' },
+    '@expo/vector-icons/MaterialCommunityIcons': 'Icon',
+    '@financial-life/sync/automatic': { scheduleAutomaticSync: () => () => {} },
     'expo-crypto': { randomUUID: () => 'guide-id' },
     '@financial-life/i18n': localization,
-    '../AppLanguage': { useAppLanguage: () => ({ language: 'en', t: localization.createTranslator('en') }) },
-    '../components': {
+    AppLanguage: { AppLanguageProvider: React.Fragment, useAppLanguage: () => ({ language: 'en', t: localization.createTranslator('en') }) },
+    AppUnlock: { AppUnlock: React.Fragment, useAppUnlock: () => ({ covered: false }) },
+    components: {
       Page: 'Page', Section: 'Section', Field: 'Field', Choice: 'Choice', SearchChoice: 'SearchChoice', Notice: 'Notice', Row: 'Row',
       Action: 'Action', PrimaryAction: 'PrimaryAction', ErrorMessage: (error: Error) => error.message, styles: {},
       confirm: (_t: unknown, _label: string, _message: string, confirm: () => void) => confirm(),
     },
-    '../storage': { openLocalDatabase: () => openDatabase(':memory:'), today: () => '2026-11-01' },
-    '../guide-draft': guideDraft,
-    '../guide-portfolio': guidePortfolio,
-    '../forms': forms,
-    '../overview-data': overviewData,
-    '../OverviewCharts': { AllocationChart: 'AllocationChart', HistoryChart: 'HistoryChart' },
-    './PortfolioDetails': { PortfolioDetails: 'PortfolioDetails' },
-    '../theme': { signal: {}, space: () => 0 },
+    storage: { openLocalDatabase: () => openDatabase(':memory:'), today: () => '2026-11-01', readConfiguration: () => ({}) },
+    'guide-draft': guideDraft,
+    'guide-portfolio': guidePortfolio,
+    forms: forms,
+    'overview-data': overviewData,
+    OverviewCharts: { AllocationChart: 'AllocationChart', HistoryChart: 'HistoryChart' },
+    PortfolioDetails: { PortfolioDetails: 'PortfolioDetails' },
+    theme: { signal: {}, space: () => 0, ledgerTheme: () => ({}) },
+    errors: { ErrorMessage: (error: Error) => error.message },
+    walkthrough,
+    transfer: { pruneStagedExports: () => {}, },
+    InstrumentGuide: { InstrumentGuide: 'InstrumentGuide' }, SharedTaxRules: { SharedTaxRules: 'SharedTaxRules' },
+    PricingSettings: { PricingSettings: 'PricingSettings' }, Prices: { Prices: 'Prices' }, Sync: { Sync: 'SyncScreen' },
+    './src/screens/Transfer': { Transfer: 'Transfer' },
+
   };
   const { code } = transformSync(readFileSync(file, 'utf8'), {
     filename: file.pathname, configFile: false, babelrc: false,
@@ -50,158 +80,33 @@ function load(screen: string, modules: Record<string, unknown> = {}) {
     plugins: [[expoRequire.resolve('@babel/plugin-transform-react-jsx'), { runtime: 'automatic' }], expoRequire.resolve('@babel/plugin-transform-modules-commonjs')],
   });
   const exports = {};
-  new Function('require', 'exports', code)((name: string) => name === './GuideReplacementChoice'
-    ? load('./src/screens/GuideReplacementChoice.tsx') : modules[name] ?? defaults[name] ?? mobileRequire(name), exports);
+  new Function('require', 'exports', code)((name: string) => {
+    if (!name.startsWith('.')) return defaults[name] ?? mobileRequire(name);
+    if (name.endsWith('.png')) return name;
+    const base = name.split('/').at(-1)!;
+    return modules[name] ?? modules[base] ?? defaults[name] ?? defaults[base]
+      ?? (appFiles.has(base) ? load(new URL(`${name}.tsx`, file).href.replace('/useWalkthrough.tsx', '/useWalkthrough.ts'), modules, cache) : mobileRequire(name));
+  }, exports);
+  cache.set(file.href, exports);
   return exports as any;
 }
 
 function findAction(tree: any, label: string) {
   const action = tree.root.findAll((node: any) => typeof node.type === 'string'
-    && ['Action', 'PrimaryAction', 'Button'].includes(node.type) && node.props.children === label)[0];
+    && ['Action', 'PrimaryAction', 'Button', 'ListItem', 'TouchableRipple'].includes(node.type) && (node.props.children === label || node.props.title === label || node.props.label === label || node.props.accessibilityLabel === label))[0];
   assert.ok(action, `Expected action ${label}`);
   return action;
 }
 
 function press(tree: any, label: string) {
-  act(() => { findAction(tree, label).props.onPress(); });
+  const action = findAction(tree, label);
+  assert.equal(action.props.disabled === true, false, `${label} is disabled`);
+  act(() => { action.props.onPress(); });
 }
 
 function field(tree: any, label: string, value: string) {
   act(() => tree.root.findAllByType('Field').find((node: any) => node.props.label === label).props.onChange(value));
 }
-
-test('guide explains keep or delete before entry and resumes a broker purchase without cash', t => {
-  const db = openDatabase(':memory:');
-  t.after(() => db.close());
-  initializeReplica(db);
-  guideDraft.initializeGuideDraft(db);
-  const account = createMetadata(db, 'accounts', { name: 'Broker', institution: 'Example', kind: 'broker', holdsCash: true });
-  const instrument = createMetadata(db, 'instruments', { name: 'Stock', assetType: 'stock', exposure: 'equity', quotation: 'per-unit' });
-  const { GetStarted } = load('./src/screens/GetStarted.tsx');
-  let tree: any;
-  let keptDate: string | undefined;
-  const mount = () => act(() => { tree = create(React.createElement(GetStarted, { db, onClose() {}, onChanged() {}, onKept: (date: string) => { keptDate = date; } })); });
-  mount();
-  assert.match(JSON.stringify(tree.toJSON()), /At the end, choose whether to keep the records you add or delete them/);
-  press(tree, 'Record an investment purchase');
-  act(() => tree.root.findByType('SearchChoice').props.onChange(account.id));
-  act(() => tree.root.findAllByType('SearchChoice').find((node: any) => node.props.label === 'Instrument').props.onChange(instrument.id));
-  act(() => tree.unmount());
-  mount();
-  press(tree, 'Preview');
-  assert.ok(tree.root.findAllByType('Notice').some((node: any) => node.props.error));
-  assert.equal(guideDraft.readGuideDraft(db)?.purchase, undefined);
-  field(tree, 'Quantity', '5');
-  field(tree, 'Unit price (EUR)', '100');
-  press(tree, 'Preview');
-  assert.match(JSON.stringify(tree.toJSON()), /Cash balance missing/);
-  assert.match(JSON.stringify(tree.toJSON()), /Add cash balance/);
-  assert.match(JSON.stringify(tree.toJSON()), /Delete guide records/);
-  assert.deepEqual(listRecords(db, 'transactions'), []);
-  press(tree, 'Keep records');
-  assert.equal(keptDate, '2026-11-01');
-  assert.equal(listRecords(db, 'transactions').length, 1);
-  act(() => tree.unmount());
-});
-
-test('cash guide can discard a new account and its balance from the preview', t => {
-  const db = openDatabase(':memory:');
-  t.after(() => db.close());
-  initializeReplica(db);
-  guideDraft.initializeGuideDraft(db);
-  const { GetStarted } = load('./src/screens/GetStarted.tsx');
-  let tree: any;
-  let closed = false;
-  act(() => { tree = create(React.createElement(GetStarted, { db, onClose: () => { closed = true; }, onChanged() {}, onKept() {} })); });
-  press(tree, 'Record a cash balance');
-  field(tree, 'Name', 'Savings');
-  field(tree, 'Institution', 'Example');
-  press(tree, 'Continue');
-  field(tree, 'End-of-day cash balance (EUR)', '0');
-  press(tree, 'Preview');
-  press(tree, 'Delete guide records');
-  assert.equal(closed, true);
-  assert.equal(guideDraft.readGuideDraft(db), null);
-  assert.deepEqual(listRecords(db, 'accounts'), []);
-  assert.deepEqual(listRecords(db, 'cash'), []);
-  act(() => tree.unmount());
-});
-
-test('Overview offers date guidance for older dates and can still resume an open draft', t => {
-  const db = openDatabase(':memory:');
-  t.after(() => db.close());
-  guideDraft.initializeGuideDraft(db);
-  const account = createMetadata(db, 'accounts', { name: 'Bank', institution: 'Example', kind: 'bank', holdsCash: true });
-  const { Overview } = load('./src/screens/Overview.tsx');
-  const props = { db, active: true, revision: 1, syncBlocked: false, samplePortfolioEnabled: true, date: '2026-10-01', onOpenGuide() {} };
-  let tree: any;
-  act(() => { tree = create(React.createElement(Overview, props)); });
-  assert.match(JSON.stringify(tree.toJSON()), /Start with my data/);
-  guideDraft.writeGuideDraft(db, { id: 'existing-draft', generation: datasetGeneration(db), route: 'cash', account: { id: account.id } });
-  saveBatch(db, { kind: 'cash', rows: [{ accountId: account.id, date: '2026-11-01', balance: '200' }] });
-  act(() => tree.update(React.createElement(Overview, { ...props, revision: 2 })));
-  const output = JSON.stringify(tree.toJSON());
-  assert.match(output, /No records for this date/);
-  assert.match(output, /Continue setup/);
-  assert.doesNotMatch(output, /Start with my data/);
-  act(() => tree.unmount());
-});
-
-test('reselecting a changed quotation asks for a new price and quantity and retains the purchase date', t => {
-  const db = openDatabase(':memory:');
-  t.after(() => db.close());
-  initializeReplica(db);
-  guideDraft.initializeGuideDraft(db);
-  const account = createMetadata(db, 'accounts', { name: 'Broker', institution: 'Example', kind: 'broker', holdsCash: true });
-  const instrument = createMetadata(db, 'instruments', { name: 'Bond', assetType: 'bond', exposure: 'government-bonds', quotation: 'per-unit' });
-  guideDraft.writeGuideDraft(db, {
-    id: 'existing-draft', generation: datasetGeneration(db), route: 'purchase', account: { id: account.id },
-    instrument: { id: instrument.id, quotation: 'per-unit' },
-    purchase: { date: '2026-11-03', quantity: '5', quote: '100', fee: '0', actualTotal: null },
-  });
-  mutateRecord(db, 'instruments', [instrument.id], { quotation: 'percentage' });
-  const { GetStarted } = load('./src/screens/GetStarted.tsx');
-  let tree: any;
-  act(() => { tree = create(React.createElement(GetStarted, { db, onClose() {}, onChanged() {}, onKept() {} })); });
-  assert.match(JSON.stringify(tree.toJSON()), /quotation changed/);
-  act(() => tree.root.findAllByType('SearchChoice').find((node: any) => node.props.label === 'Instrument').props.onChange(instrument.id));
-  const fields = Object.fromEntries(tree.root.findAllByType('Field').map((node: any) => [node.props.label, node.props.value]));
-  assert.equal(fields['Nominal amount'], '');
-  assert.equal(fields['Price (% of nominal amount)'], '');
-  assert.equal(fields['Transaction date (YYYY-MM-DD)'], '2026-11-03');
-  act(() => tree.unmount());
-});
-
-test('a resumed draft can replace both missing references and keep its completed purchase inputs', t => {
-  const db = openDatabase(':memory:');
-  t.after(() => db.close());
-  initializeReplica(db);
-  guideDraft.initializeGuideDraft(db);
-  const account = createMetadata(db, 'accounts', { name: 'Broker', institution: 'Example', kind: 'broker', holdsCash: true });
-  const instrument = createMetadata(db, 'instruments', { name: 'Stock', assetType: 'stock', exposure: 'equity', quotation: 'per-unit' });
-  guideDraft.writeGuideDraft(db, {
-    id: 'existing-draft', generation: datasetGeneration(db), route: 'purchase', account: { id: account.id },
-    instrument: { id: instrument.id, quotation: 'per-unit' },
-    purchase: { date: '2026-11-03', quantity: '5', quote: '100', fee: '0', actualTotal: null },
-  });
-  mutateRecord(db, 'accounts', [account.id]);
-  mutateRecord(db, 'instruments', [instrument.id]);
-  const newAccount = createMetadata(db, 'accounts', { name: 'New broker', institution: 'Example', kind: 'broker', holdsCash: false });
-  const newInstrument = createMetadata(db, 'instruments', { name: 'New stock', assetType: 'stock', exposure: 'equity', quotation: 'per-unit' });
-  const { GetStarted } = load('./src/screens/GetStarted.tsx');
-  let tree: any;
-  act(() => { tree = create(React.createElement(GetStarted, { db, onClose() {}, onChanged() {}, onKept() {} })); });
-  act(() => tree.root.findAllByType('SearchChoice').find((node: any) => node.props.label === 'Account').props.onChange(newAccount.id));
-  assert.deepEqual(guideDraft.readGuideDraft(db)?.account, { id: newAccount.id });
-  act(() => tree.root.findAllByType('SearchChoice').find((node: any) => node.props.label === 'Instrument').props.onChange(newInstrument.id));
-  press(tree, 'Keep records');
-  const transaction = listRecords(db, 'transactions')[0];
-  assert.equal(transaction.accountId, newAccount.id);
-  assert.equal(transaction.instrumentId, newInstrument.id);
-  assert.equal(transaction.quantity, '5');
-  assert.equal(transaction.date, '2026-11-03');
-  act(() => tree.unmount());
-});
 
 test('a backup restore resolves a guide draft before normal replacement confirmation', async t => {
   const db = openDatabase(':memory:');
@@ -216,7 +121,7 @@ test('a backup restore resolves a guide draft before normal replacement confirma
   const draft: guideDraft.GuideDraft = { id: 'existing-draft', generation: datasetGeneration(db), route: 'cash' };
   guideDraft.writeGuideDraft(db, draft);
   const { Transfer } = load('./src/screens/Transfer.tsx', {
-    '../storage': { backups }, '../transfer': { pickBackup: async () => backup },
+    storage: { backups }, '../transfer': { pickBackup: async () => backup },
   });
   let tree: any;
   let returned = false;
@@ -245,4 +150,244 @@ test('a backup restore resolves a guide draft before normal replacement confirma
   await act(async () => button().props.onPress());
   assert.equal(listRecords(db, 'accounts')[0].name, 'Restored bank');
   act(() => tree.unmount());
+});
+
+function mobileFixture(t: { after: (fn: () => void) => void }) {
+  const db = openDatabase(':memory:');
+  initializeReplica(db);
+  guideDraft.initializeGuideDraft(db);
+  const { default: App } = load('./App.tsx', {
+    './src/sync/runtime': { openCompanionDatabase: () => db, mobileSync: () => ({ status: () => replicaStatus(db) }) },
+  });
+  let tree: any;
+  const mount = () => { act(() => { tree = create(React.createElement(App)); }); return tree; };
+  function unmount() { if (tree) { act(() => tree.unmount()); tree = undefined; } }
+  t.after(() => { unmount(); db.close(); });
+  return { db, mount, unmount, refresh: () => act(() => tree.update(React.createElement(App))) };
+}
+
+function tab(tree: any, label: string) {
+  const control = tree.root.findAllByType('TouchableRipple').find((node: any) => node.props.accessibilityLabel === label);
+  assert.ok(control, `Expected enabled tab ${label}`);
+  act(() => control.props.onPress());
+}
+
+function back() {
+  act(() => assert.equal([...backListeners].at(-1)?.(), true));
+}
+
+function output(tree: any): string {
+  return JSON.stringify(tree.toJSON());
+}
+
+test('first cash guide blocks other paths and saves a zero balance only after Keep', t => {
+  const { db, mount } = mobileFixture(t);
+  const tree = mount();
+  assert.match(output(tree), /Restore a backup/);
+  assert.match(output(tree), /Connect another device/);
+  press(tree, 'Getting started');
+  assert.doesNotMatch(output(tree), /Exit walkthrough/);
+  press(tree, 'Record a cash balance');
+  assert.deepEqual(tree.root.findAllByType('TouchableRipple').filter((node: any) => node.props.route === undefined && node.props.children === 'Records').map((node: any) => node.props.accessibilityLabel), ['Records']);
+  const nav = tree.root.findByType('Navigation');
+  act(() => nav.props.onTabPress({ route: { key: 'settings' } }));
+  assert.match(output(tree), /Open Records/);
+  tab(tree, 'Records');
+  assert.equal(findAction(tree, 'Transactions').props.disabled, true);
+  assert.equal(findAction(tree, 'Transactions').props.onPress, undefined);
+  assert.equal(findAction(tree, 'Add account').props.disabled, true);
+  press(tree, 'Accounts');
+  press(tree, 'Add account');
+  assert.match(output(tree), /Exit walkthrough/);
+  assert.equal(tree.root.findAllByType('BackAction').length, 0);
+  field(tree, 'Name', 'Bank account');
+  field(tree, 'Institution', 'Bank');
+  press(tree, 'Save account');
+  press(tree, 'Cash');
+  press(tree, 'Add cash snapshot');
+  field(tree, 'End-of-day cash balance (EUR)', '0');
+  press(tree, 'Save cash snapshot');
+  tab(tree, 'Overview');
+  assert.match(output(tree), /Bank account/);
+  assert.match(output(tree), new RegExp('Balance date 01/11/2026'));
+  assert.match(output(tree), /0\.00 EUR/);
+  assert.deepEqual(listRecords(db, 'cash'), []);
+  assert.deepEqual(listRecords(db, 'accounts'), []);
+  press(tree, 'Keep records');
+  assert.equal(guideDraft.readGuideDraft(db), null);
+  assert.equal(listRecords(db, 'cash')[0].balance, '0');
+  assert.equal(listRecords(db, 'accounts').length, 1);
+  assert.doesNotMatch(output(tree), /Exit walkthrough/);
+});
+
+test('Settings replay saves partial editor values across restart and deletes only the draft', t => {
+  const fixture = mobileFixture(t);
+  const account = createMetadata(fixture.db, 'accounts', { name: 'Broker', institution: 'Example', kind: 'broker', holdsCash: true });
+  createMetadata(fixture.db, 'accounts', { name: 'Bank', institution: 'Example', kind: 'bank', holdsCash: true });
+  const instrument = createMetadata(fixture.db, 'instruments', { name: 'Bond', assetType: 'bond', exposure: 'government-bonds', quotation: 'percentage' });
+  saveBatch(fixture.db, { kind: 'cash', rows: [{ accountId: account.id, date: '2026-10-30', balance: '250' }] });
+  let tree = fixture.mount();
+  tab(tree, 'Settings');
+  press(tree, 'Getting started');
+  assert.doesNotMatch(output(tree), /Exit walkthrough/);
+  press(tree, 'Record an investment purchase');
+  tab(tree, 'Records');
+  press(tree, 'Accounts');
+  assert.equal(tree.root.findAllByType('Action').some((node: any) => node.props.label === 'Use Bank'), false);
+  press(tree, 'Use Broker');
+  press(tree, 'Instruments');
+  press(tree, 'Use Bond');
+  press(tree, 'Transactions');
+  press(tree, 'Add transaction');
+  assert.equal(tree.root.findAllByType('SegmentedButtons').length, 0);
+  assert.equal(tree.root.findAllByType('SearchChoice').length, 0);
+  field(tree, 'Nominal amount', '1000');
+  press(tree, 'Save transaction');
+  assert.match(output(tree), /Enter a valid decimal without thousands separators/);
+  assert.equal(guideDraft.readGuideDraft(fixture.db)?.purchase, undefined);
+  back();
+  press(tree, 'Continue guide');
+  assert.equal(tree.root.findAllByType('Field').find((node: any) => node.props.label === 'Nominal amount').props.value, '1000');
+  press(tree, 'Exit walkthrough');
+  press(tree, 'Save progress and exit');
+  fixture.unmount();
+  tree = fixture.mount();
+  press(tree, 'Getting started');
+  press(tree, 'Record a cash balance');
+  assert.match(output(tree), /A draft is open for Record an investment purchase/);
+  press(tree, 'Resume');
+  assert.equal(tree.root.findAllByType('Field').find((node: any) => node.props.label === 'Nominal amount').props.value, '1000');
+  field(tree, 'Price (% of nominal amount)', '98');
+  press(tree, 'Save transaction');
+  tab(tree, 'Overview');
+  assert.match(output(tree), /980\.00 EUR/);
+  assert.match(output(tree), /Live portfolio known subtotal/);
+  assert.match(output(tree), /250\.00 EUR/);
+  assert.doesNotMatch(output(tree), /Cash balance missing|Add cash balance/);
+  press(tree, 'Delete walkthrough records');
+  assert.equal(guideDraft.readGuideDraft(fixture.db), null);
+  assert.deepEqual(listRecords(fixture.db, 'transactions'), []);
+  assert.equal(listRecords(fixture.db, 'instruments')[0].id, instrument.id);
+  assert.equal(listRecords(fixture.db, 'cash')[0].balance, '250');
+});
+
+test('an empty guide exits directly and an unfinished account can be deleted from the editor', t => {
+  const { db, mount } = mobileFixture(t);
+  const tree = mount();
+  press(tree, 'Getting started');
+  press(tree, 'Record a cash balance');
+  back();
+  assert.doesNotMatch(output(tree), /Save progress and exit|Exit walkthrough/);
+  press(tree, 'Getting started');
+  press(tree, 'Record a cash balance');
+  tab(tree, 'Records');
+  press(tree, 'Accounts');
+  press(tree, 'Add account');
+  field(tree, 'Name', 'Temporary account');
+  press(tree, 'Exit walkthrough');
+  press(tree, 'Delete draft and exit');
+  assert.equal(guideDraft.readGuideDraft(db), null);
+  assert.deepEqual(listRecords(db, 'accounts'), []);
+});
+
+test('a first purchase can add a later cash balance and publish only on Keep', t => {
+  const { db, mount } = mobileFixture(t);
+  db.exec('UPDATE sync_state SET enrolled=1');
+  const backups = createBackupService(() => openDatabase(':memory:'), '0.1.0');
+  const config = { staleDays: 7, priceDateGapDays: 5 };
+  const before = backups.createBackup(db, config).data;
+  const tree = mount();
+  press(tree, 'Getting started');
+  press(tree, 'Record an investment purchase');
+  tab(tree, 'Records');
+  press(tree, 'Accounts');
+  press(tree, 'Add account');
+  field(tree, 'Name', 'New broker');
+  field(tree, 'Institution', 'Example');
+  assert.equal(tree.root.findByType('Checkbox').props.status, 'checked');
+  press(tree, 'Save account');
+  press(tree, 'Instruments');
+  press(tree, 'Add instrument');
+  field(tree, 'Name', 'New ETF');
+  press(tree, 'Save instrument');
+  press(tree, 'Transactions');
+  press(tree, 'Add transaction');
+  field(tree, 'Quantity', '5');
+  field(tree, 'Unit price (EUR)', '100');
+  press(tree, 'Save transaction');
+  tab(tree, 'Overview');
+  assert.match(output(tree), /Cash balance missing/);
+  assert.match(output(tree), /500\.00 EUR/);
+  press(tree, 'Add cash balance');
+  press(tree, 'Skip cash balance');
+  assert.match(output(tree), /500\.00 EUR/);
+  press(tree, 'Add cash balance');
+  tab(tree, 'Records');
+  press(tree, 'Cash');
+  press(tree, 'Add cash snapshot');
+  field(tree, 'Financial date (YYYY-MM-DD)', '2026-11-05');
+  field(tree, 'End-of-day cash balance (EUR)', '200');
+  press(tree, 'Save cash snapshot');
+  tab(tree, 'Overview');
+  assert.match(output(tree), /700\.00 EUR/);
+  assert.ok(output(tree).includes('Balance date 05/11/2026'));
+  assert.ok(output(tree).includes('Purchase date 01/11/2026'));
+  assert.deepEqual(backups.createBackup(db, config).data, before);
+  assert.equal(replicaStatus(db).pendingChanges, 0);
+  press(tree, 'Keep records');
+  assert.equal(guideDraft.readGuideDraft(db), null);
+  assert.equal(listRecords(db, 'cash')[0].date, '2026-11-05');
+  assert.equal(listRecords(db, 'transactions')[0].quantity, '5');
+  assert.equal(listRecords(db, 'prices')[0].quote, '100');
+  assert.notDeepEqual(backups.createBackup(db, config).data, before);
+  assert.ok(replicaStatus(db).pendingChanges > 0);
+});
+
+test('a legacy purchase with a changed quotation keeps its date and asks for fresh amounts', t => {
+  const { db, mount } = mobileFixture(t);
+  const account = createMetadata(db, 'accounts', { name: 'Broker', institution: 'Example', kind: 'broker', holdsCash: false });
+  const instrument = createMetadata(db, 'instruments', { name: 'Bond', assetType: 'bond', exposure: 'government-bonds', quotation: 'per-unit' });
+  guideDraft.writeGuideDraft(db, {
+    id: 'legacy', generation: datasetGeneration(db), route: 'purchase', account: { id: account.id },
+    instrument: { id: instrument.id, quotation: 'per-unit' },
+    purchase: { date: '2026-10-10', quantity: '5', quote: '100', fee: '0', actualTotal: null },
+  });
+  mutateRecord(db, 'instruments', [instrument.id], { quotation: 'percentage' });
+  const tree = mount();
+  press(tree, 'Getting started');
+  press(tree, 'Resume: Record an investment purchase');
+  tab(tree, 'Overview');
+  assert.match(output(tree), /quotation changed/);
+  press(tree, 'Instruments');
+  press(tree, 'Use Bond');
+  press(tree, 'Transactions');
+  press(tree, 'Add transaction');
+  const fields = Object.fromEntries(tree.root.findAllByType('Field').map((node: any) => [node.props.label, node.props.value]));
+  assert.equal(fields['Nominal amount'], '');
+  assert.equal(fields['Price (% of nominal amount)'], '');
+  assert.equal(fields['Transaction date (YYYY-MM-DD)'], '2026-10-10');
+});
+
+test('sync can block saving a record while Save progress and exit preserves the editor', t => {
+  const { db, mount, refresh } = mobileFixture(t);
+  const account = createMetadata(db, 'accounts', { name: 'Bank', institution: 'Example', kind: 'bank', holdsCash: true });
+  const tree = mount();
+  press(tree, 'Getting started');
+  press(tree, 'Record a cash balance');
+  tab(tree, 'Records');
+  press(tree, 'Accounts');
+  press(tree, 'Use Bank');
+  press(tree, 'Cash');
+  press(tree, 'Add cash snapshot');
+  db.exec("UPDATE sync_state SET blocked=1,reason='Resolve the account conflict.'");
+  // Refresh the app, as the automatic sync callback does when an exchange finishes.
+  refresh();
+  field(tree, 'End-of-day cash balance (EUR)', '175');
+  assert.equal(findAction(tree, 'Save cash snapshot').props.disabled, true);
+  assert.match(output(tree), /Resolve the account conflict\./);
+  press(tree, 'Exit walkthrough');
+  press(tree, 'Save progress and exit');
+  assert.deepEqual(guideDraft.readGuideDraft(db)?.account, { id: account.id });
+  assert.equal(guideDraft.readGuideDraft(db)?.editor?.balance, '175');
+  assert.deepEqual(listRecords(db, 'cash'), []);
 });
