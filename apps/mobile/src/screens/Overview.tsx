@@ -4,13 +4,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { BackHandler, Image, View } from 'react-native';
 import { Text, Button, Divider, IconButton, useTheme } from 'react-native-paper';
 import type { Database } from '@financial-life/data/database';
-import { listRecords } from '@financial-life/data/portable/records';
 import { portfolioOverviewAt, wealthSeries } from '@financial-life/data/portable/reports';
 import { allocationGroups } from '@financial-life/domain/allocation';
 import { displayDate } from '@financial-life/domain/input';
 import { samplePortfolio } from '@financial-life/domain/sample-portfolio';
 import { today } from '../storage';
-import { Page, Section, Notice, Field, SearchChoice, PrimaryAction, styles, ErrorMessage } from '../components';
+import { Page, Section, Notice, Field, PrimaryAction, styles, ErrorMessage } from '../components';
+import { canStartGuide, readGuideDraft } from '../guide-draft';
 import { historyStart, type HistoryPeriod } from '../overview-data';
 import { AllocationChart, HistoryChart } from '../OverviewCharts';
 import { PortfolioDetails, type PortfolioActions } from './PortfolioDetails';
@@ -19,28 +19,26 @@ import { signal, space } from '../theme';
 const summaryMoney = (language: import("@financial-life/i18n").AppLanguage, value: string | null) => formatMoney(language, value).replace(' EUR', '\u00a0EUR');
 
 export function Overview({
-  db, revision, active, syncBlocked, samplePortfolioEnabled, setupAccountId, onSelectAccount, onCreateAccount,
-  onAddPurchase, onRestoreBackup, onOpenSync, onOpenRecords, ...actions
+  db, revision, active, syncBlocked, samplePortfolioEnabled, date, onDateChange,
+  onOpenGuide, onRestoreBackup, onOpenSync, onOpenRecords, ...actions
 }: PortfolioActions & {
   db: Database;
   revision: number;
   active: boolean;
   syncBlocked: boolean;
   samplePortfolioEnabled: boolean;
-  setupAccountId: string;
-  onSelectAccount: (id: string) => void;
-  onCreateAccount: () => void;
-  onAddPurchase: (accountId: string, date: string) => void;
+  date: string;
+  onDateChange: (date: string) => void;
+  onOpenGuide: () => void;
   onRestoreBackup: () => void;
   onOpenSync: () => void;
   onOpenRecords: () => void;
 }) {
   const { language: appLanguage, t: appText } = useAppLanguage();
   const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value, appLanguage === "it" ? "Sconosciuto" : "Unknown");
-  const [date, setDate] = useState(today()), [dateOpen, setDateOpen] = useState(false);
+  const [dateOpen, setDateOpen] = useState(false);
   const [period, setPeriod] = useState<HistoryPeriod>('3M');
   const [details, setDetails] = useState<{ exposure?: string } | null>(null);
-  const [setupOpen, setSetupOpen] = useState(false);
   const [sampleOpen, setSampleOpen] = useState(false);
   const theme = useTheme();
   const data = useMemo(() => {
@@ -56,15 +54,14 @@ export function Overview({
       setSampleOpen(false);
       return;
     }
-    if (!sampleOpen && !details && !(setupOpen && data.overview?.state === 'setup')) return;
+    if (!sampleOpen && !details) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (sampleOpen) setSampleOpen(false);
-      else if (details) setDetails(null);
-      else setSetupOpen(false);
+      else setDetails(null);
       return true;
     });
     return () => subscription.remove();
-  }, [active, details, sampleOpen, setupOpen, data.overview?.state]);
+  }, [active, details, sampleOpen]);
   // Keep the date field mounted while the user types an incomplete date.
   const dateControls = <View style={{ gap: 12 }}>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -77,44 +74,24 @@ export function Overview({
         style={{ width: 48, height: 48, margin: 0 }}
       />
     </View>
-    {dateOpen && <Field label={appText("valuationDateYyyyMmDd")} value={date} onChange={setDate} date="required" />}
+    {dateOpen && <Field label={appText("valuationDateYyyyMmDd")} value={date} onChange={onDateChange} date="required" />}
   </View>;
   if (samplePortfolioEnabled && sampleOpen) return <SamplePortfolio onExit={() => setSampleOpen(false)} />;
   const sampleAction = samplePortfolioEnabled && <Button mode="outlined" onPress={() => setSampleOpen(true)} contentStyle={{ minHeight: 48 }}>{appText("trySamplePortfolio")}</Button>;
-  if (!data.overview) return <Page>{dateControls}<Notice error>{data.error}</Notice>{sampleAction}</Page>;
+  const continueGuide = readGuideDraft(db) && <PrimaryAction onPress={onOpenGuide}>{appText("guideContinue")}</PrimaryAction>;
+  if (!data.overview) return <Page>{dateControls}{continueGuide}<Notice error>{data.error}</Notice>{sampleAction}</Page>;
   const { points, overview: { report, state, firstRecordedDate } } = data;
   if (state === 'setup') {
-    const accounts = listRecords(db, 'accounts');
-    const account = accounts.find(row => row.id === setupAccountId) ?? (accounts.length === 1 ? accounts[0] : undefined);
-    const accountTracked = account &&
-      (!account.trackingStart || account.trackingStart <= date) &&
-      (!account.trackingEnd || account.trackingEnd >= date);
+    const canStart = canStartGuide(db);
     return <Page>
-      {dateControls}
-      <Section title={appText("noPortfolioRecordsYet")}>
-        {setupOpen ? <>
-          {accounts.length > 0 && <SearchChoice label={appText("setupAccount")} value={account?.id ?? ''}
-            options={accounts.map(row => ({ value: row.id, label: row.name }))} onChange={onSelectAccount}/>}
-          {account && !accountTracked && <Notice tone="warning">{appText("chooseAValuationDateWithinThisAccountS")}</Notice>}
-          {accountTracked && account.holdsCash && <PrimaryAction disabled={syncBlocked}
-            onPress={() => actions.onAddCash(account.id, date)}>{appText("recordCashBalance")}</PrimaryAction>}
-          {accountTracked && <Button mode={account.holdsCash ? 'outlined' : 'contained'} disabled={syncBlocked}
-            onPress={() => onAddPurchase(account.id, date)} contentStyle={styles.touchTarget}
-            buttonColor={account.holdsCash ? undefined : theme.colors.primaryContainer}
-            textColor={account.holdsCash ? undefined : theme.colors.onPrimaryContainer}>{appText("recordInvestmentPurchase")}</Button>}
-          <Button mode={accounts.length ? 'outlined' : 'contained'} disabled={syncBlocked}
-            onPress={onCreateAccount} contentStyle={styles.touchTarget}
-            buttonColor={accounts.length ? undefined : theme.colors.primaryContainer}
-            textColor={accounts.length ? undefined : theme.colors.onPrimaryContainer}>{appText("createAccount")}</Button>
-          <Button onPress={() => setSetupOpen(false)} contentStyle={{ minHeight: 48 }}>{appText("backToStartOptions")}</Button>
-        </> : <>
-          <Notice>{appText("startWithOneBankOrBrokerOrOpen")}</Notice>
-          <PrimaryAction disabled={syncBlocked} onPress={() => setSetupOpen(true)}>{appText("startWithMyData")}</PrimaryAction>
-          {sampleAction}
-          <Button mode="outlined" onPress={onRestoreBackup} contentStyle={{ minHeight: 48 }}>{appText("restoreABackup")}</Button>
-          <Button mode="outlined" onPress={onOpenSync} contentStyle={{ minHeight: 48 }}>{appText("connectAnotherDevice")}</Button>
-          <Button onPress={onOpenRecords} contentStyle={{ minHeight: 48 }}>{appText("openRecords")}</Button>
-        </>}
+      {!canStart && dateControls}
+      <Section title={appText(canStart || continueGuide ? "guideGetStarted" : "noPortfolioRecordsYet")}>
+        {canStart && !continueGuide && <Notice>{appText("guideStartHint")}</Notice>}
+        {continueGuide ?? (canStart && <PrimaryAction onPress={onOpenGuide}>{appText("startWithMyData")}</PrimaryAction>)}
+        {sampleAction}
+        <Button mode="outlined" onPress={onRestoreBackup} contentStyle={styles.touchTarget}>{appText("restoreABackup")}</Button>
+        <Button mode="outlined" onPress={onOpenSync} contentStyle={styles.touchTarget}>{appText("connectAnotherDevice")}</Button>
+        <Button onPress={onOpenRecords} contentStyle={styles.touchTarget}>{appText("openRecords")}</Button>
       </Section>
     </Page>;
   }
@@ -125,11 +102,12 @@ export function Overview({
       <Section title={appText("noRecordsForThisDate")}>
         <Notice>{appText("theSelectedValuationDateIsDateYourValuation", { date: formatDate(appLanguage, date), firstRecordedDate: formatDate(appLanguage, firstRecordedDate) })}</Notice>
         <Button mode="outlined" onPress={() => {
-          setDate(latest < firstRecordedDate ? firstRecordedDate : latest);
+          onDateChange(latest < firstRecordedDate ? firstRecordedDate : latest);
           setDateOpen(false);
         }} contentStyle={{ minHeight: 48 }}>
           {latest < firstRecordedDate ? appText("useFirstValuationDate") : appText("returnToLatestValuation")}
         </Button>
+        {continueGuide}
         {sampleAction}
       </Section>
     </Page>;
@@ -139,6 +117,7 @@ export function Overview({
   const incomplete = state === 'incomplete';
   return <Page>
     {dateControls}
+    {continueGuide}
     <View style={[styles.panel, { backgroundColor: signal.graphite, padding: space('5'), gap: space('3') }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Text variant="titleMedium" accessibilityRole="header" style={{ flex: 1, color: signal.onGraphite }}>{appText("trackedFinancialAssets")}</Text>

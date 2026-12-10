@@ -10,11 +10,37 @@ import fixture from './native-fixture.json';
 import { backups, openLocalDatabase } from './storage';
 import { createMetadata, listRecords, mutateRecord, saveBatch, saveManualTransaction } from '@financial-life/data/portable/records';
 import { holdingsAt } from '@financial-life/data/portable/reports';
-import { portableTables, checksum } from '@financial-life/data/portable/backups';
+import { portableTables, checksum, datasetGeneration } from '@financial-life/data/portable/backups';
 import { monthlyReview } from '@financial-life/data/portable/reviews';
+import { initializeReplica } from '@financial-life/sync/local';
+import { initializeGuideDraft, readGuideDraft, writeGuideDraft, type GuideDraft } from './guide-draft';
+import { keepGuide, previewGuide } from './guide-portfolio';
 const config={staleDays:7,priceDateGapDays:7};
 function equal(actual:unknown,expected:unknown,label:string){if(checksum({value:actual})!==checksum({value:expected}))throw new Error(label+' differs');}
 function expectThrow(operation:()=>unknown,label:string){try{operation();}catch{return;}throw new Error(label+' did not reject');}
+function checkGuide() {
+  const memory = () => openLocalDatabase(':memory:');
+  const db = memory();
+  try {
+    initializeReplica(db);
+    initializeGuideDraft(db);
+    const draft: GuideDraft = {
+      id: 'native-guide', generation: datasetGeneration(db), route: 'purchase',
+      account: { create: { name: 'Fictional broker', institution: 'Example', kind: 'broker', holdsCash: true } },
+      instrument: { create: { name: 'Fictional stock', assetType: 'stock', exposure: 'equity', quotation: 'per-unit' } },
+      purchase: { date: '2026-11-01', quantity: '5', quote: '100', fee: '0', actualTotal: null },
+    };
+    writeGuideDraft(db, draft);
+    const preview = previewGuide(db, memory, draft);
+    equal(preview.report.investmentValue, '500', 'guide preview value');
+    equal(preview.report.cashValue, null, 'guide missing cash');
+    equal(listRecords(db, 'transactions'), [], 'guide preview stays local');
+    equal(keepGuide(db, memory, draft.id, preview.token).status, 'kept', 'guide commit');
+    equal(readGuideDraft(db), null, 'guide draft cleared');
+    equal(listRecords(db, 'transactions').length, 1, 'guide writes one purchase');
+    equal(listRecords(db, 'prices')[0].quote, '100', 'guide writes purchase quote');
+  } finally { db.close(); }
+}
 const marker=new File(Paths.document,'interruption-expected.json');
 function checkDatabaseEncryption() {
   const name = `migration-check-${Date.now()}.sqlite`;
@@ -65,6 +91,8 @@ async function checks(phase:string,log:(message:string)=>void){
     }
     checkDatabaseEncryption();
     log('PASS: plaintext SQLite migration preserves financial records and recovery data, removes old files, and reopens only with the install key');
+    checkGuide();
+    log('PASS: Android guide previews staged records and commits the purchase and its price together');
     await nativeSyncChecks(log);
     const preview=backups.previewRestore(db,fixture.backup,config);
     backups.restoreBackup(db,fixture.backup,config,preview.token,'native-'+Date.now());

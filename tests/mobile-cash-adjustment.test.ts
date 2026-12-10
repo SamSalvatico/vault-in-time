@@ -9,7 +9,7 @@ import { listCashAdjustments } from '@financial-life/data/portable/cash';
 import { updateTaxResidence } from '@financial-life/data/portable/sale-tax';
 import { Decimal } from '@financial-life/domain/finance';
 import { seedImportDatabase } from './fixtures/imports.ts';
-import { updateForm } from '../apps/mobile/src/forms.ts';
+import { assetTypeLabels, updateForm } from '../apps/mobile/src/forms.ts';
 import { createTranslator } from '../packages/i18n/src/index.ts';
 
 const editorFile = new URL('../apps/mobile/src/screens/Editor.tsx', import.meta.url);
@@ -46,7 +46,7 @@ function loadEditor(onBack?: (handler: () => boolean) => void, fontScale = 1, fi
       money: (value: string) => `${new Decimal(value).toFixed(2)} EUR`,
     },
     '../storage': { today: () => '2026-11-02' },
-    '../forms': { updateForm },
+    '../forms': { assetTypeLabels, updateForm },
     './InstrumentGuide': { InstrumentGuide: 'GuideScreen' },
     './SharedTaxRules': { SharedTaxRules: 'SharedTaxRulesScreen' },
   };

@@ -20,17 +20,21 @@ import type {
 import { Page, Section, Notice, Field, Row, ErrorMessage } from "../components";
 import { shareJson } from "../transfer";
 import type { SignalTheme } from "../theme";
+import { deleteGuideDraft, readGuideDraft } from "../guide-draft";
+import { GuideReplacementChoice } from "./GuideReplacementChoice";
 
 type CodeReveal = { reading: boolean; resume?: (ready: boolean) => void };
 
 export function Sync({
   db,
   onChanged,
+  onReturnToGuide,
   active,
   covered,
 }: {
   db: Database;
   onChanged: () => void;
+  onReturnToGuide: () => void;
   active: boolean;
   covered: boolean;
 }) {
@@ -55,6 +59,11 @@ export function Sync({
     [confirmed, setConfirmed] = useState(false);
   const [resolution, setResolution] = useState<Resolution | null>(null),
     [draft, setDraft] = useState("[]");
+  const guideDraft = (setup === "unlock" || join || replacement) && readGuideDraft(db);
+  const guideChoice = guideDraft && <GuideReplacementChoice disabled={busy} onReturnToGuide={onReturnToGuide} onDelete={() => run(() => {
+    deleteGuideDraft(db, guideDraft.id);
+    setConfirmed(false);
+  })}/>;
   const visibleCode = active && !covered && foreground ? code : "";
 
   function cancelReveal() {
@@ -357,24 +366,26 @@ export function Sync({
       )}
       {signedIn && setup === "unlock" && (
         <Section title={appText("enterSyncCode")}>
-          <Field label={appText("syncCode")} value={secret} secret onChange={setSecret} />
-          <Button
-            mode="contained"
-            disabled={busy || !secret.trim()}
-            onPress={() => run(async () => {
-              const result = await sync.joinWithCode(secret.trim());
-              if (result.replacing) {
-                setSecret("");
-                setJoin(result);
-                setSetup(null);
-                setConfirmed(false);
-              } else {
-                clearPreview();
-                setMessage("Shared dataset connected. Review the current sync status.");
-              }
-            })}
-            contentStyle={{ minHeight: 48 }}
-          >{appText("unlockAndSync")}</Button>
+          {guideChoice || <>
+            <Field label={appText("syncCode")} value={secret} secret onChange={setSecret} />
+            <Button
+              mode="contained"
+              disabled={busy || !secret.trim()}
+              onPress={() => run(async () => {
+                const result = await sync.joinWithCode(secret.trim());
+                if (result.replacing) {
+                  setSecret("");
+                  setJoin(result);
+                  setSetup(null);
+                  setConfirmed(false);
+                } else {
+                  clearPreview();
+                  setMessage("Shared dataset connected. Review the current sync status.");
+                }
+              })}
+              contentStyle={{ minHeight: 48 }}
+            >{appText("unlockAndSync")}</Button>
+          </>}
           <Button
             disabled={busy}
             onPress={() => run(async () => {
@@ -489,30 +500,27 @@ export function Sync({
             />
           ))}
           <Notice>{appText("theCurrentDatasetAndPendingReplicaStateWill")}</Notice>
-          <Checkbox.Item
-            color={colors.selection}
-            label={appText("retainARecoveryCopyAndReplaceThisPhone")}
-            status={confirmed ? "checked" : "unchecked"}
-            disabled={busy}
-            onPress={() => setConfirmed(!confirmed)}
-            labelStyle={{ flexShrink: 1 }}
-          />
-          <Button
-            mode="contained"
-            disabled={busy || !confirmed}
-            onPress={() =>
-              run(async () => {
+          {guideChoice || <>
+            <Checkbox.Item
+              color={colors.selection}
+              label={appText("retainARecoveryCopyAndReplaceThisPhone")}
+              status={confirmed ? "checked" : "unchecked"}
+              disabled={busy}
+              onPress={() => setConfirmed(!confirmed)}
+              labelStyle={{ flexShrink: 1 }}
+            />
+            <Button
+              mode="contained"
+              disabled={busy || !confirmed}
+              onPress={() => run(async () => {
                 if (join) await sync.confirmJoin(join.token, confirmed);
-                else
-                  await sync.publishReplacement(replacement!.token, confirmed);
+                else await sync.publishReplacement(replacement!.token, confirmed);
                 clearPreview();
-                setMessage(
-                  "Replacement completed. Review the current sync status.",
-                );
-              })
-            }
-            contentStyle={{ minHeight: 48 }}
-          >{appText("confirmReplacement")}</Button>
+                setMessage("Replacement completed. Review the current sync status.");
+              })}
+              contentStyle={{ minHeight: 48 }}
+            >{appText("confirmReplacement")}</Button>
+          </>}
           <Button
             mode="outlined"
             disabled={busy}

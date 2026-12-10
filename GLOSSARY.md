@@ -77,6 +77,12 @@ The financial records, retained evidence, settings, and operational history mana
 **Sample portfolio**:
 A set of fictional cash and investment records for exploring portfolio reports. It is separate from the dataset owner's financial records.
 
+**Guide draft**:
+The records added during guided setup while the **Dataset owner** decides whether to keep them. The draft stays outside the **Financial dataset** until the owner chooses to keep it.
+
+**First portfolio value**:
+The first amount the **Dataset owner** can verify from their own financial records. The amount has a valuation date and identifies which assets it includes.
+
 **Dataset owner**:
 The person who controls access to a financial dataset.
 _Avoid_: Account, Google account

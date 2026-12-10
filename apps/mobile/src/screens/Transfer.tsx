@@ -11,13 +11,19 @@ import { Page, Section, Notice, Row, ErrorMessage } from '../components';
 import { backups } from '../storage';
 import { pickBackup, shareBackup } from '../transfer';
 import type { SignalTheme } from '../theme';
-export function Transfer({db,config,onChanged}:{db:Database;config:BackupConfiguration;onChanged:()=>void}) {
+import { assertNoGuideDraft, deleteGuideDraft, readGuideDraft } from '../guide-draft';
+import { GuideReplacementChoice } from './GuideReplacementChoice';
+
+export function Transfer({ db, config, onChanged, onReturnToGuide }: {
+  db: Database; config: BackupConfiguration; onChanged: () => void; onReturnToGuide: () => void;
+}) {
   const { language: appLanguage, t: appText } = useAppLanguage();
   const { colors } = useTheme<SignalTheme>();
   const [error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[confirmed,setConfirmed]=useState(false);
   const [restoreStatus, setRestoreStatus] = useState<RestoreOperation["status"]>();
   const [pending,setPending]=useState<{raw:unknown;preview:RestorePreview;id:string}|null>(null);
   const previewCopy = pending && restorePreviewWarnings(appLanguage, appText, pending.preview);
+  const guideDraft = pending && readGuideDraft(db);
   const status=backups.backupStatus(db),readOnly=replicaStatus(db).blocked;
   const latest=db.prepare('SELECT result_json FROM restore_operations ORDER BY rowid DESC LIMIT 1').get() as {result_json:string}|undefined;
   const operation=latest?JSON.parse(latest.result_json) as RestoreOperation:null;
@@ -38,11 +44,18 @@ export function Transfer({db,config,onChanged}:{db:Database;config:BackupConfigu
       {previewCopy?.warnings.map((warning,index)=><Notice key={index} tone="warning">{warning}</Notice>)}
       {previewCopy?.configurationDifferences.map((warning,index)=><Notice key={'config'+index} tone="warning">{warning}</Notice>)}
       <Notice>{appText("theCurrentDatasetWillBecomeTheRecoveryCopy")}</Notice>
-      <Checkbox.Item color={colors.selection} label={appText("iConfirmReplacementOfThisPhoneSComplete")} status={confirmed?'checked':'unchecked'} onPress={()=>setConfirmed(!confirmed)} disabled={busy}/>
-      <Button mode="contained" disabled={busy||readOnly||!confirmed} loading={busy} onPress={()=>run(()=>{
-        const result=backups.restoreBackup(db,pending.raw,config,pending.preview.token,pending.id);
-        setRestoreStatus(result.status);setPending(null);setConfirmed(false);onChanged();
-      },true)} contentStyle={{minHeight:48}}>{appText("replaceLocalDataset")}</Button>
+      {guideDraft ? <GuideReplacementChoice disabled={busy} onReturnToGuide={onReturnToGuide} onDelete={() => run(() => {
+        deleteGuideDraft(db, guideDraft.id);
+        setConfirmed(false);
+        onChanged();
+      })}/> : <>
+        <Checkbox.Item color={colors.selection} label={appText("iConfirmReplacementOfThisPhoneSComplete")} status={confirmed?'checked':'unchecked'} onPress={()=>setConfirmed(!confirmed)} disabled={busy}/>
+        <Button mode="contained" disabled={busy||readOnly||!confirmed} loading={busy} onPress={()=>run(()=>{
+          assertNoGuideDraft(db);
+          const result=backups.restoreBackup(db,pending.raw,config,pending.preview.token,pending.id);
+          setRestoreStatus(result.status);setPending(null);setConfirmed(false);onChanged();
+        },true)} contentStyle={{minHeight:48}}>{appText("replaceLocalDataset")}</Button>
+      </>}
       <Button mode="outlined" disabled={busy} onPress={()=>{setPending(null);setConfirmed(false);}} contentStyle={{minHeight:48}}>{appText("cancelImport")}</Button>
     </Section>}
     <Section title={appText("recoveryCopy")}>

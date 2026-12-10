@@ -1,6 +1,6 @@
 import { appLabel } from "@financial-life/i18n";
 import { useEffect, useRef, useState } from 'react';
-import { AppState, BackHandler, Image, Keyboard, StatusBar, useColorScheme, useWindowDimensions, View } from 'react-native';
+import { AppState, BackHandler, Image, StatusBar, useColorScheme, useWindowDimensions, View } from 'react-native';
 import { Appbar, BottomNavigation, Drawer, PaperProvider, Text, Button, useTheme } from 'react-native-paper';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -8,11 +8,12 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type { Database } from '@financial-life/data/database';
 import { isSamplePortfolioEnabled, setSamplePortfolioEnabled } from '@financial-life/data/portable/sample-portfolio-preference';
 import { scheduleAutomaticSync } from '@financial-life/sync/automatic';
-import { readConfiguration } from './src/storage';
+import { readConfiguration, today } from './src/storage';
 import {Sync} from './src/screens/Sync';
 import {mobileSync,openCompanionDatabase} from './src/sync/runtime';
 import { ledgerTheme, signal } from './src/theme';
 import { Overview } from './src/screens/Overview';
+import { GetStarted } from './src/screens/GetStarted';
 import { Records } from './src/screens/Records';
 import type { EditRequest } from './src/screens/Records';
 import { Editor } from './src/screens/Editor';
@@ -53,9 +54,8 @@ function Companion(){
   const theme=useTheme();
   const brandSymbol=theme.dark?require('./assets/brand/vault-in-time-symbol-white.png'):require('./assets/brand/vault-in-time-symbol-graphite.png');
   const [startup,setStartup]=useState<Startup>({}),[revision,setRevision]=useState(0),[edit,setEdit]=useState<EditRequest|null>(null);
-  const [setupAccountId, setSetupAccountId] = useState('');
-  const [creatingInstrument, setCreatingInstrument] = useState(false);
-  const [createdInstrumentId, setCreatedInstrumentId] = useState<string>();
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [overviewDate, setOverviewDate] = useState(today);
   const [savedTransactionId, setSavedTransactionId] = useState<string>();
   const [screen, setScreen] = useState<Screen>('overview');
   const [priceRequest,setPriceRequest]=useState<{instrumentId:string;date:string}|null>(null);
@@ -65,7 +65,7 @@ function Companion(){
   const index = routes.findIndex(route => route.key === activeTab);
   useEffect(() => { setStartup(openRecords()); }, []);
   useEffect(() => {
-    if (edit || priceRequest) return;
+    if (edit || priceRequest || guideOpen) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (screen === 'overview') return false;
       setPriceRequest(null);
@@ -73,7 +73,7 @@ function Companion(){
       return true;
     });
     return () => subscription.remove();
-  }, [screen, isSettingsPage, edit, priceRequest]);
+  }, [screen, isSettingsPage, edit, priceRequest, guideOpen]);
   const db=startup.db;
   const { covered } = useAppUnlock();
   const available = useRef(false);
@@ -104,34 +104,18 @@ function Companion(){
   };
   const syncBlocked = mobileSync(db).status().blocked;
   const clearSavedTransaction = () => setSavedTransactionId(undefined);
-  const navigate = (next: Screen) => { clearSavedTransaction(); setPriceRequest(null); setScreen(next); };
-
-  const closeEditor = () => {
-    setEdit(null);
-    setCreatedInstrumentId(undefined);
-  };
+  const navigate = (next: Screen) => { clearSavedTransaction(); setPriceRequest(null); setGuideOpen(false); setScreen(next); };
+  const closeGuide = () => setGuideOpen(false);
+  const openGuide = () => { navigate('overview'); setGuideOpen(true); };
   const editorHidden = edit !== null || priceRequest !== null;
   return <View style={[styles.grow,{backgroundColor:theme.colors.background}]}>
-    {edit && <>
-      <View style={[styles.grow, { paddingBottom: insets.bottom }, creatingInstrument && { display: 'none' }]}>
-        <Editor db={db} request={edit} active={!creatingInstrument} onClose={closeEditor} onSaved={id => {
-          if (screen === 'overview' && edit.kind === 'accounts' && id) setSetupAccountId(id);
+    {edit && <View style={[styles.grow, { paddingBottom: insets.bottom }]}>
+        <Editor db={db} request={edit} onClose={() => setEdit(null)} onSaved={id => {
           if (screen === 'records' && edit.kind === 'transactions') setSavedTransactionId(id);
-          closeEditor();
-          changed();
-        }}
-        onCreateInstrument={screen === 'overview' && edit.kind === 'transactions' ? () => setCreatingInstrument(true) : undefined}
-        createdInstrumentId={createdInstrumentId}/>
-      </View>
-      {creatingInstrument && <View style={{ flex: 1, paddingBottom: insets.bottom }}>
-        <Editor db={db} request={{ kind: 'instruments' }} onClose={() => setCreatingInstrument(false)} onSaved={id => {
-          Keyboard.dismiss();
-          setCreatedInstrumentId(id);
-          setCreatingInstrument(false);
+          setEdit(null);
           changed();
         }}/>
-      </View>}
-    </>}
+    </View>}
     {priceRequest && <View style={[styles.grow,{paddingTop:insets.top,paddingBottom:insets.bottom}]}>
       <Prices db={db} config={config} onChanged={changed} onPricingSettings={() => navigate('pricing')} initialInstrument={priceRequest.instrumentId}
         initialDate={priceRequest.date} onReturn={() => setPriceRequest(null)}/>
@@ -144,11 +128,15 @@ function Companion(){
     <View style={{flex:1,flexDirection:'row'}}>
       {expanded&&<View style={{width:200,paddingTop:16}}>{routes.map(route=><Drawer.Item key={route.key} label={appLabel(appText, route.title)} icon={route.focusedIcon} active={activeTab===route.key} onPress={()=>navigate(route.key)}/>)}</View>}
       <View style={styles.grow}>
-        <View style={[styles.grow,screen!=='overview'?{display:'none'}:undefined]}>
-          <Overview db={db} revision={revision} active={screen==='overview'&&!editorHidden} syncBlocked={syncBlocked}
-            samplePortfolioEnabled={samplePortfolioEnabled} setupAccountId={setupAccountId} onSelectAccount={setSetupAccountId}
-            onCreateAccount={() => setEdit({ kind: 'accounts' })}
-            onAddPurchase={(accountId,date) => setEdit({ kind: 'transactions', prefill: { accountId,date } })}
+        {screen === 'overview' && guideOpen && <GetStarted db={db} onClose={closeGuide} onChanged={changed} onKept={date => {
+          setOverviewDate(date);
+          closeGuide();
+          changed();
+        }}/>}
+        <View style={[styles.grow,screen!=='overview'||guideOpen?{display:'none'}:undefined]}>
+          <Overview db={db} revision={revision} active={screen==='overview'&&!editorHidden&&!guideOpen} syncBlocked={syncBlocked}
+            samplePortfolioEnabled={samplePortfolioEnabled} date={overviewDate} onDateChange={setOverviewDate}
+            onOpenGuide={openGuide}
             onRestoreBackup={() => navigate('transfer')} onOpenSync={() => navigate('sync')} onOpenRecords={() => navigate('records')}
             onAddCash={(accountId,date) => setEdit({ kind: 'cash', prefill: { accountId,date } })}
             onOpenPrices={(instrumentId,date) => setPriceRequest({ instrumentId,date })}/>
@@ -160,12 +148,12 @@ function Companion(){
         {screen==='app-language'&&<AppLanguageSettings/>}
         {screen==='app-unlock'&&<AppUnlockSettings/>}
         {screen==='sample-portfolio'&&<SamplePortfolioSettings enabled={samplePortfolioEnabled} onChange={changeSamplePortfolio}/>}
-        {screen==='transfer'&&<Transfer db={db} config={config} onChanged={changed}/>}
+        {screen==='transfer'&&<Transfer db={db} config={config} onChanged={changed} onReturnToGuide={openGuide}/>}
         {screen==='pricing'&&<PricingSettings db={db} onChanged={changed}/>}
         {screen==='tax-residence'&&<TaxResidence db={db} syncBlocked={syncBlocked} onChanged={changed}/>}
         {screen==='instrument-guide'&&<InstrumentGuide/>}
         {screen==='shared-tax-rules'&&<SharedTaxRules/>}
-        <View style={[styles.grow,screen!=='sync'?{display:'none'}:undefined]}><Sync db={db} onChanged={changed} active={screen==='sync'&&!editorHidden} covered={covered}/></View>
+        <View style={[styles.grow,screen!=='sync'?{display:'none'}:undefined]}><Sync db={db} onChanged={changed} onReturnToGuide={openGuide} active={screen==='sync'&&!editorHidden} covered={covered}/></View>
       </View>
     </View>
     {!expanded && (

@@ -9,6 +9,8 @@ import { createMobileLanguage } from '../apps/mobile/src/app-language.ts';
 import { scheduleAutomaticSync } from '../packages/sync/src/automatic.ts';
 import * as syncPresentation from '../packages/sync/src/presentation.ts';
 import * as localization from '../packages/i18n/src/index.ts';
+import * as guideDraft from '../apps/mobile/src/guide-draft.ts';
+import { datasetGeneration } from '@financial-life/data/portable/backups';
 
 const appFile = new URL('../apps/mobile/App.tsx', import.meta.url);
 const mobileRequire = createRequire(appFile);
@@ -22,6 +24,7 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
   const db = openDatabase(':memory:');
   t.after(() => db.close());
   mobileRequire('@financial-life/sync/local').initializeReplica(db);
+  guideDraft.initializeGuideDraft(db);
   let hardwareBack: (() => boolean) | undefined;
   let automaticSync = true;
   let signedIn = false;
@@ -100,7 +103,7 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     '@financial-life/domain/instrument-guide': mobileRequire('@financial-life/domain/instrument-guide'),
     '@financial-life/domain/input': mobileRequire('@financial-life/domain/input'),
     '@financial-life/domain/sale-tax': mobileRequire('@financial-life/domain/sale-tax'),
-    './src/storage': { readConfiguration: () => ({}) },
+    './src/storage': { readConfiguration: () => ({}), today: () => '2026-11-01' },
     './src/sync/runtime': {
       openCompanionDatabase: () => db, mobileSync: () => sync,
     },
@@ -116,6 +119,7 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     '@financial-life/i18n': localization,
     './src/transfer': { pruneStagedExports() {} },
     './src/screens/Overview': { Overview: 'Overview' },
+    './src/screens/GetStarted': { GetStarted: 'GetStarted' }, '../guide-draft': guideDraft,
     './src/screens/Records': {}, './src/screens/Prices': {},
     './src/screens/Transfer': { Transfer: 'TransferScreen' }, './src/screens/Editor': {},
     './assets/brand/vault-in-time-symbol-graphite.png': 1,
@@ -130,6 +134,7 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     const exports: any = {};
     new Function('require', 'exports', '__DEV__', code)((name: string) => {
       if (['./src/screens/Settings', './src/screens/PricingSettings', './src/screens/InstrumentGuide', './src/screens/SharedTaxRules'].includes(name)) return load(new URL(name + '.tsx', appFile));
+      if (name === './GuideReplacementChoice') return load(new URL('./src/screens/GuideReplacementChoice.tsx', appFile));
       const aliases: Record<string, string> = {
         '../components': './src/components', '../AppUnlock': './src/AppUnlock',
         '../AppLanguage': './src/AppLanguage',
@@ -357,7 +362,12 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     assert.equal(showsCode(), false);
     enrolled = false;
     discover = async () => ({ action: 'unlock' });
+    guideDraft.writeGuideDraft(db, { id: 'new-guide', generation: datasetGeneration(db), route: 'cash' });
     await act(async () => { button('Sign in to Google').props.onPress(); });
+    assert.equal(button(tEn('unlockAndSync')), undefined);
+    assert.equal(submitCode, '');
+    await act(async () => { button('Delete guide records and continue').props.onPress(); });
+    assert.equal(guideDraft.readGuideDraft(db), null);
     const field = tree.root.findAllByType('Field').find((item: any) => item.props.label === tEn('syncCode'));
     assert.ok(field, 'Google sign-in discovers the dataset and asks for its code');
     await act(async () => { field.props.onChange('FL1-test-code'); });

@@ -16,6 +16,7 @@ import { withSyncExchange } from "@financial-life/sync/access";
 import { TemporarySyncError } from "@financial-life/sync/network";
 import { nativeUnlockPorts } from "../app-unlock-native";
 import { nativeCrypto } from "../drive-crypto";
+import { assertNoGuideDraft, bindGuideDraftToSharedDataset, initializeGuideDraft } from "../guide-draft";
 import { backups, readConfiguration, openLocalDatabase } from "../storage";
 import { createMobileAuthorization } from "./authorization";
 const scope = "https://www.googleapis.com/auth/drive.file";
@@ -99,8 +100,16 @@ function buildMobileSync(db: Database) {
     pricingKeys: createPricingKeySync(drive, nativeCrypto),
     webClientId,
   });
+  const lockedExchange = <T>(operation: () => Promise<T>) => withSyncExchange(db, () => {
+    bindGuideDraftToSharedDataset(db);
+    return operation();
+  });
   const exchange = <T>(operation: () => Promise<T>) =>
-    withSyncExchange(db, () => auth.withAccess(webClientId, operation));
+    lockedExchange(() => auth.withAccess(webClientId, operation));
+  const replace = <T>(operation: () => Promise<T>) => exchange(() => {
+    assertNoGuideDraft(db);
+    return operation();
+  });
   return {
     ...core,
     signIn: async () => {
@@ -134,7 +143,7 @@ function buildMobileSync(db: Database) {
       }
     }),
     setupSync: () => exchange(core.setupSync),
-    joinWithCode: (code: string) => exchange(() => core.joinWithCode(code)),
+    joinWithCode: (code: string) => replace(() => core.joinWithCode(code)),
     revealSyncCode: async (promptMessage: string, canRead: () => Promise<boolean>) => {
       const verified = await nativeUnlockPorts.authenticate(promptMessage);
       if (!verified.success) return { needsDeviceSecurity: verified.needsDeviceSecurity };
@@ -150,17 +159,17 @@ function buildMobileSync(db: Database) {
     previewJoin: (connection: unknown, secret: string) =>
       exchange(() => core.previewJoin(connection, secret)),
     confirmJoin: (token: string, confirmed: boolean) =>
-      exchange(() => core.confirmJoin(token, confirmed)),
+      replace(() => core.confirmJoin(token, confirmed)),
     syncNow: () => exchange(core.syncNow),
-    syncAutomatically: (onOpen = false) => withSyncExchange(db, () =>
+    syncAutomatically: (onOpen = false) => lockedExchange(() =>
       core.syncAutomatically((operation) => auth.withAccess(webClientId, operation, true), onOpen)
     ),
     prepareReplacement: (source: string) =>
       exchange(() => core.prepareReplacement(source)),
     publishReplacement: (token: string, confirmed: boolean) =>
-      exchange(() => core.publishReplacement(token, confirmed)),
+      replace(() => core.publishReplacement(token, confirmed)),
     resolve: (token: string, changes: unknown) =>
-      withSyncExchange(db, () => core.resolve(token, changes)),
+      lockedExchange(() => core.resolve(token, changes)),
   };
 }
 export function mobileSync(db: Database) {
@@ -173,7 +182,14 @@ export function mobileSync(db: Database) {
 }
 export function openCompanionDatabase() {
   const db = openLocalDatabase("financial-life.sqlite");
-  mobileSync(db);
-  return db;
+  try {
+    initializeGuideDraft(db);
+    mobileSync(db);
+    bindGuideDraftToSharedDataset(db);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 }
 export type MobileSync = ReturnType<typeof mobileSync>;

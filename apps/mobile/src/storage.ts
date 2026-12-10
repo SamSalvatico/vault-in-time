@@ -13,7 +13,7 @@ configureRandomUUID(Crypto.randomUUID);
 const keyId = 'financial-life.android-database-key';
 const keyOptions = { keychainService: 'app.vaultintime.companion.database' };
 export function openLocalDatabase(name: string): Database {
-  if (name === ':memory:') return openExpoDatabase(SQLite.openDatabaseSync, name);
+  if (name === ':memory:') return openExpoDatabase(file => SQLite.openDatabaseSync(file, { useNewConnection: true }), name);
   const path = (file: string) => SQLite.defaultDatabaseDirectory.replace(/\/$/, '') + '/' + file;
   const fileAt = (file: string) => new File('file://' + path(file));
   const db = openExpoDatabase(() => openEncryptedDatabase(name, {

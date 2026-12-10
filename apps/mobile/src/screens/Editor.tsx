@@ -19,14 +19,11 @@ import { Field, Choice, SearchChoice, Notice, PrimaryAction, confirm, ErrorMessa
 import { today } from '../storage';
 import type { SignalTheme } from '../theme';
 import type { EditRequest } from './Records';
-import { updateForm } from '../forms';
+import { assetTypeLabels, updateForm } from '../forms';
 import type { Form } from '../forms';
 import { InstrumentGuide } from './InstrumentGuide';
 import { SharedTaxRules } from './SharedTaxRules';
 
-const assetTypeLabels: Record<AssetType, string> = {
-  etf: 'ETF', fund: 'Fund', stock: 'Stock', bond: 'Bond', certificate: 'Certificate', etc: 'ETC', etn: 'ETN',
-};
 const transactionActions = [
   { value: 'buy', label: 'Buy' },
   { value: 'sell', label: 'Sell' },
@@ -51,14 +48,11 @@ function initialForm({kind,row,prefill}:EditRequest, taxHistory: InstrumentTaxSe
   const defaults:Form=kind==='accounts'?{name:'',institution:'',kind:'broker',holdsCash:true,trackingStart:'',trackingEnd:''}:kind==='instruments'?{name:'',isin:'',assetType:'etf',exposure:'unspecified',quotation:'per-unit',market:'',defaultBrokerId:'',eodhdTicker:'',eodhdExchange:'',eodhdQuotationConfirmed:false,...taxFields(date,currentTax)}:kind==='cash'?{accountId:'',date,balance:''}:{accountId:'',instrumentId:'',date,action:'buy',quantity:'',quote:'',fee:'0',actualTotal:'',grossDisposalProceeds:'',note:'',transactionRef:'',cashAdjustment:false};
   return {...defaults,...prefill,...Object.fromEntries(Object.entries(row??{}).filter(([,value])=>value==null||typeof value==='boolean'||typeof value==='string'||typeof value==='number').map(([key,value])=>[key,value??'']))} as Form;
 }
-export function Editor({ db, request, onClose, onSaved, active = true, onCreateInstrument, createdInstrumentId }: {
+export function Editor({ db, request, onClose, onSaved }: {
   db: Database;
   request: EditRequest;
   onClose: () => void;
   onSaved: (recordId?: string) => void;
-  active?: boolean;
-  onCreateInstrument?: () => void;
-  createdInstrumentId?: string;
 }) {
   const { language: appLanguage, t: appText } = useAppLanguage();
   const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value, appLanguage === "it" ? "Sconosciuto" : "Unknown");
@@ -107,15 +101,9 @@ export function Editor({ db, request, onClose, onSaved, active = true, onCreateI
     else close();
   }
   useEffect(() => {
-    if (!active) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
     return () => sub.remove();
-  }, [active, dirty, reference, onClose]);
-  useEffect(() => {
-    if (!createdInstrumentId) return;
-    setForm(current => ({ ...current, instrumentId: createdInstrumentId }));
-    setFieldError(current => current?.field === 'instrumentId' ? undefined : current);
-  }, [createdInstrumentId]);
+  }, [dirty, reference, onClose]);
   const set=(key:string,value:string|boolean)=>{
     setForm(f=>updateForm(f,key,value));
     if (fieldError?.field === key) setFieldError(undefined);
@@ -246,10 +234,6 @@ export function Editor({ db, request, onClose, onSaved, active = true, onCreateI
     {kind==='cash'&&<>{field('balance','End-of-day cash balance (EUR)',true)}<Notice>{appText("cashSnapshotsAreIndependentOfInvestmentTransactions")}</Notice></>}
     {kind==='transactions'&&<>
       {withTransactionError('instrumentId',choice('instrumentId','Instrument',instruments.map(i=>({value:i.id,label:i.name}))))}
-      {onCreateInstrument && <Button mode="outlined" disabled={busy || readOnly} onPress={() => {
-        Keyboard.dismiss();
-        onCreateInstrument();
-      }} contentStyle={{minHeight:48}}>{appText("createInstrument")}</Button>}
       {field('quantity',instruments.find(i=>i.id===form.instrumentId)?.quotation==='percentage'?'Nominal amount':'Quantity',true)}
       {field('quote',instruments.find(i=>i.id===form.instrumentId)?.quotation==='percentage'?'Price (% of nominal amount)':'Unit price (EUR)',true)}
       {field('date','Transaction date (YYYY-MM-DD)')}
