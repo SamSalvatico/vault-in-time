@@ -6,7 +6,7 @@ Help users record and verify a portfolio value while learning the controls they 
 
 ## Approach
 
-Use the normal screens and editors with walkthrough support. Highlight the controls for each step. During the walkthrough, the editors put entries in the guide draft, and the final choice determines whether the app saves those entries in the portfolio.
+Use the normal screens and editors with walkthrough support. Highlight the controls for each step and disable all unrelated controls so the user stays on the guide path. Keep a visible **Exit walkthrough** action available throughout. During the walkthrough, the editors put entries in the guide draft, and the final choice determines whether the app saves those entries in the portfolio.
 
 We also considered highlighting the normal navigation and opening dedicated guide forms for data entry. That would reuse more of the current guide. Using the normal editors gives users the same labels and field layout they will see when they enter records on their own.
 
@@ -14,8 +14,8 @@ We also considered highlighting the normal navigation and opening dedicated guid
 
 - Show **Getting started** on Overview when the portfolio has no cash balance snapshots or investment transactions, or when there is an unfinished guide draft. Accounts and instruments can already exist. Keep **Restore a backup** and **Connect another device** available from empty Overview.
 - Offer **Getting started** in Settings at any time. Both entry points open the same guide picker for **Record a cash balance** and **Record an investment purchase**. An existing portfolio can use the same guides and the same final choice.
-- Start the overlay only after the user selects a guide. Highlight the next action and dim unrelated controls. Allow the fields, choices, and scrolling necessary to complete the step. Advance when the required action succeeds.
-- Provide **Exit walkthrough** at every step. Treat Android Back as an exit request when it would leave the guide. Let it close the keyboard or an open field picker first. Announce each step and keep the required controls and exit available to TalkBack. Keep instructions readable at large text sizes and clear of the keyboard.
+- Start the overlay only after the user selects a guide. Highlight the next action. Dim and disable unrelated controls, including navigation that would take the user away from the guide. Block activation by touch, keyboard, and TalkBack. Allow the fields, choices, and scrolling necessary to complete the step. Advance when the required action succeeds.
+- Keep **Exit walkthrough** visible and easy to reach at every step, including while editing and at the final preview. Treat Android Back as an exit request when it would leave the guide. Let it close the keyboard or an open field picker first. Announce each step and keep the required controls and exit available to TalkBack. Keep instructions and the exit control readable at large text sizes and clear of the keyboard.
 
 ## Guide steps
 
@@ -60,4 +60,4 @@ Reuse the current draft and preview rules where possible. The implementation can
 - A first cash balance and a first purchase each produce a preview with the correct account, amount, and date. Verify zero cash, both quotation conventions, and a purchase in a cash-tracked broker account with and without a usable balance.
 - Keep makes the complete set of entries visible once in normal Overview and Records. Before Keep, sync and backup contain only the live dataset. Delete leaves existing records intact. Check a cash balance date conflict and a matching purchase.
 - Check the three exit choices, interruption and resume, switching guides with an unfinished draft, a draft from the previous guide, and dataset replacement with a draft open.
-- On Android, complete both walkthroughs with small screens, large text, the keyboard, and TalkBack. Verify that every highlighted action and the exit control remain usable.
+- On Android, complete both walkthroughs with small screens, large text, the keyboard, and TalkBack. Verify that unrelated controls cannot be activated and that every required action and **Exit walkthrough** remain usable.
