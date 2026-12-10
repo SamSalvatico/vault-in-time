@@ -26,6 +26,12 @@ If the pilot uses Google Drive sync, save its Sync code separately so you can re
 
 For later updates to the same package, export a backup and install the new APK over the existing app. Uninstalling removes the app's local records.
 
+### Usage notes
+
+Vault In Time for Android is a free, open-source preview for personal financial tracking. To the extent permitted by law, the app is provided “as is,” without warranties. Your statutory rights and any liability that the law requires the publisher to accept still apply.
+
+Reports and estimates are for information only. Check important figures against your original records. You are responsible for your investment and tax decisions. See the [Terms of Service](../terms/#availability-and-liability).
+
 ## Desktop
 
 Existing macOS pilot participants can request the ZIP from their pilot contact. Open the ZIP, move **Vault In Time.app** to **Applications**, and open the app. It starts the local server and opens your browser.
