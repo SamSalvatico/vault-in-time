@@ -1,0 +1,90 @@
+name: Build Android Play release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Reviewed release tag, also selected as the workflow ref
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  android-play:
+    runs-on: ubuntu-24.04
+    environment: android-play-release
+    defaults:
+      run:
+        shell: bash
+    env:
+      ANDROID_NDK_VERSION: '27.1.12297006'
+      ANDROID_PLAY_WEB_CLIENT_ID: ${{ vars.ANDROID_PLAY_WEB_CLIENT_ID }}
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - name: Check that the workflow runs on the reviewed tag
+        run: test "$GITHUB_REF" = "refs/tags/$RELEASE_TAG"
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '26.14.0'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Validate the release checkout and install dependencies
+        run: |
+          node --input-type=module -e '
+            import { verifyReleaseCheckout } from "./scripts/lib/release-asset.mjs";
+            import { publicAndroidBuildEnvironment } from "./scripts/lib/android-release.mjs";
+            verifyReleaseCheckout(process.env.RELEASE_TAG, process.cwd());
+            publicAndroidBuildEnvironment({}, process.env.ANDROID_PLAY_WEB_CLIENT_ID);
+          '
+          pnpm install --frozen-lockfile
+
+      - name: Install Android SDK packages and bundletool
+        run: |
+          (set +o pipefail; yes | sdkmanager --licenses >/dev/null)
+          sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' \
+            "ndk;$ANDROID_NDK_VERSION" 'cmake;3.22.1' 'cmake;3.30.5'
+          bundletool="$RUNNER_TEMP/bundletool.jar"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
+            --output "$bundletool"
+          printf '%s  %s\n' a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29 "$bundletool" | sha256sum --check
+          printf 'BUNDLETOOL_JAR=%s\n' "$bundletool" >> "$GITHUB_ENV"
+          printf 'LLVM_READELF=%s\n' "$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" >> "$GITHUB_ENV"
+
+      - name: Build the unsigned Play bundle
+        run: |
+          node scripts/build-android.mjs --public-release --play-bundle --tag "$RELEASE_TAG" \
+            --google-web-client-id "$ANDROID_PLAY_WEB_CLIENT_ID"
+
+      - name: Sign and verify with the Play upload key
+        env:
+          ANDROID_PLAY_UPLOAD_CERT_SHA256: ${{ vars.ANDROID_PLAY_UPLOAD_CERT_SHA256 }}
+          ANDROID_PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          ANDROID_PLAY_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+          ANDROID_PLAY_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_PLAY_UPLOAD_KEY_ALIAS }}
+          ANDROID_PLAY_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_PLAY_UPLOAD_KEY_PASSWORD }}
+        run: |
+          bash scripts/sign-android-play-bundle.sh \
+            apps/mobile/android/app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/signed.aab"
+
+      - name: Verify the Play bundle and export release artifacts
+        run: |
+          node scripts/verify-android-play-bundle.mjs "$RELEASE_TAG" "$RUNNER_TEMP/signed.aab" dist/android-play
+          cd dist/android-play
+          sha256sum --check ./*.aab.sha256
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: vault-in-time-${{ inputs.tag }}-android-play
+          path: dist/android-play/
+          if-no-files-found: error

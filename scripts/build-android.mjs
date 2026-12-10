@@ -21,9 +21,11 @@ if (args[0] === "--") args.shift();
 const { values } = parseArgs({ args, options: {
   checks: { type: "boolean" }, "drive-probe": { type: "boolean" },
   "public-release": { type: "boolean" }, tag: { type: "string" },
-  "google-web-client-id": { type: "string" },
+  "google-web-client-id": { type: "string" }, "play-bundle": { type: "boolean" },
 } });
 const check = values.checks, probe = values["drive-probe"], publicRelease = values["public-release"] === true;
+const playBundle = values["play-bundle"] === true;
+if (playBundle && !publicRelease) throw new Error("The Play bundle requires --public-release.");
 if ([check, probe, publicRelease].filter(Boolean).length > 1) throw new Error("Choose one Android build mode.");
 if (Boolean(values.tag) !== publicRelease) throw new Error("Public candidate builds require --public-release and --tag.");
 if (!publicRelease && values["google-web-client-id"] !== undefined) throw new Error("Use --google-web-client-id with --public-release.");
@@ -54,7 +56,8 @@ env.FL_PROBE_SUFFIX = probe ? ".driveprobe" : check ? ".checks" : "";
 const signingPath = resolve(app, ".android-signing.json"), keystore = resolve(app, "financial-life.keystore");
 if (publicRelease) {
   if (existsSync(signingPath) || existsSync(keystore) || existsSync(resolve(app, "android"))) {
-    throw new Error("Build the unsigned public APK in a fresh checkout without a signing key or generated Android project.");
+    const format = playBundle ? "Play bundle" : "public APK";
+    throw new Error(`Build the unsigned ${format} in a fresh checkout without a signing key or generated Android project.`);
   }
   const { expo } = JSON.parse(readFileSync(resolve(app, "app.json"), "utf8"));
   if (expo.version !== version.split("-")[0]) throw new Error("The release tag must match the configured Android application version.");
@@ -109,13 +112,19 @@ rmSync(resolve(app, "android/build/generated/autolinking/autolinking.json"), { f
 run(
   "./gradlew",
   [
-    ":app:assembleRelease",
+    playBundle ? ":app:bundleRelease" : ":app:assembleRelease",
     "-PreactNativeArchitectures=arm64-v8a",
     "--console=plain",
     "--max-workers=4",
   ],
   resolve(app, "android"),
 );
+if (playBundle) {
+  const bundle = resolve(app, "android/app/build/outputs/bundle/release/app-release.aab");
+  if (!existsSync(bundle)) throw new Error("Gradle did not produce the Play bundle.");
+  console.log(`Unsigned Play bundle: ${bundle}`);
+  process.exit(0);
+}
 const destination = resolve(app, "artifacts");
 const apkDirectory = resolve(app, "android/app/build/outputs/apk/release");
 if (publicRelease) {
