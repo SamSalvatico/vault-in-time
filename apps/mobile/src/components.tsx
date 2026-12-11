@@ -40,10 +40,13 @@ export function Page({ children, scrollRef }: { children: ReactNode; scrollRef?:
   </KeyboardAvoidingView>;
 }
 export function Section({title,children}:{title:string;children:ReactNode}) {return <View style={styles.section}><Text variant="titleLarge" accessibilityRole="header">{title}</Text>{children}</View>;}
-export function EmptyState({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+export function EmptyState({ title, afterTitle, description, children }: {
+  title: string; afterTitle?: ReactNode; description: string; children?: ReactNode;
+}) {
   const { colors } = useTheme();
   return <View style={[styles.panel, { backgroundColor: colors.surface, padding: space('5'), gap: space('3') }]}>
     <Text variant="titleLarge" accessibilityRole="header">{title}</Text>
+    {afterTitle}
     <Notice>{description}</Notice>
     {children}
   </View>;

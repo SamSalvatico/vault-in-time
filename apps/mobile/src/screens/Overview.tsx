@@ -29,7 +29,7 @@ const summaryMoney = (language: import("@financial-life/i18n").AppLanguage, valu
 
 export function Overview({
   db, revision, active, syncBlocked, date, onDateChange,
-  onOpenGuide, onRestoreBackup, onOpenSync, onOpenRecords, walkthrough, ...actions
+  onOpenGuide, onRestoreBackup, onOpenSync, walkthrough, ...actions
 }: PortfolioActions & {
   db: Database;
   revision: number;
@@ -41,7 +41,6 @@ export function Overview({
   walkthrough?: OverviewWalkthrough;
   onRestoreBackup: () => void;
   onOpenSync: () => void;
-  onOpenRecords: () => void;
 }) {
   const { language: appLanguage, t: appText } = useAppLanguage();
   const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value, appLanguage === "it" ? "Sconosciuto" : "Unknown");
@@ -122,15 +121,13 @@ export function Overview({
     const canStart = canStartGuide(db);
     return <Page>
       {!canStart && dateControls}
-      <EmptyState title={appText("noPortfolioRecordsYet")} description={appText("mobileOverviewEmptyHelp")}>
-        <PrimaryAction icon={draft || canStart ? "compass-outline" : "format-list-bulleted"}
-          onPress={draft || canStart ? onOpenGuide : onOpenRecords}>
-          {appText(draft ? "mobileContinueSetup" : canStart ? "guideGetStarted" : "openRecords")}
-        </PrimaryAction>
+      <EmptyState title={appText("noPortfolioRecordsYet")} afterTitle={<AppLanguageControl/>}
+        description={appText("mobileOverviewEmptyHelp")}>
+        {(draft || canStart) && <PrimaryAction icon="compass-outline" onPress={onOpenGuide}>
+          {appText(draft ? "mobileContinueSetup" : "guideGetStarted")}
+        </PrimaryAction>}
       </EmptyState>
       <SetupRecoveryActions onRestoreBackup={onRestoreBackup} onOpenSync={onOpenSync}/>
-      {(draft || canStart) && <Button onPress={onOpenRecords} contentStyle={styles.touchTarget}>{appText("openRecords")}</Button>}
-      <AppLanguageControl/>
     </Page>;
   }
   if (state === 'before-history' && firstRecordedDate) {

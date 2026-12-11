@@ -199,7 +199,7 @@ function Companion(){
             walkthrough={position ? { preview: guide.run?.preview, reviewing: position.target === 'preview',
               onKeep: guide.keep, onDelete: guide.discard, onAddCash: guide.addCash } : undefined}
             onOpenGuide={openGuide}
-            onRestoreBackup={() => navigate('transfer')} onOpenSync={() => navigate('sync')} onOpenRecords={() => navigate('records')}
+            onRestoreBackup={() => navigate('transfer')} onOpenSync={() => navigate('sync')}
             onAddCash={(accountId,date) => setEdit({ kind: 'cash', prefill: { accountId,date } })}
             onOpenPrices={(instrumentId,date) => setPriceRequest({ instrumentId,date })}/>
         </View>

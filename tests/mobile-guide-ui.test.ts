@@ -57,7 +57,8 @@ function load(screen: string, modules: Record<string, unknown> = {}, cache = new
       useAppLanguage: () => ({ language: 'en', t: localization.createTranslator('en') }) },
     AppUnlock: { AppUnlock: React.Fragment, useAppUnlock: () => ({ covered: false }) },
     components: {
-      Page: 'Page', Section: 'Section', Field: 'Field', Choice: 'Choice', SearchChoice: 'SearchChoice', Notice: 'Notice', Row: 'Row', EmptyState: 'EmptyState',
+      Page: 'Page', Section: 'Section', Field: 'Field', Choice: 'Choice', SearchChoice: 'SearchChoice', Notice: 'Notice', Row: 'Row',
+      EmptyState: ({ afterTitle, children, ...props }: any) => React.createElement('EmptyState', props, afterTitle, children),
       Action: 'Action', PrimaryAction: 'PrimaryAction', ErrorMessage: (error: Error) => error.message, styles: {},
       confirm: (_t: unknown, _label: string, _message: string, confirm: () => void) => confirm(),
     },
@@ -191,11 +192,14 @@ test('a fresh install opens Welcome once and an empty Overview guides users afte
   back();
   assert.match(output(tree), /No portfolio records yet/);
   assert.ok(findAction(tree, 'Getting started'));
-  assert.equal(tree.root.findAllByType('AppLanguageControl').length, 1);
+  assert.doesNotMatch(output(tree), /Open Records/);
+  assert.equal(tree.root.findByType('EmptyState').children[0].type, 'AppLanguageControl');
   fixture.unmount();
   tree = fixture.mount();
   assert.doesNotMatch(output(tree), /Welcome to Vault In Time/);
   assert.match(output(tree), /No portfolio records yet/);
+  tab(tree, 'Records');
+  assert.equal(tree.root.findByType('HeaderContent').props.title, 'Records');
 });
 
 test('a saved guide draft opens Overview with an action to continue', t => {
