@@ -42,7 +42,7 @@ function loadEditor(onBack?: (handler: () => boolean) => void, fontScale = 1, fi
     'expo-crypto': { randomUUID },
     '../components': {
       Field: 'Field', Choice: 'Choice', SearchChoice: 'SearchChoice', Notice: 'Notice', styles: {}, ErrorMessage: String,
-      Action: 'Action', PrimaryAction: 'Button', Page: 'Page', Row: 'Row',
+      Action: 'Action', PrimaryAction: 'Button', Page: 'Page', Row: 'Row', EmptyState: 'EmptyState',
       money: (value: string) => `${new Decimal(value).toFixed(2)} EUR`,
     },
     '../storage': { today: () => '2026-11-02' },

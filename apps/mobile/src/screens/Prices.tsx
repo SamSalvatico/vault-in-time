@@ -108,7 +108,7 @@ export function Prices({ db, config, onChanged, initialInstrument, initialDate, 
     {!!error && <Notice error>{error}</Notice>}
   </>;
   if (!instruments.length && onOpenRecords) return <Page>
-    <EmptyState title={appText("mobilePricesEmptyTitle")} description={appText("mobilePricesEmptyHelp")}>
+    <EmptyState title={appText("mobileNoInstruments")} description={appText("mobilePricesEmptyHelp")}>
       <PrimaryAction onPress={onOpenRecords} icon="format-list-bulleted">{appText("openRecords")}</PrimaryAction>
     </EmptyState>
     {pricingSettings}

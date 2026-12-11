@@ -235,6 +235,37 @@ test('Prices with no instruments sends users to Records and keeps local configur
   assert.doesNotMatch(output(tree), /Fetch and review quotes|Save manual price/);
 });
 
+test('empty record types use the shared empty state with their own add action', t => {
+  const { mount } = mobileFixture(t);
+  const tree = mount();
+  press(tree, 'Explore the app');
+  tab(tree, 'Records');
+  for (const [type, title, action] of [
+    ['Accounts', 'No accounts yet', 'Add account'],
+    ['Instruments', 'No instruments yet', 'Add instrument'],
+    ['Cash', 'No cash balances yet', 'Add cash snapshot'],
+    ['Transactions', 'No transactions yet', 'Add transaction'],
+  ]) {
+    press(tree, type);
+    const empty = tree.root.findAllByType('EmptyState').find((node: any) => node.props.title === title);
+    assert.ok(empty, `Expected empty state for ${type}`);
+    assert.equal(empty.findByType('PrimaryAction').props.children, action);
+    assert.equal(tree.root.findAllByType('Searchbar').length, 0);
+  }
+});
+
+test('a search with no matching records offers a way back to the full list', t => {
+  const { db, mount } = mobileFixture(t);
+  createMetadata(db, 'accounts', { name: 'Main bank', institution: 'Example', kind: 'bank', holdsCash: true });
+  const tree = mount();
+  tab(tree, 'Records');
+  act(() => tree.root.findByType('Searchbar').props.onChangeText('unmatched'));
+  const empty = tree.root.findAllByType('EmptyState').find((node: any) => node.props.title === 'No records match this search.');
+  assert.ok(empty);
+  press(tree, 'Clear search');
+  assert.match(output(tree), /Main bank/);
+});
+
 test('the dark walkthrough header leads with the instruction and pairs its actions with a neutral surface', t => {
   const { WalkthroughBanner } = load('./src/WalkthroughUI.tsx', {
     themeColors: { background: '#16181e', onSurface: '#f1f2f4', secondaryContainer: '#f4d53f', onSecondaryContainer: '#20232b' },
