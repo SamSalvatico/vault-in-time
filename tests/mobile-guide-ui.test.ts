@@ -42,7 +42,7 @@ function load(screen: string, modules: Record<string, unknown> = {}, cache = new
       } } },
     'react-native-paper': { Text: 'Text', Button: 'Button', IconButton: 'IconButton', Divider: 'Divider', Checkbox: { Item: 'Checkbox' },
       Appbar: { Header: 'Header', Content: 'HeaderContent', BackAction: 'BackAction' }, Drawer: { Item: 'DrawerItem' },
-      Searchbar: 'Searchbar', SegmentedButtons: 'SegmentedButtons', List: { Item: 'ListItem', Icon: 'ListIcon' }, Switch: 'Switch',
+      Searchbar: 'Searchbar', SegmentedButtons: 'SegmentedButtons', List: { Item: 'ListItem', Icon: 'ListIcon' }, Switch: 'Switch', Icon: 'Icon',
       BottomNavigation: { Bar: (props: any) => React.createElement('Navigation', props, props.navigationState.routes.map((route: any) => {
         const tab = { key: route.key, route, accessibilityLabel: route.title, onPress: () => props.onTabPress({ route }), children: route.title };
         return props.renderTouchable ? props.renderTouchable(tab) : React.createElement('TouchableRipple', tab);
@@ -247,11 +247,20 @@ test('empty record types use the shared empty state with their own add action', 
     ['Transactions', 'No transactions yet', 'Add transaction'],
   ]) {
     press(tree, type);
+    const tabs = tree.root.findAllByType('TouchableRipple').filter((node: any) => node.props.accessibilityRole === 'tab');
+    assert.equal(tabs.length, 4);
+    assert.deepEqual(tabs.filter((node: any) => node.props.accessibilityState.selected).map((node: any) => node.props.accessibilityLabel), [type]);
     const empty = tree.root.findAllByType('EmptyState').find((node: any) => node.props.title === title);
     assert.ok(empty, `Expected empty state for ${type}`);
     assert.equal(empty.findByType('PrimaryAction').props.children, action);
     assert.equal(tree.root.findAllByType('Searchbar').length, 0);
   }
+  const selector = tree.root.findByProps({ accessibilityRole: 'tablist' });
+  const tabsPerRow = () => selector.children.map((row: any) => row.findAllByType('TouchableRipple').length);
+  assert.deepEqual(tabsPerRow(), [2, 2]);
+  act(() => selector.props.onLayout({ nativeEvent: { layout: { width: 672 } } }));
+  assert.deepEqual(tabsPerRow(), [4]);
+  assert.equal(findAction(tree, 'Transactions').props.accessibilityState.selected, true);
 });
 
 test('a search with no matching records offers a way back to the full list', t => {

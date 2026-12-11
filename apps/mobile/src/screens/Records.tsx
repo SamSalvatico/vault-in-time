@@ -2,8 +2,8 @@ import { appLabel, formatDate, formatExactDecimal } from "@financial-life/i18n";
 import { useAppLanguage } from "../AppLanguage";
 import {replicaStatus} from '@financial-life/sync/local';
 import { useRef, useState, type ComponentRef } from 'react';
-import { View, type ScrollView } from 'react-native';
-import { Button, Text, Searchbar, useTheme } from 'react-native-paper';
+import { View, useWindowDimensions, type ScrollView } from 'react-native';
+import { Icon, Text, Searchbar, TouchableRipple, useTheme } from 'react-native-paper';
 import type { Database } from '@financial-life/data/database';
 import { listRecords } from '@financial-life/data/portable/records';
 import type { Collection, RecordMap } from '@financial-life/data/portable/records';
@@ -12,9 +12,16 @@ import type { Account, Instrument } from '@financial-life/domain/contracts';
 import type { GuideDraft } from '../guide-draft';
 import type { Form } from '../forms';
 import { WalkthroughHighlight } from '../WalkthroughUI';
+import { signal, space } from '../theme';
 export type Editable = Exclude<Collection,'prices'>;
 export type EditRequest={kind:Editable;row?:RecordMap[Editable];prefill?:Form};
-const labels={accounts:'Accounts',instruments:'Instruments',cash:'Cash',transactions:'Transactions'};
+const recordTypes = {
+  accounts: { label: 'Accounts', icon: 'bank-outline' },
+  instruments: { label: 'Instruments', icon: 'chart-bar' },
+  cash: { label: 'Cash', icon: 'wallet-outline' },
+  transactions: { label: 'Transactions', icon: 'swap-horizontal' },
+} as const;
+const typeKeys = Object.keys(recordTypes) as Editable[];
 const emptyCopy = {
   accounts: ['mobileNoAccounts', 'mobileEmptyAccountsHelp'],
   instruments: ['mobileNoInstruments', 'mobileEmptyInstrumentsHelp'],
@@ -35,7 +42,12 @@ export function Records({db,onEdit,savedTransactionId,onDismissSave,guide}:{db:D
   const theme=useTheme(),readOnly=replicaStatus(db).blocked;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [selected,setKind]=useState<Editable>('accounts'),[search,setSearch]=useState(''),[limit,setLimit]=useState(30);
+  const [selectorWidth, setSelectorWidth] = useState(0);
+  const { fontScale } = useWindowDimensions();
+  const gap = space('2');
+  const typeRows = selectorWidth >= 500 * fontScale ? [typeKeys] : [typeKeys.slice(0, 2), typeKeys.slice(2)];
   const kind = guide?.choosing ? guide.section : selected;
+  const kindLabel = appLabel(appText, recordTypes[kind].label);
   const canChoose = !!guide?.choosing && (kind === 'accounts' || kind === 'instruments');
   const accounts=listRecords(db,'accounts'),instruments=listRecords(db,'instruments');
   const name=(id:string)=>accounts.find(a=>a.id===id)?.name??instruments.find(i=>i.id===id)?.name??id;
@@ -67,15 +79,40 @@ export function Records({db,onEdit,savedTransactionId,onDismissSave,guide}:{db:D
   const addControl = guide?.choosing ? <WalkthroughHighlight>{addAction}</WalkthroughHighlight> : addAction;
   const [emptyTitle, emptyDescription] = emptyCopy[kind];
   return <Page scrollRef={scroll}>
-    <View style={styles.row}>{(['accounts','instruments','cash','transactions'] as Editable[]).map(key => {
-      const target = guide?.section === key && !guide.choosing;
-      const disabled = !!guide && !target;
-      const button = <Button key={key} mode={kind===key?'contained-tonal':'text'} disabled={disabled}
-        onPress={disabled ? undefined : () => { setKind(key); setLimit(30); changeSearch(''); guide?.onOpenSection(); }}
-        contentStyle={{minHeight:48}}>{appLabel(appText, labels[key])}</Button>;
-      return target ? <WalkthroughHighlight key={key}>{button}</WalkthroughHighlight> : button;
-    })}</View>
-    {(!guide || canChoose) && (!empty || !!search) && <Searchbar style={{backgroundColor:theme.colors.surfaceVariant}} placeholder={appText("searchValue1", { value1: appLabel(appText, labels[kind]).toLowerCase() })} accessibilityLabel={appText("searchRecords")} clearAccessibilityLabel={appText("clearSearch")} value={search} onChangeText={changeSearch}/>}
+    <View accessibilityRole="tablist" accessibilityLabel={appText("recordType")}
+      onLayout={({ nativeEvent }) => setSelectorWidth(nativeEvent.layout.width)}
+      style={{ gap }}>
+      {typeRows.map(row => <View key={row[0]} style={{ flexDirection: 'row', gap }}>
+        {row.map(key => {
+          const target = guide?.section === key && !guide.choosing;
+          const disabled = !!guide && !target;
+          const active = kind === key;
+          const color = active ? theme.colors.onPrimaryContainer : theme.colors.onSurface;
+          const label = appLabel(appText, recordTypes[key].label);
+          return <TouchableRipple key={key} accessibilityRole="tab" accessibilityLabel={label}
+            accessibilityState={{ selected: active, disabled }} disabled={disabled}
+            onPress={disabled ? undefined : () => {
+              setKind(key);
+              setLimit(30);
+              changeSearch('');
+              guide?.onOpenSection();
+            }}
+            style={[styles.touchTarget, {
+              flex: 1, justifyContent: 'center',
+              borderRadius: signal.controlRadius, borderWidth: target ? 2 : 1,
+              borderColor: target ? theme.colors.primary : active ? theme.colors.primaryContainer : theme.colors.outline,
+              backgroundColor: active ? theme.colors.primaryContainer : theme.colors.surface,
+              opacity: disabled ? 0.55 : 1,
+            }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap, padding: gap }}>
+              <Icon source={recordTypes[key].icon} size={18} color={color}/>
+              <Text variant="labelLarge" style={{ color, flexShrink: 1, textAlign: 'center' }}>{label}</Text>
+            </View>
+          </TouchableRipple>;
+        })}
+      </View>)}
+    </View>
+    {(!guide || canChoose) && (!empty || !!search) && <Searchbar style={{backgroundColor:theme.colors.surfaceVariant}} placeholder={appText("searchValue1", { value1: kindLabel.toLowerCase() })} accessibilityLabel={appText("searchRecords")} clearAccessibilityLabel={appText("clearSearch")} value={search} onChangeText={changeSearch}/>}
     {!empty && addControl}
     {saved && <View onLayout={hiddenBySearch ? ({nativeEvent}) => {
       scroll.current?.scrollTo({ y: Math.max(0, nativeEvent.layout.y - 16), animated: false });
@@ -87,7 +124,7 @@ export function Records({db,onEdit,savedTransactionId,onDismissSave,guide}:{db:D
     {!empty && rows.length === 0 && <EmptyState title={appText("noRecordsMatchThisSearch")} description={appText("mobileRecordsSearchHelp")}>
       {!hiddenBySearch && <Action onPress={() => changeSearch('')}>{appText("clearSearch")}</Action>}
     </EmptyState>}
-    {rows.length > 0 && <Text variant="titleLarge" accessibilityRole="header">{appLabel(appText, labels[kind])} · {rows.length}</Text>}
+    {rows.length > 0 && <Text variant="titleLarge" accessibilityRole="header">{kindLabel} · {rows.length}</Text>}
     {rows.slice(0,limit).map(({row,title,detail}) => {
       const candidate = selection(row);
       return <Row key={'id' in row?row.id:row.accountId+row.date} title={title} detail={detail} selectable={!guide}>
