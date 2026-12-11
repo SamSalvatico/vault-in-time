@@ -12,6 +12,7 @@ import { signal, space, type SignalTheme } from './theme';
 export const money=(value: string|null|undefined)=>value==null?'Unknown':new Decimal(value).toFixed(2)+' EUR';
 export const styles = StyleSheet.create({
   page: { padding: space('5'), gap: space('4'), paddingBottom: space('6') },
+  pageColumn: { width: '100%', maxWidth: 720, alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space('2'), flexWrap: 'wrap' },
   section: { gap: space('3'), marginTop: space('3') },
   item: { gap: space('2'), padding: space('4') },
@@ -29,8 +30,24 @@ export function PrimaryAction({ contentStyle, ...props }: Omit<ComponentProps<ty
   return <Button {...props} mode="contained" buttonColor={colors.primaryContainer}
     textColor={colors.onPrimaryContainer} contentStyle={[styles.touchTarget, contentStyle]} />;
 }
-export function Page({children,scrollRef}: {children:ReactNode;scrollRef?:Ref<ComponentRef<typeof ScrollView>>}) { const theme=useTheme();return <KeyboardAvoidingView style={[styles.grow,{backgroundColor:theme.colors.background}]} behavior={Platform.OS==='ios'?'padding':undefined}><ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>{children}</ScrollView></KeyboardAvoidingView>; }
+export function Page({ children, scrollRef }: { children: ReactNode; scrollRef?: Ref<ComponentRef<typeof ScrollView>> }) {
+  const theme = useTheme();
+  return <KeyboardAvoidingView style={[styles.grow, { backgroundColor: theme.colors.background }]}
+    behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.page, styles.pageColumn]}>
+      {children}
+    </ScrollView>
+  </KeyboardAvoidingView>;
+}
 export function Section({title,children}:{title:string;children:ReactNode}) {return <View style={styles.section}><Text variant="titleLarge" accessibilityRole="header">{title}</Text>{children}</View>;}
+export function EmptyState({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  const { colors } = useTheme();
+  return <View style={[styles.panel, { backgroundColor: colors.surface, padding: space('5'), gap: space('3') }]}>
+    <Text variant="titleLarge" accessibilityRole="header">{title}</Text>
+    <Notice>{description}</Notice>
+    {children}
+  </View>;
+}
 export function Field({label,value,onChange,decimal=false,secret=false,multiline=false,date,validationError}:{label:string;value:string;onChange:(text:string)=>void;decimal?:boolean;secret?:boolean;multiline?:boolean;date?:'required'|'optional';validationError?:string}) {
   const { t: appText } = useAppLanguage();
   const theme=useTheme();

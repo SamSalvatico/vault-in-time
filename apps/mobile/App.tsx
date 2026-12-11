@@ -13,6 +13,7 @@ import {mobileSync,openCompanionDatabase} from './src/sync/runtime';
 import { ledgerTheme, signal } from './src/theme';
 import { Overview } from './src/screens/Overview';
 import { GetStarted } from './src/screens/GetStarted';
+import { Welcome } from './src/screens/Welcome';
 import { Records } from './src/screens/Records';
 import type { EditRequest } from './src/screens/Records';
 import { Editor } from './src/screens/Editor';
@@ -41,12 +42,21 @@ const routes = [
   { key: 'settings', title: 'Settings', focusedIcon: 'cog-outline' },
 ] satisfies { key: Tab; title: string; focusedIcon: string }[];
 
-type Startup = { db: Database; error?: never } | { db?: never; error?: string };
+type Startup = { db: Database; welcome: boolean; error?: never } | { db?: never; welcome?: never; error?: string };
 
 function openRecords(): Startup {
+  let db: Database | undefined;
   try {
-    return { db: openCompanionDatabase() };
+    db = openCompanionDatabase();
+    db.exec('CREATE TABLE IF NOT EXISTS mobile_welcome (id INTEGER PRIMARY KEY CHECK (id = 1))');
+    const returning = db.prepare(`SELECT 1 FROM mobile_welcome
+      UNION ALL SELECT 1 FROM accounts
+      UNION ALL SELECT 1 FROM instruments
+      UNION ALL SELECT 1 FROM mobile_guide_draft
+      LIMIT 1`).get();
+    return { db, welcome: !returning && !mobileSync(db).status().enrolled };
   } catch (error) {
+    db?.close();
     return { error: ErrorMessage(error) };
   }
 }
@@ -84,14 +94,15 @@ function Companion(){
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (position) guide.requestExit();
       else if (pickerOpen) setPickerOpen(false);
+      else if (startup.welcome) leaveWelcome('overview');
       else if (screen === 'overview') return false;
       else setScreen(isSettingsPage ? 'settings' : 'overview');
       return true;
     });
     return () => subscription.remove();
-  }, [screen, isSettingsPage, edit, priceRequest, pickerOpen, position, covered, guide.requestExit]);
+  }, [screen, isSettingsPage, edit, priceRequest, pickerOpen, position, covered, startup.welcome, guide.requestExit]);
   const available = useRef(false);
-  available.current = !covered && !currentEdit && !priceRequest;
+  available.current = !covered && !startup.welcome && !currentEdit && !priceRequest;
   const openedAt = useRef(Date.now());
   useEffect(() => { if (!covered) openedAt.current = Date.now(); }, [covered]);
   useEffect(() => {
@@ -125,6 +136,17 @@ function Companion(){
     setPriceRequest(null);
     setScreen(next);
   };
+  function leaveWelcome(next: Screen) {
+    if (!db) return;
+    try { db.prepare('INSERT OR IGNORE INTO mobile_welcome VALUES (1)').run(); }
+    catch { /* Let users reach their next screen if saving the preference fails. */ }
+    setStartup({ db, welcome: false });
+    navigate(next);
+  }
+  if (startup.welcome) return <View style={[styles.grow, { paddingTop: insets.top, paddingBottom: insets.bottom, backgroundColor: theme.colors.background }]}>
+    <Welcome onStart={() => leaveWelcome('getting-started')} onRestoreBackup={() => leaveWelcome('transfer')}
+      onOpenSync={() => leaveWelcome('sync')} onExplore={() => leaveWelcome('overview')}/>
+  </View>;
   const editorHidden = !!currentEdit || !!priceRequest;
   const draft = guide.run?.draft;
   const picking = pickerOpen && !position;
@@ -156,10 +178,10 @@ function Companion(){
       <Prices db={db} config={config} onChanged={changed} onPricingSettings={() => navigate('pricing')} initialInstrument={priceRequest.instrumentId}
         initialDate={priceRequest.date} onReturn={() => setPriceRequest(null)}/>
     </View>}
-    <View style={[styles.grow,isSettingsPage||position?undefined:{paddingTop:insets.top},editorHidden?{display:'none'}:undefined]}>
-    {isSettingsPage && <Appbar.Header elevated={false} style={{backgroundColor:theme.colors.background}}>
-      <Appbar.BackAction accessibilityLabel={appText("backToSettings")} onPress={() => navigate('settings')} />
-      <Appbar.Content title={appText(settingsTitles[screen as SettingsPage])} />
+    <View style={[styles.grow,editorHidden?{display:'none'}:undefined]}>
+    {!position && <Appbar.Header mode="small" elevated={false} style={{backgroundColor:theme.colors.background}}>
+      {isSettingsPage && <Appbar.BackAction accessibilityLabel={appText("backToSettings")} onPress={() => navigate('settings')} />}
+      <Appbar.Content title={isSettingsPage ? appText(settingsTitles[screen as SettingsPage]) : appLabel(appText, routes[index].title)} />
     </Appbar.Header>}
     <View style={{flex:1,flexDirection:'row'}}>
       {expanded&&<View style={{width:navigationRailWidth,paddingTop:16}}>{routes.map(route => {
@@ -185,7 +207,8 @@ function Companion(){
           onEdit={request=>{clearSavedTransaction();setEdit(request);}}
           guide={draft && position && { draft, section: position.step === 'preview' ? 'accounts' : guideSections[position.step],
             choosing: position.target === 'record', onOpenSection: guide.openSection, onAdd: guide.openEditor, onSelect: guide.selectRecord }}/>}
-        {screen==='prices'&&<Prices db={db} config={config} onChanged={changed} onPricingSettings={() => navigate('pricing')}/>}
+        {screen==='prices'&&<Prices db={db} config={config} onChanged={changed} onPricingSettings={() => navigate('pricing')}
+          onOpenRecords={() => navigate('records')}/>}
         {screen==='settings'&&<Settings syncBlocked={syncBlocked} onOpen={navigate}/>}
         {screen==='app-language'&&<AppLanguageSettings/>}
         {screen==='app-unlock'&&<AppUnlockSettings/>}

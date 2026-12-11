@@ -7,11 +7,12 @@ import type { Database } from '@financial-life/data/database';
 import { portfolioOverviewAt, wealthSeries } from '@financial-life/data/portable/reports';
 import { allocationGroups } from '@financial-life/domain/allocation';
 import { today } from '../storage';
-import { confirm, Page, Section, Notice, Field, PrimaryAction, styles, ErrorMessage } from '../components';
+import { confirm, Page, Section, Notice, Field, PrimaryAction, styles, ErrorMessage, EmptyState } from '../components';
 import { canStartGuide, readGuideDraft } from '../guide-draft';
 import { historyStart, type HistoryPeriod } from '../overview-data';
 import { AllocationChart, HistoryChart } from '../OverviewCharts';
 import { PortfolioDetails, type PortfolioActions } from './PortfolioDetails';
+import { SetupRecoveryActions } from './Welcome';
 import { signal, space } from '../theme';
 import type { GuidePreview } from '../guide-portfolio';
 import { WalkthroughAction, WalkthroughHighlight } from '../WalkthroughUI';
@@ -113,21 +114,23 @@ export function Overview({
       {data.overview?.state !== 'setup' && data.overview && <Text variant="headlineSmall">{money(data.overview.report.total)}</Text>}
     </View>
   </Page>;
-  const continueGuide = readGuideDraft(db) && <PrimaryAction onPress={onOpenGuide}>{appText("guideGetStarted")}</PrimaryAction>;
+  const draft = readGuideDraft(db);
+  const continueGuide = draft && <PrimaryAction onPress={onOpenGuide}>{appText("mobileContinueSetup")}</PrimaryAction>;
   if (!data.overview) return <Page>{dateControls}{continueGuide}<Notice error>{data.error}</Notice></Page>;
   const { points, overview: { report, state, firstRecordedDate } } = data;
   if (state === 'setup') {
     const canStart = canStartGuide(db);
     return <Page>
       {!canStart && dateControls}
-      <Section title={appText("noPortfolioRecordsYet")}>
-        <AppLanguageControl />
-        {canStart && !continueGuide && <Notice>{appText("guideStartHint")}</Notice>}
-        {continueGuide ?? (canStart && <PrimaryAction onPress={onOpenGuide}>{appText("guideGetStarted")}</PrimaryAction>)}
-        <Button mode="outlined" onPress={onRestoreBackup} contentStyle={styles.touchTarget}>{appText("restoreABackup")}</Button>
-        <Button mode="outlined" onPress={onOpenSync} contentStyle={styles.touchTarget}>{appText("connectAnotherDevice")}</Button>
-        <Button onPress={onOpenRecords} contentStyle={styles.touchTarget}>{appText("openRecords")}</Button>
-      </Section>
+      <EmptyState title={appText("noPortfolioRecordsYet")} description={appText("mobileOverviewEmptyHelp")}>
+        <PrimaryAction icon={draft || canStart ? "compass-outline" : "format-list-bulleted"}
+          onPress={draft || canStart ? onOpenGuide : onOpenRecords}>
+          {appText(draft ? "mobileContinueSetup" : canStart ? "guideGetStarted" : "openRecords")}
+        </PrimaryAction>
+      </EmptyState>
+      <SetupRecoveryActions onRestoreBackup={onRestoreBackup} onOpenSync={onOpenSync}/>
+      {(draft || canStart) && <Button onPress={onOpenRecords} contentStyle={styles.touchTarget}>{appText("openRecords")}</Button>}
+      <AppLanguageControl/>
     </Page>;
   }
   if (state === 'before-history' && firstRecordedDate) {
@@ -166,9 +169,9 @@ export function Overview({
       </View>
       <Divider style={{ backgroundColor: signal.onGraphite, opacity: 0.15 }} />
       <View style={{ gap: 8 }}>
-        {([['Cash', report.cashValue], ['Investments', report.investmentValue]] as const).map(([label, value]) => (
+        {([['cash', report.cashValue], ['investments', report.investmentValue]] as const).map(([label, value]) => (
           <View key={label} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-            <Text variant="bodyMedium" style={{ color: signal.navigationText }}>{label}</Text>
+            <Text variant="bodyMedium" style={{ color: signal.navigationText }}>{appText(label)}</Text>
             <Text selectable variant="titleSmall" style={[styles.amount, { color: signal.onGraphite }]}>{summaryMoney(appLanguage, value)}</Text>
           </View>
         ))}

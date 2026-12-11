@@ -24,7 +24,7 @@ const { transformSync } = expoRequire('@babel/core');
 
 const backListeners = new Set<() => boolean>();
 const appFiles = new Set([
-  'WalkthroughUI', 'useWalkthrough', 'Editor', 'GetStarted', 'Overview', 'Records', 'Settings', 'GuideReplacementChoice',
+  'WalkthroughUI', 'useWalkthrough', 'Editor', 'GetStarted', 'Overview', 'Records', 'Settings', 'GuideReplacementChoice', 'Welcome',
 ]);
 
 function load(screen: string, modules: Record<string, unknown> = {}, cache = new Map<string, unknown>()) {
@@ -57,7 +57,7 @@ function load(screen: string, modules: Record<string, unknown> = {}, cache = new
       useAppLanguage: () => ({ language: 'en', t: localization.createTranslator('en') }) },
     AppUnlock: { AppUnlock: React.Fragment, useAppUnlock: () => ({ covered: false }) },
     components: {
-      Page: 'Page', Section: 'Section', Field: 'Field', Choice: 'Choice', SearchChoice: 'SearchChoice', Notice: 'Notice', Row: 'Row',
+      Page: 'Page', Section: 'Section', Field: 'Field', Choice: 'Choice', SearchChoice: 'SearchChoice', Notice: 'Notice', Row: 'Row', EmptyState: 'EmptyState',
       Action: 'Action', PrimaryAction: 'PrimaryAction', ErrorMessage: (error: Error) => error.message, styles: {},
       confirm: (_t: unknown, _label: string, _message: string, confirm: () => void) => confirm(),
     },
@@ -183,6 +183,58 @@ function output(tree: any): string {
   return JSON.stringify(tree.toJSON());
 }
 
+test('a fresh install opens Welcome once and an empty Overview guides users after they skip it', t => {
+  const fixture = mobileFixture(t);
+  let tree = fixture.mount();
+  assert.match(output(tree), /Welcome to Vault In Time/);
+  assert.equal(tree.root.findAllByType('Navigation').length, 0);
+  back();
+  assert.match(output(tree), /No portfolio records yet/);
+  assert.ok(findAction(tree, 'Getting started'));
+  assert.equal(tree.root.findAllByType('AppLanguageControl').length, 1);
+  fixture.unmount();
+  tree = fixture.mount();
+  assert.doesNotMatch(output(tree), /Welcome to Vault In Time/);
+  assert.match(output(tree), /No portfolio records yet/);
+});
+
+test('a saved guide draft opens Overview with an action to continue', t => {
+  const { db, mount } = mobileFixture(t);
+  guideDraft.writeGuideDraft(db, { id: 'existing-draft', generation: datasetGeneration(db), route: 'cash' });
+  const tree = mount();
+  assert.doesNotMatch(output(tree), /Welcome to Vault In Time/);
+  press(tree, 'Continue setup');
+  assert.ok(findAction(tree, 'Resume: Record a cash balance'));
+});
+
+test('Welcome opens the existing backup and sync pages', t => {
+  for (const [action, title] of [
+    ['Restore a backup', 'Import & export'],
+    ['Connect another device', 'Google Drive sync'],
+  ]) {
+    const tree = mobileFixture(t).mount();
+    press(tree, action);
+    assert.equal(tree.root.findByType('HeaderContent').props.title, title);
+  }
+});
+
+test('Prices with no instruments sends users to Records and keeps local configuration available', t => {
+  const db = openDatabase(':memory:');
+  t.after(() => db.close());
+  initializeReplica(db);
+  const { Prices } = load('./src/screens/Prices.tsx');
+  let tree: any;
+  let openedRecords = false;
+  act(() => { tree = create(React.createElement(Prices, {
+    db, config: { staleDays: 7 }, onChanged() {}, onOpenRecords: () => { openedRecords = true; },
+  })); });
+  t.after(() => act(() => tree.unmount()));
+  press(tree, 'Open Records');
+  assert.equal(openedRecords, true);
+  assert.ok(findAction(tree, 'Save local configuration'));
+  assert.doesNotMatch(output(tree), /Fetch and review quotes|Save manual price/);
+});
+
 test('the dark walkthrough header leads with the instruction and pairs its actions with a neutral surface', t => {
   const { WalkthroughBanner } = load('./src/WalkthroughUI.tsx', {
     themeColors: { background: '#16181e', onSurface: '#f1f2f4', secondaryContainer: '#f4d53f', onSecondaryContainer: '#20232b' },
@@ -209,7 +261,7 @@ test('first cash guide blocks other paths and saves a zero balance only after Ke
   assert.match(output(tree), /Restore a backup/);
   assert.match(output(tree), /Connect another device/);
   assert.equal(tree.root.findAllByType('AppLanguageControl').length, 1);
-  press(tree, 'Getting started');
+  press(tree, 'Start guided setup');
   assert.doesNotMatch(output(tree), /Exit walkthrough/);
   press(tree, 'Record a cash balance');
   assert.equal(tree.root.findAllByType('AppLanguageControl').length, 0);
@@ -291,7 +343,7 @@ test('Settings opens both guides on an existing portfolio with the old sample pr
   fixture.unmount();
   tree = fixture.mount();
   assert.deepEqual(guideDraft.readGuideDraft(fixture.db), savedDraft);
-  press(tree, 'Getting started');
+  press(tree, 'Continue setup');
   press(tree, 'Record a cash balance');
   assert.match(output(tree), /A draft is open for Record an investment purchase/);
   press(tree, 'Resume');
@@ -313,7 +365,7 @@ test('Settings opens both guides on an existing portfolio with the old sample pr
 test('an empty guide exits directly and an unfinished account can be deleted from the editor', t => {
   const { db, mount } = mobileFixture(t);
   const tree = mount();
-  press(tree, 'Getting started');
+  press(tree, 'Start guided setup');
   press(tree, 'Record a cash balance');
   back();
   assert.doesNotMatch(output(tree), /Save progress and exit|Exit walkthrough/);
@@ -393,7 +445,7 @@ test('a legacy purchase with a changed quotation keeps its date and asks for fre
   });
   mutateRecord(db, 'instruments', [instrument.id], { quotation: 'percentage' });
   const tree = mount();
-  press(tree, 'Getting started');
+  press(tree, 'Continue setup');
   press(tree, 'Resume: Record an investment purchase');
   tab(tree, 'Overview');
   assert.match(output(tree), /quotation changed/);
