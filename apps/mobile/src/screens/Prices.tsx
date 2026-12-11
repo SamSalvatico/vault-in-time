@@ -15,11 +15,11 @@ import { createPricingSettings, parsePriceDateGap } from '@financial-life/data/p
 import { DomainError } from "@financial-life/domain/contracts";
 import type { Price } from "@financial-life/domain/contracts";
 import type { FetchRow } from '@financial-life/data/portable/prices';
-import { Page, Section, Field, Choice, Notice, Row, PrimaryAction, ErrorMessage, confirm } from '../components';
+import { Page, Section, Field, Choice, Notice, Row, PrimaryAction, ErrorMessage, confirm, EmptyState } from '../components';
 import { today, saveConfiguration } from '../storage';
 import type { SignalTheme } from '../theme';
 const fetchStatus = { success: "priceFetchSuccess", reused: "priceFetchReused", blocked: "priceFetchBlocked", failed: "priceFetchFailed" } as const;
-export function Prices({ db, config, onChanged, initialInstrument, initialDate, onReturn, onPricingSettings }: {
+export function Prices({ db, config, onChanged, initialInstrument, initialDate, onReturn, onPricingSettings, onOpenRecords }: {
   db: Database;
   config: BackupConfiguration;
   onChanged: () => void;
@@ -27,6 +27,7 @@ export function Prices({ db, config, onChanged, initialInstrument, initialDate, 
   initialDate?: string;
   onReturn?: () => void;
   onPricingSettings?: () => void;
+  onOpenRecords?: () => void;
 }) {
   const { language: appLanguage, t: appText } = useAppLanguage();
   const { colors } = useTheme<SignalTheme>();
@@ -95,12 +96,30 @@ export function Prices({ db, config, onChanged, initialInstrument, initialDate, 
     {manualObservation}
     {!!error && <Notice error>{error}</Notice>}
   </Page>;
+  const pricingSettings = !pricing.status().configured && onPricingSettings &&
+    <Button mode="outlined" onPress={onPricingSettings} contentStyle={{ minHeight: 48 }}>{appText("pricingOpenSettings")}</Button>;
+  const localConfiguration = <Section title={appText("localConfiguration")}>
+    <Field label={appText("reviewStalePriceThresholdDays")} value={stale} onChange={setStale} decimal/>
+    <Notice>{appText("theseSettingsStayOnThisPhoneDuringImport")}</Notice>
+    <Button mode="outlined" disabled={busy} onPress={()=>run(()=>{saveConfiguration(db,{priceDateGapDays:pricing.gap(),staleDays:parsePriceDateGap(stale)});setMessage(appText("pricingSaved"));onChanged();},false)} contentStyle={{minHeight:48}}>{appText("saveLocalConfiguration")}</Button>
+  </Section>;
+  const feedback = <>
+    {(message || savedCount !== undefined) && <Notice tone="success" live>{savedCount === undefined ? appLabel(appText, message) : appText("pricesObservationsSaved", { count: savedCount })}</Notice>}
+    {!!error && <Notice error>{error}</Notice>}
+  </>;
+  if (!instruments.length && onOpenRecords) return <Page>
+    <EmptyState title={appText("mobileNoInstruments")} description={appText("mobilePricesEmptyHelp")}>
+      <PrimaryAction onPress={onOpenRecords} icon="format-list-bulleted">{appText("openRecords")}</PrimaryAction>
+    </EmptyState>
+    {pricingSettings}
+    {localConfiguration}
+    {feedback}
+  </Page>;
   return <Page>
-    <Text variant="headlineSmall" accessibilityRole="header">{appText("savedPrices")}</Text>
     <Notice>{appText("fetchQuotesDirectlyFromEodhdAFetchUpdates")}</Notice>
-    {!pricing.status().configured && onPricingSettings && <>
+    {pricingSettings && <>
       <Notice>{appText("pricingKeyMissing")}</Notice>
-      <Button mode="outlined" onPress={onPricingSettings} contentStyle={{minHeight:48}}>{appText("pricingOpenSettings")}</Button>
+      {pricingSettings}
     </>}
     {dateField}
     <Section title={appText("instrumentsToFetch")}>
@@ -134,11 +153,7 @@ export function Prices({ db, config, onChanged, initialInstrument, initialDate, 
       <Button mode="outlined" disabled={busy} onPress={()=>setReview(null)} contentStyle={{minHeight:48}}>{appText("cancelQuoteReview")}</Button>
     </Section>}
     {manualObservation}
-    <Section title={appText("localConfiguration")}>
-      <Field label={appText("reviewStalePriceThresholdDays")} value={stale} onChange={setStale} decimal/>
-      <Notice>{appText("theseSettingsStayOnThisPhoneDuringImport")}</Notice>
-      <Button mode="outlined" disabled={busy} onPress={()=>run(()=>{saveConfiguration(db,{priceDateGapDays:pricing.gap(),staleDays:parsePriceDateGap(stale)});setMessage(appText("pricingSaved"));onChanged();},false)} contentStyle={{minHeight:48}}>{appText("saveLocalConfiguration")}</Button>
-    </Section>
-    {(message || savedCount !== undefined) && <Notice tone="success" live>{savedCount === undefined ? appLabel(appText, message) : appText("pricesObservationsSaved", { count: savedCount })}</Notice>}{!!error&&<Notice error>{error}</Notice>}
+    {localConfiguration}
+    {feedback}
   </Page>;
 }

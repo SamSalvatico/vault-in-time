@@ -24,8 +24,7 @@ export const settingsTitles = {
 } as const;
 export type SettingsPage = keyof typeof settingsTitles;
 
-const settingsColumn = { width: '100%', maxWidth: 640, alignSelf: 'center' } as const;
-const settingsDetail = { ...settingsColumn, gap: 12 };
+const settingsDetail = { gap: 12 };
 
 export function Settings({ syncBlocked, onOpen }: {
   syncBlocked: boolean;
@@ -52,7 +51,7 @@ export function Settings({ syncBlocked, onOpen }: {
 
   return (
     <Page>
-      <View style={[settingsColumn, styles.panel, { backgroundColor: theme.colors.surface, overflow: 'hidden' }]}>
+      <View style={[styles.panel, { backgroundColor: theme.colors.surface, overflow: 'hidden' }]}>
         {items.map(({ page, icon, description }, index) => (
           <Fragment key={page}>
             {index > 0 && <Divider />}
@@ -143,7 +142,7 @@ export function TaxResidence({ db, syncBlocked, onChanged }: {
 
   return (
     <Page>
-      <View style={{ width: '100%', maxWidth: 640, alignSelf: 'center', gap: 16 }}>
+      <View style={{ gap: 16 }}>
         <Text variant="titleLarge" accessibilityRole="header">{declared ? appText("italy") : appText("taxResidenceIsMissing")}</Text>
         <Notice>{appText("disposalEstimatesCoverItalianTaxResidentsWithOrdinary")}</Notice>
         <Button mode={declared ? 'outlined' : 'contained'} onPress={() => setCountry(declared ? null : 'IT')} disabled={syncBlocked} contentStyle={{ minHeight: 48 }}>

@@ -36,18 +36,19 @@ function loadEditor(onBack?: (handler: () => boolean) => void, fontScale = 1, fi
     'react-native-paper': {
       Appbar: { Header: 'Header', Content: 'HeaderTitle', BackAction: 'BackAction' },
       Button: 'Button', Checkbox: { Item: 'Checkbox' }, Text: 'Text', SegmentedButtons: 'SegmentedButtons',
-      Searchbar: 'Searchbar',
+      Searchbar: 'Searchbar', TouchableRipple: 'TouchableRipple', Icon: 'Icon',
       useTheme: () => ({ colors: {} }),
     },
     'expo-crypto': { randomUUID },
     '../components': {
       Field: 'Field', Choice: 'Choice', SearchChoice: 'SearchChoice', Notice: 'Notice', styles: {}, ErrorMessage: String,
-      Action: 'Action', PrimaryAction: 'Button', Page: 'Page', Row: 'Row',
+      Action: 'Action', PrimaryAction: 'Button', Page: 'Page', Row: 'Row', EmptyState: 'EmptyState',
       money: (value: string) => `${new Decimal(value).toFixed(2)} EUR`,
     },
     '../storage': { today: () => '2026-11-02' },
     '../forms': { assetTypeLabels, updateForm },
     '../WalkthroughUI': { WalkthroughHighlight: React.Fragment },
+    '../theme': { signal: {}, space: () => 8 },
     './InstrumentGuide': { InstrumentGuide: 'GuideScreen' },
     './SharedTaxRules': { SharedTaxRules: 'SharedTaxRulesScreen' },
   };
@@ -90,7 +91,7 @@ test('the transaction list confirms a saved correction excluded by search', asyn
   let tree: any;
   await act(async () => { tree = create(view()); });
   t.after(async () => { await act(async () => tree.unmount()); });
-  const category = tree.root.findAllByType('Button').find((button: any) => button.props.children === 'Transactions');
+  const category = tree.root.findAllByType('TouchableRipple').find((tab: any) => tab.props.accessibilityLabel === 'Transactions');
   await act(async () => category.props.onPress());
   await act(async () => tree.root.findByType('Searchbar').props.onChangeText('2.3456'));
   mutateRecord(db, 'transactions', [row.id], { ...row, quantity: '2.3457' });

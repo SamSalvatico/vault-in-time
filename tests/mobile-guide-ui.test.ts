@@ -24,7 +24,7 @@ const { transformSync } = expoRequire('@babel/core');
 
 const backListeners = new Set<() => boolean>();
 const appFiles = new Set([
-  'WalkthroughUI', 'useWalkthrough', 'Editor', 'GetStarted', 'Overview', 'Records', 'Settings', 'GuideReplacementChoice',
+  'WalkthroughUI', 'useWalkthrough', 'Editor', 'GetStarted', 'Overview', 'Records', 'Settings', 'GuideReplacementChoice', 'Welcome',
 ]);
 
 function load(screen: string, modules: Record<string, unknown> = {}, cache = new Map<string, unknown>()) {
@@ -42,7 +42,7 @@ function load(screen: string, modules: Record<string, unknown> = {}, cache = new
       } } },
     'react-native-paper': { Text: 'Text', Button: 'Button', IconButton: 'IconButton', Divider: 'Divider', Checkbox: { Item: 'Checkbox' },
       Appbar: { Header: 'Header', Content: 'HeaderContent', BackAction: 'BackAction' }, Drawer: { Item: 'DrawerItem' },
-      Searchbar: 'Searchbar', SegmentedButtons: 'SegmentedButtons', List: { Item: 'ListItem', Icon: 'ListIcon' }, Switch: 'Switch',
+      Searchbar: 'Searchbar', SegmentedButtons: 'SegmentedButtons', List: { Item: 'ListItem', Icon: 'ListIcon' }, Switch: 'Switch', Icon: 'Icon',
       BottomNavigation: { Bar: (props: any) => React.createElement('Navigation', props, props.navigationState.routes.map((route: any) => {
         const tab = { key: route.key, route, accessibilityLabel: route.title, onPress: () => props.onTabPress({ route }), children: route.title };
         return props.renderTouchable ? props.renderTouchable(tab) : React.createElement('TouchableRipple', tab);
@@ -58,6 +58,7 @@ function load(screen: string, modules: Record<string, unknown> = {}, cache = new
     AppUnlock: { AppUnlock: React.Fragment, useAppUnlock: () => ({ covered: false }) },
     components: {
       Page: 'Page', Section: 'Section', Field: 'Field', Choice: 'Choice', SearchChoice: 'SearchChoice', Notice: 'Notice', Row: 'Row',
+      EmptyState: ({ afterTitle, children, ...props }: any) => React.createElement('EmptyState', props, afterTitle, children),
       Action: 'Action', PrimaryAction: 'PrimaryAction', ErrorMessage: (error: Error) => error.message, styles: {},
       confirm: (_t: unknown, _label: string, _message: string, confirm: () => void) => confirm(),
     },
@@ -183,6 +184,101 @@ function output(tree: any): string {
   return JSON.stringify(tree.toJSON());
 }
 
+test('a fresh install opens Welcome once and an empty Overview guides users after they skip it', t => {
+  const fixture = mobileFixture(t);
+  let tree = fixture.mount();
+  assert.match(output(tree), /Welcome to Vault In Time/);
+  assert.equal(tree.root.findAllByType('Navigation').length, 0);
+  back();
+  assert.match(output(tree), /No portfolio records yet/);
+  assert.ok(findAction(tree, 'Getting started'));
+  assert.doesNotMatch(output(tree), /Open Records/);
+  assert.equal(tree.root.findByType('EmptyState').children[0].type, 'AppLanguageControl');
+  fixture.unmount();
+  tree = fixture.mount();
+  assert.doesNotMatch(output(tree), /Welcome to Vault In Time/);
+  assert.match(output(tree), /No portfolio records yet/);
+  tab(tree, 'Records');
+  assert.equal(tree.root.findByType('HeaderContent').props.title, 'Records');
+});
+
+test('a saved guide draft opens Overview with an action to continue', t => {
+  const { db, mount } = mobileFixture(t);
+  guideDraft.writeGuideDraft(db, { id: 'existing-draft', generation: datasetGeneration(db), route: 'cash' });
+  const tree = mount();
+  assert.doesNotMatch(output(tree), /Welcome to Vault In Time/);
+  press(tree, 'Continue setup');
+  assert.ok(findAction(tree, 'Resume: Record a cash balance'));
+});
+
+test('Welcome opens the existing backup and sync pages', t => {
+  for (const [action, title] of [
+    ['Restore a backup', 'Import & export'],
+    ['Connect another device', 'Google Drive sync'],
+  ]) {
+    const tree = mobileFixture(t).mount();
+    press(tree, action);
+    assert.equal(tree.root.findByType('HeaderContent').props.title, title);
+  }
+});
+
+test('Prices with no instruments sends users to Records and keeps local configuration available', t => {
+  const db = openDatabase(':memory:');
+  t.after(() => db.close());
+  initializeReplica(db);
+  const { Prices } = load('./src/screens/Prices.tsx');
+  let tree: any;
+  let openedRecords = false;
+  act(() => { tree = create(React.createElement(Prices, {
+    db, config: { staleDays: 7 }, onChanged() {}, onOpenRecords: () => { openedRecords = true; },
+  })); });
+  t.after(() => act(() => tree.unmount()));
+  press(tree, 'Open Records');
+  assert.equal(openedRecords, true);
+  assert.ok(findAction(tree, 'Save local configuration'));
+  assert.doesNotMatch(output(tree), /Fetch and review quotes|Save manual price/);
+});
+
+test('empty record types use the shared empty state with their own add action', t => {
+  const { mount } = mobileFixture(t);
+  const tree = mount();
+  press(tree, 'Explore the app');
+  tab(tree, 'Records');
+  for (const [type, title, action] of [
+    ['Accounts', 'No accounts yet', 'Add account'],
+    ['Instruments', 'No instruments yet', 'Add instrument'],
+    ['Cash', 'No cash balances yet', 'Add cash snapshot'],
+    ['Transactions', 'No transactions yet', 'Add transaction'],
+  ]) {
+    press(tree, type);
+    const tabs = tree.root.findAllByType('TouchableRipple').filter((node: any) => node.props.accessibilityRole === 'tab');
+    assert.equal(tabs.length, 4);
+    assert.deepEqual(tabs.filter((node: any) => node.props.accessibilityState.selected).map((node: any) => node.props.accessibilityLabel), [type]);
+    const empty = tree.root.findAllByType('EmptyState').find((node: any) => node.props.title === title);
+    assert.ok(empty, `Expected empty state for ${type}`);
+    assert.equal(empty.findByType('PrimaryAction').props.children, action);
+    assert.equal(tree.root.findAllByType('Searchbar').length, 0);
+  }
+  const selector = tree.root.findByProps({ accessibilityRole: 'tablist' });
+  const tabsPerRow = () => selector.children.map((row: any) => row.findAllByType('TouchableRipple').length);
+  assert.deepEqual(tabsPerRow(), [2, 2]);
+  act(() => selector.props.onLayout({ nativeEvent: { layout: { width: 672 } } }));
+  assert.deepEqual(tabsPerRow(), [4]);
+  assert.equal(findAction(tree, 'Transactions').props.accessibilityState.selected, true);
+});
+
+test('a search with no matching records offers a way back to the full list', t => {
+  const { db, mount } = mobileFixture(t);
+  createMetadata(db, 'accounts', { name: 'Main bank', institution: 'Example', kind: 'bank', holdsCash: true });
+  const tree = mount();
+  tab(tree, 'Records');
+  act(() => tree.root.findByType('Searchbar').props.onChangeText('unmatched'));
+  const empty = tree.root.findAllByType('EmptyState').find((node: any) => node.props.title === 'No records match this search.');
+  assert.ok(empty);
+  press(tree, 'Clear search');
+  assert.match(output(tree), /Main bank/);
+});
+
 test('the dark walkthrough header leads with the instruction and pairs its actions with a neutral surface', t => {
   const { WalkthroughBanner } = load('./src/WalkthroughUI.tsx', {
     themeColors: { background: '#16181e', onSurface: '#f1f2f4', secondaryContainer: '#f4d53f', onSecondaryContainer: '#20232b' },
@@ -209,7 +305,7 @@ test('first cash guide blocks other paths and saves a zero balance only after Ke
   assert.match(output(tree), /Restore a backup/);
   assert.match(output(tree), /Connect another device/);
   assert.equal(tree.root.findAllByType('AppLanguageControl').length, 1);
-  press(tree, 'Getting started');
+  press(tree, 'Start guided setup');
   assert.doesNotMatch(output(tree), /Exit walkthrough/);
   press(tree, 'Record a cash balance');
   assert.equal(tree.root.findAllByType('AppLanguageControl').length, 0);
@@ -291,7 +387,7 @@ test('Settings opens both guides on an existing portfolio with the old sample pr
   fixture.unmount();
   tree = fixture.mount();
   assert.deepEqual(guideDraft.readGuideDraft(fixture.db), savedDraft);
-  press(tree, 'Getting started');
+  press(tree, 'Continue setup');
   press(tree, 'Record a cash balance');
   assert.match(output(tree), /A draft is open for Record an investment purchase/);
   press(tree, 'Resume');
@@ -313,7 +409,7 @@ test('Settings opens both guides on an existing portfolio with the old sample pr
 test('an empty guide exits directly and an unfinished account can be deleted from the editor', t => {
   const { db, mount } = mobileFixture(t);
   const tree = mount();
-  press(tree, 'Getting started');
+  press(tree, 'Start guided setup');
   press(tree, 'Record a cash balance');
   back();
   assert.doesNotMatch(output(tree), /Save progress and exit|Exit walkthrough/);
@@ -393,7 +489,7 @@ test('a legacy purchase with a changed quotation keeps its date and asks for fre
   });
   mutateRecord(db, 'instruments', [instrument.id], { quotation: 'percentage' });
   const tree = mount();
-  press(tree, 'Getting started');
+  press(tree, 'Continue setup');
   press(tree, 'Resume: Record an investment purchase');
   tab(tree, 'Overview');
   assert.match(output(tree), /quotation changed/);

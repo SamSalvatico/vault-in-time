@@ -121,6 +121,7 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     './src/useWalkthrough': { useWalkthrough: () => ({ editRequest: () => undefined }) },
     './src/WalkthroughUI': {}, './src/walkthrough': {},
     './src/screens/GetStarted': { GetStarted: 'GetStarted' }, '../guide-draft': guideDraft,
+    './src/screens/Welcome': { Welcome: 'WelcomeScreen' },
     './src/screens/Records': {}, './src/screens/Prices': {},
     './src/screens/Transfer': { Transfer: 'TransferScreen' }, './src/screens/Editor': {},
     './assets/brand/vault-in-time-symbol-graphite.png': 1,
@@ -155,6 +156,7 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
   let tree: any;
   await act(async () => { tree = create(React.createElement(App)); });
   try {
+    await act(async () => { tree.root.findByType('WelcomeScreen').props.onExplore(); });
     const bar = tree.root.findByType('BottomBar');
     const routes: { key: string; title: string }[] = bar.props.navigationState.routes;
     assert.deepEqual(routes.map(route => route.title), ['Overview', 'Records', 'Prices', 'Settings']);
@@ -170,7 +172,7 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
 
     await act(async () => { bar.props.onTabPress({ route }); });
 
-    assert.equal(tree.root.findAllByType('Header').length, 0);
+    assert.equal(title(), 'Settings');
     const settingsRows = tree.root.findAllByType('ListItem').filter((item: any) => item.props.accessibilityRole === 'button');
     assert.deepEqual(settingsRows.map((item: any) => item.props.title), [
       'Getting started', 'App language', 'Google Drive sync', 'Automatic pricing', 'Import & export', 'Tax residence',
@@ -256,7 +258,7 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     await act(async () => assert.equal(hardwareBack?.(), true));
 
     await act(async () => { tree.root.findByType('BottomBar').props.onTabPress({ route: routes[0] }); });
-    assert.equal(tree.root.findAllByType('Header').length, 0);
+    assert.equal(title(), 'Overview');
     await act(async () => { tree.root.findByType('Overview').props.onOpenSync(); });
     assert.equal(title(), 'Google Drive sync');
     assert.equal(setting('Automatic sync').props.value, false);
