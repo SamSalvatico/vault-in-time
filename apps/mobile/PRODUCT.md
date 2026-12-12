@@ -19,7 +19,7 @@ Google sign-in is optional for Drive sync. It does not replace app unlock or the
 
 ## Capabilities and Constraints
 
-The main destinations are Overview, Records, Prices, and Settings.
+The main destinations are Overview, Records, and Settings. Records contains Prices.
 Settings gives access to Google Drive sync, backup import and export, and App unlock.
 Keep the existing OS-based app unlock and covered drafts. Desktop API PIN sessions do not protect this separate database.
 Sync connects configured replicas. Conflicts can require an owner decision.
@@ -36,3 +36,4 @@ Native interaction must be checked on an Android emulator or device. A browser p
 [Android companion design](../../docs/android-companion-design.md) records the product scope.
 [Mobile app unlock](../../docs/mobile-app-unlock-design.md) records the local access design.
 [DESIGN.md](../../DESIGN.md) records the shared Signal design.
+[Android Records and Prices](.impeccable/surfaces/src-screens-records-tsx.md) records the approved direction for the next pilot.

@@ -2,44 +2,97 @@ import { appLabel, errorText, formatDate, formatExactDecimal } from "@financial-
 import { useAppLanguage } from "../AppLanguage";
 import {replicaStatus} from '@financial-life/sync/local';
 import { useEffect, useState } from 'react';
-import { BackHandler, Keyboard } from 'react-native';
+import { BackHandler, Keyboard, View } from 'react-native';
 import {withFinancialWrite} from '@financial-life/sync/access';
 import { Button, Checkbox, Text, useTheme } from 'react-native-paper';
 import * as Crypto from 'expo-crypto';
 import type { Database } from '@financial-life/data/database';
-import type { BackupConfiguration } from '@financial-life/data/backups';
 import { datasetGeneration } from '@financial-life/data/portable/backups';
 import { listRecords, mutateRecord, normalizeEntryRow, saveBatch } from '@financial-life/data/portable/records';
 import { fetchPrices, reviewPrices, commitPrices, eodhdProvider } from '@financial-life/data/portable/prices';
-import { createPricingSettings, parsePriceDateGap } from '@financial-life/data/portable/pricing-settings';
+import { createPricingSettings } from '@financial-life/data/portable/pricing-settings';
 import { DomainError } from "@financial-life/domain/contracts";
 import type { Price } from "@financial-life/domain/contracts";
 import type { FetchRow } from '@financial-life/data/portable/prices';
-import { Page, Section, Field, Choice, Notice, Row, PrimaryAction, ErrorMessage, confirm, EmptyState } from '../components';
-import { today, saveConfiguration } from '../storage';
+import { Action, Page, Section, Field, SearchChoice, Notice, Row, PrimaryAction, ErrorMessage, confirm, EmptyState, styles } from '../components';
+import { today } from '../storage';
 import type { SignalTheme } from '../theme';
 const fetchStatus = { success: "priceFetchSuccess", reused: "priceFetchReused", blocked: "priceFetchBlocked", failed: "priceFetchFailed" } as const;
-export function Prices({ db, config, onChanged, initialInstrument, initialDate, onReturn, onPricingSettings, onOpenRecords }: {
+export type PriceRequest =
+  | { kind: 'manual'; observation?: Price; instrumentId?: string; date?: string; fromValuation?: boolean }
+  | { kind: 'fetch' };
+export type PriceResult = number | 'deleted';
+
+export function PriceHistory({ db, result, onOpen, onPricingSettings, onOpenInstruments }: {
   db: Database;
-  config: BackupConfiguration;
-  onChanged: () => void;
-  initialInstrument?: string;
-  initialDate?: string;
-  onReturn?: () => void;
-  onPricingSettings?: () => void;
-  onOpenRecords?: () => void;
+  result?: PriceResult;
+  onOpen: (request: PriceRequest) => void;
+  onPricingSettings: () => void;
+  onOpenInstruments: () => void;
+}) {
+  const { language, t } = useAppLanguage();
+  const [instrumentId, setInstrumentId] = useState('');
+  const [limit, setLimit] = useState(30);
+  const instruments = listRecords(db, 'instruments');
+  const instrumentById = new Map(instruments.map(instrument => [instrument.id, instrument]));
+  const filter = instrumentById.has(instrumentId) ? instrumentId : '';
+  const rows = listRecords(db, 'prices').filter(row => !filter || row.instrumentId === filter).reverse();
+  const readOnly = replicaStatus(db).blocked;
+  return <>
+    {!!instruments.length && <View style={styles.actions}>
+      <PrimaryAction icon="plus" disabled={readOnly} onPress={() => onOpen({ kind: 'manual', instrumentId: filter || undefined })}>
+        {t("mobileAddPrice")}
+      </PrimaryAction>
+      <Action onPress={() => onOpen({ kind: 'fetch' })}>{t("mobileFetchQuotes")}</Action>
+    </View>}
+    {result !== undefined && <Notice tone="success" live>{result === 'deleted' ? t("mobilePriceDeleted") : t("pricesObservationsSaved", { count: result })}</Notice>}
+    {instruments.length === 0 ? <EmptyState title={t("mobileNoInstruments")} description={t("mobilePricesEmptyHelp")}>
+      <PrimaryAction icon="chart-bar" onPress={onOpenInstruments}>{t("openInstruments")}</PrimaryAction>
+    </EmptyState> : <>
+      <Text variant="titleLarge" accessibilityRole="header">{t("priceHistory")}</Text>
+      <SearchChoice label={t("instrument")} value={filter}
+        options={[{ value: '', label: t("mobileAllInstruments") }, ...instruments.map(i => ({ value: i.id, label: i.name }))]}
+        onChange={value => { setInstrumentId(value); setLimit(30); }} />
+      {rows.length === 0 && <Notice>{t(filter ? "mobileNoPricesForInstrument" : "noSavedPrices")}</Notice>}
+      {rows.slice(0, limit).map(observation => {
+        const instrument = instrumentById.get(observation.instrumentId);
+        const name = instrument?.name ?? observation.instrumentId;
+        const date = formatDate(language, observation.date);
+        const quote = formatExactDecimal(language, observation.quote);
+        const amount = instrument?.quotation === 'percentage' ? quote + '%' : quote + ' ' + t("eurPerUnit");
+        return <Row key={observation.instrumentId + ':' + observation.date} title={name} detail={date}>
+          <Text selectable style={styles.amount}>{amount}</Text>
+          <Action label={t("mobileEditPrice", { name, date })} disabled={readOnly}
+            onPress={() => onOpen({ kind: 'manual', observation })}>{t("viewAndEdit")}</Action>
+        </Row>;
+      })}
+      {rows.length > limit && <Action onPress={() => setLimit(limit + 30)}>{t("showMoreRecords")}</Action>}
+    </>}
+    <Action onPress={onPricingSettings}>{t("pricingOpenSettings")}</Action>
+  </>;
+}
+
+export function Prices({ db, request, active, onSaved, onReturn, onPricingSettings }: {
+  db: Database;
+  request: PriceRequest;
+  active: boolean;
+  onSaved: (result: PriceResult) => void;
+  onReturn: () => void;
+  onPricingSettings: () => void;
 }) {
   const { language: appLanguage, t: appText } = useAppLanguage();
   const { colors } = useTheme<SignalTheme>();
   const pricing = createPricingSettings(db);
-  const [date,setDate]=useState(initialDate??today());
-  const [stale,setStale]=useState(String(config.staleDays));
-  const [selected,setSelected]=useState<string[]>(initialInstrument?[initialInstrument]:[]),[rows,setRows]=useState<FetchRow[]>([]),[review,setReview]=useState<ReturnType<typeof reviewPrices>|null>(null);
-  const [savedCount, setSavedCount] = useState<number>();
-  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[saveId,setSaveId]=useState(Crypto.randomUUID);
-  const [manualInstrument,setManualInstrument]=useState(initialInstrument??''),[quote,setQuote]=useState('');
+  const manual = request.kind === 'manual' ? request : undefined;
+  const initialInstrument = manual?.observation?.instrumentId ?? manual?.instrumentId ?? '';
+  const initialQuote = manual?.observation?.quote ?? '';
+  const [initialDate] = useState(() => manual?.observation?.date ?? manual?.date ?? today());
+  const [date,setDate]=useState(initialDate);
+  const [selected,setSelected]=useState<string[]>([]),[rows,setRows]=useState<FetchRow[]>([]),[review,setReview]=useState<ReturnType<typeof reviewPrices>|null>(null);
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[saveId,setSaveId]=useState(Crypto.randomUUID);
+  const [manualInstrument,setManualInstrument]=useState(initialInstrument),[quote,setQuote]=useState(initialQuote);
   const instruments=listRecords(db,'instruments'),readOnly=replicaStatus(db).blocked;
-  async function run(action:()=>Promise<void>|void,financial=true){if(busy)return;setBusy(true);setError('');setMessage('');setSavedCount(undefined);try{if(financial)await withFinancialWrite(db,action);else await action();}catch(e){setError(e instanceof DomainError ? e.errors.map(issue => errorText(appLanguage, appText, issue)).join(" ") : appLabel(appText, ErrorMessage(e)));}finally{setBusy(false);}}
+  async function run(action:()=>Promise<void>|void,financial=true){if(busy)return;setBusy(true);setError('');try{if(financial)await withFinancialWrite(db,action);else await action();}catch(e){setError(e instanceof DomainError ? e.errors.map(issue => errorText(appLanguage, appText, issue)).join(" ") : appLabel(appText, ErrorMessage(e)));}finally{setBusy(false);}}
   function runForGeneration(generation: string, action: () => void) {
     return run(() => {
       if (datasetGeneration(db) !== generation)
@@ -48,34 +101,50 @@ export function Prices({ db, config, onChanged, initialInstrument, initialDate, 
     });
   }
   function invalidate(){setReview(null);setRows([]);}
-  const prices=listRecords(db,'prices').filter(p=>p.instrumentId===manualInstrument).slice().reverse();
-  const dirty = quote !== '' || date !== initialDate || manualInstrument !== initialInstrument;
-  function returnToValuation() {
-    if (!onReturn || busy) return;
-    if (dirty) confirm(appText, appText("discardChanges"), appText("discardUnsavedPrice"), onReturn);
+  const existing = manual && listRecords(db,'prices').find(p => p.instrumentId === manualInstrument && p.date === date);
+  const dirty = manual ? quote !== initialQuote || date !== initialDate || manualInstrument !== initialInstrument : !!review?.rows.length;
+  function leave() {
+    if (busy) return;
+    if (dirty) confirm(appText, appText("discardChanges"), appText(manual ? "discardUnsavedPrice" : "mobileDiscardQuoteReview"), onReturn);
     else onReturn();
   }
   useEffect(() => {
-    if (!onReturn) return;
+    if (!active) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      returnToValuation();
+      leave();
       return true;
     });
     return () => subscription.remove();
-  }, [busy, dirty, onReturn]);
-  const dateField = <Field label={appText("priceDateYyyyMmDd")} value={date} date="required" onChange={value=>{setDate(value);invalidate();}}/>;
-  const manualObservation = <Section title={appText("manualPriceObservation")}>
-      <Choice label={appText("instrument")} value={manualInstrument} onChange={setManualInstrument} options={instruments.map(i=>({label:i.name,value:i.id}))}/>
+  }, [active, busy, dirty, manual, onReturn, appText]);
+  const back = <Button icon="arrow-left" disabled={busy} onPress={leave} contentStyle={styles.touchTarget}>
+    {appText(manual?.fromValuation ? "backToValuation" : "mobileBackToPrices")}
+  </Button>;
+  const pricingSettings = !manual?.fromValuation && <Action disabled={busy} onPress={() => {
+    Keyboard.dismiss();
+    onPricingSettings();
+  }}>{appText("pricingOpenSettings")}</Action>;
+  const dateField = <Field label={appText("priceDateYyyyMmDd")} value={date} date="required" disabled={busy}
+    onChange={value => { if (!busy) { setDate(value); invalidate(); } }} />;
+  if (manual) return <Page>
+    {back}
+    <Section title={appText("manualPriceObservation")}>
+      {manual.observation ? <>
+        <Text variant="titleMedium">{instruments.find(instrument => instrument.id === initialInstrument)?.name ?? initialInstrument}</Text>
+        <Text selectable>{formatDate(appLanguage, initialDate)}</Text>
+      </> : <>
+        <SearchChoice label={appText("instrument")} value={manualInstrument} onChange={setManualInstrument} options={instruments.map(i=>({label:i.name,value:i.id}))}/>
+        {dateField}
+      </>}
       <Field label={appText("quoteInstrumentQuotationConvention")} value={quote} onChange={setQuote} decimal/>
       <Notice>{appText("replacingASavedPriceRequiresConfirmation")}</Notice>
       <PrimaryAction disabled={busy||readOnly||!manualInstrument} onPress={()=>{
-        const existing=prices.find(p=>p.date===date);
         const generation=datasetGeneration(db);
-        const save=()=>runForGeneration(generation,()=>{if(existing)mutateRecord(db,'prices',[manualInstrument,date],{quote});else saveBatch(db,{kind:'prices',rows:[{instrumentId:manualInstrument,date,quote}]});invalidate();setMessage('Price observation saved.');onChanged();
-          if (onReturn) {
-            Keyboard.dismiss();
-            onReturn();
-          }});
+        const save=()=>runForGeneration(generation,()=>{
+          if(existing)mutateRecord(db,'prices',[manualInstrument,date],{quote});
+          else saveBatch(db,{kind:'prices',rows:[{instrumentId:manualInstrument,date,quote}]});
+          Keyboard.dismiss();
+          onSaved(1);
+        });
         if (existing) {
           try {
             const next = normalizeEntryRow(db, 'prices', { instrumentId: manualInstrument, date, quote }) as Price;
@@ -85,44 +154,24 @@ export function Prices({ db, config, onChanged, initialInstrument, initialDate, 
           } catch (error) { setError(ErrorMessage(error)); }
         } else save();
       }}>{appText("saveManualPrice")}</PrimaryAction>
-      {!onReturn && prices.slice(0,20).map(p=><Row key={p.date} title={formatDate(appLanguage, p.date)} detail={appText("savedQuoteValue", { quote: formatExactDecimal(appLanguage, p.quote) })}><Button textColor={colors.error} disabled={busy||readOnly} onPress={()=>{
+      {manual.observation && existing && <Button textColor={colors.error} disabled={busy||readOnly} onPress={()=>{
         const generation=datasetGeneration(db);
-        confirm(appText, appText("deletePriceObservation"), appText("deleteSavedQuote", { date: formatDate(appLanguage, p.date) }), () => runForGeneration(generation,()=>{mutateRecord(db,'prices',[p.instrumentId,p.date]);invalidate();onChanged();}),true);
-      }} contentStyle={{minHeight:48}}>{appText("deletePrice")}</Button></Row>)}
-    </Section>;
-  if (onReturn) return <Page>
-    <Button icon="arrow-left" disabled={busy} onPress={returnToValuation} contentStyle={{minHeight:48}}>{appText("backToValuation")}</Button>
-    {dateField}
-    {manualObservation}
-    {!!error && <Notice error>{error}</Notice>}
-  </Page>;
-  const pricingSettings = !pricing.status().configured && onPricingSettings &&
-    <Button mode="outlined" onPress={onPricingSettings} contentStyle={{ minHeight: 48 }}>{appText("pricingOpenSettings")}</Button>;
-  const localConfiguration = <Section title={appText("localConfiguration")}>
-    <Field label={appText("reviewStalePriceThresholdDays")} value={stale} onChange={setStale} decimal/>
-    <Notice>{appText("theseSettingsStayOnThisPhoneDuringImport")}</Notice>
-    <Button mode="outlined" disabled={busy} onPress={()=>run(()=>{saveConfiguration(db,{priceDateGapDays:pricing.gap(),staleDays:parsePriceDateGap(stale)});setMessage(appText("pricingSaved"));onChanged();},false)} contentStyle={{minHeight:48}}>{appText("saveLocalConfiguration")}</Button>
-  </Section>;
-  const feedback = <>
-    {(message || savedCount !== undefined) && <Notice tone="success" live>{savedCount === undefined ? appLabel(appText, message) : appText("pricesObservationsSaved", { count: savedCount })}</Notice>}
-    {!!error && <Notice error>{error}</Notice>}
-  </>;
-  if (!instruments.length && onOpenRecords) return <Page>
-    <EmptyState title={appText("mobileNoInstruments")} description={appText("mobilePricesEmptyHelp")}>
-      <PrimaryAction onPress={onOpenRecords} icon="format-list-bulleted">{appText("openRecords")}</PrimaryAction>
-    </EmptyState>
+        confirm(appText, appText("deletePriceObservation"), appText("deleteSavedQuote", { date: formatDate(appLanguage, existing.date) }), () => runForGeneration(generation,()=>{
+          mutateRecord(db,'prices',[existing.instrumentId,existing.date]);
+          Keyboard.dismiss();
+          onSaved('deleted');
+        }),true);
+      }} contentStyle={styles.touchTarget}>{appText("deletePrice")}</Button>}
+    </Section>
     {pricingSettings}
-    {localConfiguration}
-    {feedback}
+    {!!error && <Notice error>{error}</Notice>}
   </Page>;
   return <Page>
+    {back}
     <Notice>{appText("fetchQuotesDirectlyFromEodhdAFetchUpdates")}</Notice>
-    {pricingSettings && <>
-      <Notice>{appText("pricingKeyMissing")}</Notice>
-      {pricingSettings}
-    </>}
-    {dateField}
-    <Section title={appText("instrumentsToFetch")}>
+    {!pricing.status().configured && <Notice>{appText("pricingKeyMissing")}</Notice>}
+    {pricingSettings}
+    {!review?.rows.length && <>{dateField}<Section title={appText("instrumentsToFetch")}>
       {instruments.length===0&&<Notice>{appText("addInstrumentsInRecordsIncludingPricingListingsAnd")}</Notice>}
       {instruments.map(i=><Checkbox.Item key={i.id} color={colors.selection} label={appText("nameValue2", { name: i.name, value2: i.eodhdTicker&&i.eodhdExchange?i.eodhdTicker+'.'+i.eodhdExchange:appText("priceNoListing") })} status={selected.includes(i.id)?'checked':'unchecked'} disabled={busy} onPress={()=>{setSelected(ids=>ids.includes(i.id)?ids.filter(id=>id!==i.id):[...ids,i.id]);invalidate();}}/>)}
       <PrimaryAction disabled={busy||readOnly||!selected.length} loading={busy} onPress={()=>run(async()=>{
@@ -133,13 +182,13 @@ export function Prices({ db, config, onChanged, initialInstrument, initialDate, 
         if(successful.length){setReview(reviewPrices(db,date,successful));setSaveId(Crypto.randomUUID());}
       })}>{appText("fetchAndReviewQuotes")}</PrimaryAction>
       <Button mode="outlined" disabled={busy||!selected.length} onPress={()=>run(()=>{setReview(reviewPrices(db,date,selected));setSaveId(Crypto.randomUUID());},false)} contentStyle={{minHeight:48}}>{appText("reviewCachedQuotesOffline")}</Button>
-      {rows.map(row=><Notice key={row.instrumentId} error={row.status==='failed'}>{appText("priceFetchedNotice", {
-        instrument: instruments.find(i => i.id === row.instrumentId)?.name ?? row.instrumentId,
-        status: appText(fetchStatus[row.status]),
-        detail: row.message ? errorText(appLanguage, appText, { ...row, message: row.message }) :
-          row.quote ? appText("priceFetchQuote", { quote: formatExactDecimal(appLanguage, row.quote) }) : "",
-      })}</Notice>)}
-    </Section>
+    </Section></>}
+    {rows.map(row=><Notice key={row.instrumentId} error={row.status==='failed'}>{appText("priceFetchedNotice", {
+      instrument: instruments.find(i => i.id === row.instrumentId)?.name ?? row.instrumentId,
+      status: appText(fetchStatus[row.status]),
+      detail: row.message ? errorText(appLanguage, appText, { ...row, message: row.message }) :
+        row.quote ? appText("priceFetchQuote", { quote: formatExactDecimal(appLanguage, row.quote) }) : "",
+    })}</Notice>)}
     {review&&<Section title={appText("quoteReview")}>
       {!review.rows.length&&<Notice>{appText("noMatchingCachedQuotesFetchQuotesForThis")}</Notice>}
       {review.rows.map(row=><Row key={row.instrumentId} title={row.name} detail={`${row.ticker}.${row.exchange} · ${formatDate(appLanguage, row.date)}`}>
@@ -147,13 +196,16 @@ export function Prices({ db, config, onChanged, initialInstrument, initialDate, 
         <Text selectable>{appText("existing")} {row.existing == null ? appText("none") : formatExactDecimal(appLanguage, row.existing)} {appText("fetched")} {formatExactDecimal(appLanguage, row.quote)}</Text><Text>{appText("actionAction", { action: appLabel(appText, row.action) })}</Text>
       </Row>)}
       <PrimaryAction disabled={busy||readOnly||!review.rows.length} onPress={()=>run(()=>{
-        const result=commitPrices(db,date,review.rows.map(r=>r.instrumentId),review.token,saveId);
-        setSavedCount(result.saved);setReview(null);onChanged();
+        const reviewedDate = review.rows[0]?.date;
+        if (!reviewedDate) return;
+        const result=commitPrices(db,reviewedDate,review.rows.map(r=>r.instrumentId),review.token,saveId);
+        onSaved(result.saved);
       })}>{appText("saveReviewedPrices")}</PrimaryAction>
-      <Button mode="outlined" disabled={busy} onPress={()=>setReview(null)} contentStyle={{minHeight:48}}>{appText("cancelQuoteReview")}</Button>
+      <Button mode="outlined" disabled={busy} onPress={() => {
+        if (review.rows.length) confirm(appText, appText("discardChanges"), appText("mobileDiscardQuoteReview"), () => setReview(null));
+        else setReview(null);
+      }} contentStyle={styles.touchTarget}>{appText("cancelQuoteReview")}</Button>
     </Section>}
-    {manualObservation}
-    {localConfiguration}
-    {feedback}
+    {!!error && <Notice error>{error}</Notice>}
   </Page>;
 }

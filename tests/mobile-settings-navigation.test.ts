@@ -102,7 +102,7 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     '@financial-life/domain/instrument-guide': mobileRequire('@financial-life/domain/instrument-guide'),
     '@financial-life/domain/input': mobileRequire('@financial-life/domain/input'),
     '@financial-life/domain/sale-tax': mobileRequire('@financial-life/domain/sale-tax'),
-    './src/storage': { readConfiguration: () => ({}), today: () => '2026-11-01' },
+    './src/storage': { readConfiguration: () => ({ staleDays: 7 }), today: () => '2026-11-01' },
     './src/sync/runtime': {
       openCompanionDatabase: () => db, mobileSync: () => sync,
     },
@@ -140,7 +140,7 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
       const aliases: Record<string, string> = {
         '../components': './src/components', '../AppUnlock': './src/AppUnlock',
         '../AppLanguage': './src/AppLanguage',
-        '../sync/runtime': './src/sync/runtime', '../transfer': './src/transfer',
+        '../sync/runtime': './src/sync/runtime', '../transfer': './src/transfer', '../storage': './src/storage',
       };
       const dependency = aliases[name] ?? name;
       assert.ok(dependency in modules, `Unexpected dependency: ${name}`);
@@ -159,7 +159,7 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     await act(async () => { tree.root.findByType('WelcomeScreen').props.onExplore(); });
     const bar = tree.root.findByType('BottomBar');
     const routes: { key: string; title: string }[] = bar.props.navigationState.routes;
-    assert.deepEqual(routes.map(route => route.title), ['Overview', 'Records', 'Prices', 'Settings']);
+    assert.deepEqual(routes.map(route => route.title), ['Overview', 'Records', 'Settings']);
     const route = routes.find(tab => tab.key === 'settings');
     assert.ok(route);
     const title = () => tree.root.findByType('HeaderTitle').props.title;

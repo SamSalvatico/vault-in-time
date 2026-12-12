@@ -51,7 +51,7 @@ export function EmptyState({ title, afterTitle, description, children }: {
     {children}
   </View>;
 }
-export function Field({label,value,onChange,decimal=false,secret=false,multiline=false,date,validationError}:{label:string;value:string;onChange:(text:string)=>void;decimal?:boolean;secret?:boolean;multiline?:boolean;date?:'required'|'optional';validationError?:string}) {
+export function Field({label,value,onChange,disabled=false,decimal=false,secret=false,multiline=false,date,validationError}:{label:string;value:string;onChange:(text:string)=>void;disabled?:boolean;decimal?:boolean;secret?:boolean;multiline?:boolean;date?:'required'|'optional';validationError?:string}) {
   const { t: appText } = useAppLanguage();
   const theme=useTheme();
   function openCalendar(){
@@ -65,13 +65,13 @@ export function Field({label,value,onChange,decimal=false,secret=false,multiline
       ...(date==='optional'?{neutralButton:{label:appText("datePickerClear"),textColor:theme.colors.primary},onNeutralButtonPress:()=>onChange('')}:{}),
     });
   }
-  const input=<TextInput mode="outlined" outlineStyle={styles.fieldOutline} label={date ? undefined : label} accessibilityLabel={label} error={Boolean(validationError)} accessibilityHint={validationError} value={value} onChangeText={onChange} right={date?<TextInput.Icon icon="calendar-outline" accessibilityLabel={appText("openCalendarForLabel", { label: label })} forceTextInputFocus={false} hitSlop={4} onPress={openCalendar}/>:undefined} keyboardType={decimal?(Platform.OS==='ios'?'numbers-and-punctuation':'numeric'):'default'} secureTextEntry={secret} autoCapitalize="none" autoCorrect={false} multiline={multiline} style={[styles.field,date&&styles.grow]}/>;
+  const input=<TextInput mode="outlined" outlineStyle={styles.fieldOutline} label={date ? undefined : label} accessibilityLabel={label} error={Boolean(validationError)} accessibilityHint={validationError} value={value} disabled={disabled} onChangeText={onChange} right={date&&!disabled?<TextInput.Icon icon="calendar-outline" accessibilityLabel={appText("openCalendarForLabel", { label: label })} forceTextInputFocus={false} hitSlop={4} onPress={openCalendar}/>:undefined} keyboardType={decimal?(Platform.OS==='ios'?'numbers-and-punctuation':'numeric'):'default'} secureTextEntry={secret} autoCapitalize="none" autoCorrect={false} multiline={multiline} style={[styles.field,date&&styles.grow]}/>;
   if (!date) return input;
   return <View>
     <Text variant="labelLarge" importantForAccessibility="no">{label}</Text>
     <View style={styles.row}>
       {input}
-      <Button mode="text" textColor={theme.colors.onSurface} accessibilityLabel={appText("useTodayForLabel", { label: label })}
+      <Button mode="text" textColor={theme.colors.onSurface} disabled={disabled} accessibilityLabel={appText("useTodayForLabel", { label: label })}
         contentStyle={styles.touchTarget} onPress={()=>{Keyboard.dismiss();onChange(dateFromPicker(new Date()));}}>{appText("today")}</Button>
     </View>
   </View>;
