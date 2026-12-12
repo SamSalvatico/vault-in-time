@@ -4,13 +4,14 @@ import { Review } from './Review.tsx';
 import { Calendar } from "./Calendar.tsx";
 import { Income } from "./Income.tsx";
 import { useEffect, useState, useRef, lazy, Suspense } from "react";
-import type { Account, Instrument, EntryKind } from "@financial-life/domain/contracts";
+import type { Account, Instrument, EntryKind, HoldingsReport } from "@financial-life/domain/contracts";
 import { displayDate } from "@financial-life/domain/input";
 import { pauseDatasetWrites, request, setDatasetGeneration, write } from "./api.ts";
 import { Entry, type EntryState } from "./Entry.tsx";
 import { Accounts, Instruments } from "./Metadata.tsx";
 import { Planning } from "./Planning.tsx";
 import { Overview, type OverviewEntry } from "./Overview.tsx";
+import { UpdateValues } from "./UpdateValues.tsx";
 const Reports = lazy(() =>
   import("./Reports.tsx").then((module) => ({ default: module.Reports })),
 );
@@ -218,6 +219,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
   const focusDestination = useRef(false);
   const drafts = useRef<Partial<Record<EntryKind, EntryState>>>({});
   const guidedDrafts = useRef<Record<string, { entry: OverviewEntry; state: EntryState }>>({});
+  const [valueVisit, setValueVisit] = useState<HoldingsReport>();
   const [guidedEntry, setGuidedEntry] = useState<OverviewEntry>();
   const [guidedMetadata, setGuidedMetadata] = useState<"accounts" | "instruments">();
   const [setupAccountId, setSetupAccountId] = useState("");
@@ -279,7 +281,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
     function openReportFromHistory() {
       const reports = new URLSearchParams(location.search).get("view") === "reports";
       pendingReportNavigation.current = reports && pendingWrite.current;
-      if (reports && !pendingWrite.current) setView("reports");
+      if (reports && !pendingWrite.current) { setValueVisit(undefined); setView("reports"); }
     }
     window.addEventListener("popstate", openReportFromHistory);
     return () => window.removeEventListener("popstate", openReportFromHistory);
@@ -288,6 +290,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
     if (pending || !pendingReportNavigation.current) return;
     pendingReportNavigation.current = false;
     focusDestination.current = true;
+    setValueVisit(undefined);
     setView("reports");
   }, [pending]);
   function openTaxResidence() {
@@ -311,6 +314,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
     setNavigationOpen(false);
   }
   function openWorkspaceView(destination: View) {
+    setValueVisit(undefined);
     const query = new URLSearchParams(location.search);
     if (view === "reports" && query.get("view") === "reports" && (destination !== "reports" || query.has("instrument"))) {
       window.history.replaceState(null, "", destination === "reports" ? "?view=reports" : location.pathname);
@@ -382,7 +386,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
         <button className="navigation-toggle" aria-expanded={navigationOpen} aria-controls="main-navigation" onClick={() => setNavigationOpen(!navigationOpen)}>{appText("menu")}</button>
       </header>
       <fieldset disabled={pending} className="app-interactions" onChangeCapture={event => {
-        if (view !== "overview" && event.target instanceof Element && !event.target.closest("[data-app-language-control]")) onDraftChange();
+        if ((view !== "overview" || valueVisit) && event.target instanceof Element && !event.target.closest("[data-app-language-control]")) onDraftChange();
       }}>
         <div className="app-layout">
           <aside className="app-sidebar">
@@ -402,7 +406,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
               {sectionNav[1].map(([key, label]) => <button type="button" key={key} aria-current={currentSection === key ? "page" : undefined}
                 onClick={() => openWorkspaceView(key)}>{appText(label)}</button>)}
             </nav>}
-            {syncStatus?.blocked&&<p className="notice" role="status">{appText("syncNeedsADecisionFinancialViewsAndExport")} {view!=="sync"&&<button onClick={()=>setView("sync")}>{appText("openSync")}</button>}</p>}
+            {syncStatus?.blocked&&<p className="notice" role="status">{appText("syncNeedsADecisionFinancialViewsAndExport")} {view!=="sync"&&<button onClick={()=>openWorkspaceView("sync")}>{appText("openSync")}</button>}</p>}
             {error && (
               <p role="alert" className="error-list">
                 {error}
@@ -429,7 +433,13 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
                   />
                 </div>
               ))}
-            <Overview active={view === "overview"} revision={revision} accounts={accounts} setupAccountId={setupAccountId}
+            {valueVisit && <div hidden={view !== "overview"}>
+              <UpdateValues initial={valueVisit} instruments={instruments} revision={revision}
+                onExit={() => setValueVisit(undefined)}
+                onTransaction={() => openGuidedEntry({ kind: "transactions", date: valueVisit.date })}
+                onChanged={changed} onPendingChange={setPending} />
+            </div>}
+            <Overview active={view === "overview" && !valueVisit} onUpdateValues={setValueVisit} revision={revision} accounts={accounts} setupAccountId={setupAccountId}
               samplePortfolioEnabled={samplePortfolioEnabled === true}
               onSelectAccount={setSetupAccountId} onCreateAccount={() => openGuidedMetadata("accounts")}
               onEntry={openGuidedEntry} onOpen={navigateTo}
@@ -443,7 +453,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
             {view === "instruments" && guidedMetadata === "instruments"
               ? <button type="button" onClick={() => returnToTransaction()}>{appText("backToTransaction")}</button>
               : ((view === "accounts" && guidedMetadata === "accounts") || guidedEntry?.kind === view) &&
-                <button type="button" onClick={returnToOverview}>{appText("backToOverview")}</button>}
+                <button type="button" onClick={returnToOverview}>{appText(valueVisit ? "updateBackToList" : "backToOverview")}</button>}
             <div hidden={view !== "accounts"}>
               <Accounts
                 revision={revision}

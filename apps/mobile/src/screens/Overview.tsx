@@ -5,6 +5,7 @@ import { BackHandler, Image, View } from 'react-native';
 import { Text, Button, Divider, IconButton, useTheme } from 'react-native-paper';
 import type { Database } from '@financial-life/data/database';
 import { portfolioOverviewAt, wealthSeries } from '@financial-life/data/portable/reports';
+import { valuationUpdateGroups } from '@financial-life/domain/valuation-updates';
 import { allocationGroups } from '@financial-life/domain/allocation';
 import { today } from '../storage';
 import { confirm, Page, Section, Notice, Field, PrimaryAction, styles, ErrorMessage, EmptyState } from '../components';
@@ -29,7 +30,7 @@ const summaryMoney = (language: import("@financial-life/i18n").AppLanguage, valu
 
 export function Overview({
   db, revision, active, syncBlocked, date, onDateChange,
-  onOpenGuide, onRestoreBackup, onOpenSync, walkthrough, ...actions
+  onOpenGuide, onRestoreBackup, onOpenSync, onUpdateValues, walkthrough, ...actions
 }: PortfolioActions & {
   db: Database;
   revision: number;
@@ -37,6 +38,7 @@ export function Overview({
   syncBlocked: boolean;
   date: string;
   onDateChange: (date: string) => void;
+  onUpdateValues: (date: string) => void;
   onOpenGuide: () => void;
   walkthrough?: OverviewWalkthrough;
   onRestoreBackup: () => void;
@@ -174,7 +176,8 @@ export function Overview({
         ))}
       </View>
     </View>
-    {incomplete && <Button mode="outlined" onPress={() => setDetails({})} contentStyle={{ minHeight: 48 }}>{appText("reviewMissingDataLength", { length: (report.missing.length ?? "") })}</Button>}
+    <Notice>{appText("updateMissingCount", { count: valuationUpdateGroups(report).missingCount })}</Notice>
+    <PrimaryAction onPress={() => onUpdateValues(report.date)}>{appText("updateValues")}</PrimaryAction>
     <Notice>{appText("valuesUseObservationsDatedOnOrBeforeDate", { date: formatDate(appLanguage, date) })}</Notice>
     {groups.length > 0 && <Section title={appText("allocationByExposure")}>
       <AllocationChart groups={groups} complete={report.complete} onSelect={exposure => setDetails({ exposure })} />

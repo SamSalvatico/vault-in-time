@@ -77,7 +77,7 @@ export function historyRange(db: Database, filter: ReportFilter) {
 }
 
 // A request owns its timeline; source records are read once and never cached across requests.
-function timeline(sources: ReturnType<typeof reportSources>, filter: HoldingsFilter) {
+function timeline(sources: ReturnType<typeof reportSources>, filter: HoldingsFilter, includeSnapshotBalances = false) {
   const { accounts, instruments, instrumentById, transactions, prices, snapshots, adjustments } = sources;
   const states = new Map<string, HoldingState>();
   const observedPrices = new Map<string, (typeof prices)[number]>();
@@ -175,6 +175,7 @@ function timeline(sources: ReturnType<typeof reportSources>, filter: HoldingsFil
           accountName: account.name,
           ...balance,
           sourceDate: snapshot?.date ?? null,
+          ...(includeSnapshotBalances && snapshot ? { snapshotBalance: snapshot.balance } : {}),
         });
         sources.push({
           component: `${account.name} · Cash`,
@@ -234,7 +235,7 @@ export function portfolioOverviewAt(db: Database, date: string): PortfolioOvervi
     }
   }
   const canStartWithCash = !sources.accounts.length || sources.accounts.some(account => account.holdsCash);
-  const report = timeline(sources, filter)(date);
+  const report = timeline(sources, filter, true)(date);
   if (firstRecordedDate === null || date < firstRecordedDate) {
     return {
       state: firstRecordedDate === null ? "setup" : "before-history",

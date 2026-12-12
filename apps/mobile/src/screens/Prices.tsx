@@ -20,7 +20,7 @@ import type { SignalTheme } from '../theme';
 const fetchStatus = { success: "priceFetchSuccess", reused: "priceFetchReused", blocked: "priceFetchBlocked", failed: "priceFetchFailed" } as const;
 export type PriceRequest =
   | { kind: 'manual'; observation?: Price; instrumentId?: string; date?: string; fromValuation?: boolean }
-  | { kind: 'fetch' };
+  | { kind: 'fetch'; valuation?: { date: string; instrumentIds: string[] } };
 export type PriceResult = number | 'deleted';
 
 export function PriceHistory({ db, result, onOpen, onPricingSettings, onOpenInstruments }: {
@@ -76,7 +76,7 @@ export function Prices({ db, request, active, onSaved, onReturn, onPricingSettin
   db: Database;
   request: PriceRequest;
   active: boolean;
-  onSaved: (result: PriceResult) => void;
+  onSaved: (result: PriceResult, observations?: Price[]) => void;
   onReturn: () => void;
   onPricingSettings: () => void;
 }) {
@@ -84,14 +84,16 @@ export function Prices({ db, request, active, onSaved, onReturn, onPricingSettin
   const { colors } = useTheme<SignalTheme>();
   const pricing = createPricingSettings(db);
   const manual = request.kind === 'manual' ? request : undefined;
+  const valuation = request.kind === 'fetch' ? request.valuation : undefined;
   const initialInstrument = manual?.observation?.instrumentId ?? manual?.instrumentId ?? '';
   const initialQuote = manual?.observation?.quote ?? '';
-  const [initialDate] = useState(() => manual?.observation?.date ?? manual?.date ?? today());
+  const [initialDate] = useState(() => manual?.observation?.date ?? manual?.date ?? valuation?.date ?? today());
   const [date,setDate]=useState(initialDate);
   const [selected,setSelected]=useState<string[]>([]),[rows,setRows]=useState<FetchRow[]>([]),[review,setReview]=useState<ReturnType<typeof reviewPrices>|null>(null);
+  const [toSave, setToSave] = useState<string[]>([]);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[saveId,setSaveId]=useState(Crypto.randomUUID);
   const [manualInstrument,setManualInstrument]=useState(initialInstrument),[quote,setQuote]=useState(initialQuote);
-  const instruments=listRecords(db,'instruments'),readOnly=replicaStatus(db).blocked;
+  const instruments=listRecords(db,'instruments').filter(item => !valuation || valuation.instrumentIds.includes(item.id)),readOnly=replicaStatus(db).blocked;
   async function run(action:()=>Promise<void>|void,financial=true){if(busy)return;setBusy(true);setError('');try{if(financial)await withFinancialWrite(db,action);else await action();}catch(e){setError(e instanceof DomainError ? e.errors.map(issue => errorText(appLanguage, appText, issue)).join(" ") : appLabel(appText, ErrorMessage(e)));}finally{setBusy(false);}}
   function runForGeneration(generation: string, action: () => void) {
     return run(() => {
@@ -100,7 +102,7 @@ export function Prices({ db, request, active, onSaved, onReturn, onPricingSettin
       action();
     });
   }
-  function invalidate(){setReview(null);setRows([]);}
+  function invalidate(){setReview(null);setRows([]);setToSave([]);}
   const existing = manual && listRecords(db,'prices').find(p => p.instrumentId === manualInstrument && p.date === date);
   const dirty = manual ? quote !== initialQuote || date !== initialDate || manualInstrument !== initialInstrument : !!review?.rows.length;
   function leave() {
@@ -117,9 +119,9 @@ export function Prices({ db, request, active, onSaved, onReturn, onPricingSettin
     return () => subscription.remove();
   }, [active, busy, dirty, manual, onReturn, appText]);
   const back = <Button icon="arrow-left" disabled={busy} onPress={leave} contentStyle={styles.touchTarget}>
-    {appText(manual?.fromValuation ? "backToValuation" : "mobileBackToPrices")}
+    {appText(valuation ? "updateBackToList" : manual?.fromValuation ? "backToValuation" : "mobileBackToPrices")}
   </Button>;
-  const pricingSettings = !manual?.fromValuation && <Action disabled={busy} onPress={() => {
+  const pricingSettings = !valuation && !manual?.fromValuation && <Action disabled={busy} onPress={() => {
     Keyboard.dismiss();
     onPricingSettings();
   }}>{appText("pricingOpenSettings")}</Action>;
@@ -196,15 +198,28 @@ export function Prices({ db, request, active, onSaved, onReturn, onPricingSettin
         <Text>{appText("quotation_740d4c0")} {row.quotation==='percentage'?appText("percentageOfNominalAmount"):appText("eurPerUnit")}</Text>
         <Text selectable>{appText("existing")} {row.existing == null ? appText("none") : <Text style={styles.amount}>{formatExactDecimal(appLanguage, row.existing)}</Text>} {appText("fetched")} <Text style={styles.amount}>{formatExactDecimal(appLanguage, row.quote)}</Text></Text>
         <Text>{appText("actionAction", { action: appLabel(appText, row.action) })}</Text>
+        {valuation && row.action !== 'skip' && <Checkbox.Item color={colors.selection}
+          label={appText(row.action === 'replace' ? 'replaceExistingPrice' : 'savePrice')}
+          status={toSave.includes(row.instrumentId) ? 'checked' : 'unchecked'} disabled={busy}
+          onPress={() => setToSave(previous => previous.includes(row.instrumentId)
+            ? previous.filter(id => id !== row.instrumentId) : [...previous, row.instrumentId])} />}
       </Row>)}
-      <PrimaryAction disabled={busy||readOnly||!review.rows.length} onPress={()=>run(()=>{
+      <PrimaryAction disabled={busy||readOnly||!review.rows.length||(!!valuation&&!toSave.length)} onPress={()=>run(()=>{
         const reviewedDate = review.rows[0]?.date;
         if (!reviewedDate) return;
-        const result=commitPrices(db,reviewedDate,review.rows.map(r=>r.instrumentId),review.token,saveId);
-        onSaved(result.saved);
+        const shown = valuation ? review.rows.filter(row => toSave.includes(row.instrumentId)) : review.rows;
+        const ids = shown.map(row => row.instrumentId);
+        const snapshot = valuation ? reviewPrices(db, reviewedDate, ids) : review;
+        if (valuation && JSON.stringify(snapshot.rows) !== JSON.stringify(shown)) {
+          setReview(reviewPrices(db, reviewedDate, review.rows.map(row => row.instrumentId)));
+          setToSave([]);
+          throw new Error(appText("pricingReviewChanged"));
+        }
+        const result = commitPrices(db, reviewedDate, ids, snapshot.token, saveId);
+        onSaved(result.saved, valuation ? shown.map(({ instrumentId, date, quote }) => ({ instrumentId, date, quote })) : undefined);
       })}>{appText("saveReviewedPrices")}</PrimaryAction>
       <Button mode="outlined" disabled={busy} onPress={() => {
-        if (review.rows.length) confirm(appText, appText("discardChanges"), appText("mobileDiscardQuoteReview"), () => setReview(null));
+        if (review.rows.length) confirm(appText, appText("discardChanges"), appText("mobileDiscardQuoteReview"), () => { setReview(null); setToSave([]); });
         else setReview(null);
       }} contentStyle={styles.touchTarget}>{appText("cancelQuoteReview")}</Button>
     </Section>}

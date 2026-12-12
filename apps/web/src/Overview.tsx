@@ -4,6 +4,7 @@ import { useAppLanguage } from "./AppLanguage.tsx";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { Account, EntryKind, PortfolioOverview, WealthPoint } from "@financial-life/domain/contracts";
 import { displayDate, parseDate } from "@financial-life/domain/input";
+import { valuationUpdateGroups } from "@financial-life/domain/valuation-updates";
 import { samplePortfolio } from "@financial-life/domain/sample-portfolio";
 import { request } from "./api.ts";
 import { useFinancialReadOnly } from "./financial-access.tsx";
@@ -24,7 +25,7 @@ export type OverviewEntry = {
 
 export function Overview({
   active, revision, accounts, samplePortfolioEnabled, setupAccountId, onSelectAccount, onCreateAccount,
-  onEntry, onRestoreBackup, onConnectDevice, onOpen, draftEntries,
+  onEntry, onRestoreBackup, onConnectDevice, onOpen, onUpdateValues, draftEntries,
 }: {
   active: boolean;
   revision: number;
@@ -34,6 +35,7 @@ export function Overview({
   draftEntries: OverviewEntry[];
   onSelectAccount: (id: string) => void;
   onCreateAccount: () => void;
+  onUpdateValues: (report: PortfolioOverview["report"]) => void;
   onEntry: (entry: OverviewEntry) => void;
   onRestoreBackup: () => void;
   onConnectDevice: () => void;
@@ -171,6 +173,10 @@ export function Overview({
           <dd>{money(incomplete ? report.knownSubtotal : report.total)}</dd>
         </dl>
         {incomplete && <p className="overview-incomplete">{appText("valuationIncomplete")}</p>}
+        <div className="report-shortcuts">
+          <button type="button" className="primary" onClick={() => onUpdateValues(report)}>{appText("updateValues")}</button>
+          <span>{appText("updateMissingCount", { count: valuationUpdateGroups(report).missingCount })}</span>
+        </div>
         <div className="overview-breakdown">
           <section aria-labelledby="overview-cash">
             <h3 id="overview-cash">{appText("cash")}</h3>
@@ -184,9 +190,6 @@ export function Overview({
                   </div>
                   {account.value !== null && <strong className="overview-component-value">{money(account.value)}</strong>}
                 </div>
-                {account.value === null && <button type="button" disabled={readOnly}
-                  aria-label={appText("addCashSnapshotForAccountname", { accountName: account.accountName })}
-                  onClick={() => onEntry({ kind: "cash", accountId: account.accountId, date: report.date })}>{appText("addCashSnapshot")}</button>}
               </li>)}
             </ul>}
             {report.cash.length > assetPreviewLimit && <p>
@@ -209,9 +212,6 @@ export function Overview({
                   </div>
                   {holding.value !== null && <strong className="overview-component-value">{money(holding.value)}</strong>}
                 </div>
-                {holding.value === null && <button type="button" disabled={readOnly}
-                  aria-label={appText("addPriceForInstrumentnameInAccountname", { instrumentName: holding.instrumentName, accountName: holding.accountName })}
-                  onClick={() => onEntry({ kind: "prices", instrumentId: holding.instrumentId, date: report.date })}>{appText("addPriceObservation")}</button>}
               </li>)}
             </ul>}
             {holdings.length > assetPreviewLimit && <p>

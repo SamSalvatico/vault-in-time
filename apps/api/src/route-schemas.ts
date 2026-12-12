@@ -80,7 +80,8 @@ const required = {
 export function rowSchema(kind: Collection, patch = false) {
   return {
     type: "object",
-    properties: fields[kind],
+    properties: patch && (kind === "cash" || kind === "prices")
+      ? { ...fields[kind], expectedAmount: decimal } : fields[kind],
     required: patch ? [] : required[kind],
     additionalProperties: false,
     minProperties: 1,

@@ -26,7 +26,7 @@ const { transformSync } = expoRequire('@babel/core');
 
 const backListeners = new Set<() => boolean>();
 const appFiles = new Set([
-  'WalkthroughUI', 'useWalkthrough', 'Editor', 'GetStarted', 'Overview', 'Records', 'Prices', 'Settings', 'GuideReplacementChoice', 'Welcome',
+  'WalkthroughUI', 'useWalkthrough', 'Editor', 'GetStarted', 'Overview', 'UpdateValues', 'Records', 'Prices', 'Settings', 'GuideReplacementChoice', 'Welcome',
 ]);
 
 function load(screen: string, modules: Record<string, unknown> = {}, cache = new Map<string, unknown>()) {
@@ -379,6 +379,37 @@ test('a running quote fetch keeps the price date fixed through review and save',
   assert.deepEqual(listRecords(db, 'prices'), [
     { instrumentId: instrument.id, date: '2026-11-01', quote: '123.45' },
   ]);
+});
+
+test('Update values passes the valuation date to cached quote review and waits for a save selection', async t => {
+  const { db, mount } = mobileFixture(t);
+  const account = createMetadata(db, 'accounts', { name: 'Broker', institution: 'Example', kind: 'broker', holdsCash: false });
+  const instruments = ['Available ETF', 'Unavailable ETF'].map((name, index) => createMetadata(db, 'instruments', {
+    name, assetType: 'etf', quotation: 'per-unit', eodhdTicker: 'TEST' + index, eodhdExchange: 'MI', eodhdQuotationConfirmed: true,
+  }));
+  saveBatch(db, { kind: 'transactions', rows: instruments.map(({ id: instrumentId }) => ({
+    accountId: account.id, instrumentId, date: '2026-10-25', action: 'buy', quantity: '1', quote: '10', fee: '0',
+  })) });
+  db.exec('DELETE FROM prices');
+  createPricingSettings(db).saveLocalKey('fixture-key');
+  await fetchPrices(db, [instruments[0].id], '2026-11-01', 0, async () => ({ date: '2026-11-01', quote: '15' }));
+
+  const tree = mount();
+  press(tree, 'Update values');
+  press(tree, 'Fetch quotes');
+  assert.equal(tree.root.findByType('Field').props.value, '2026-11-01');
+  for (const checkbox of tree.root.findAllByType('Checkbox')) act(() => checkbox.props.onPress());
+  await act(async () => findAction(tree, 'Review cached quotes offline').props.onPress());
+  assert.equal(findAction(tree, 'Save reviewed prices').props.disabled, true);
+  assert.deepEqual(listRecords(db, 'prices'), []);
+  const selection = tree.root.findAllByType('Checkbox').find((node: any) => node.props.label === 'Save price');
+  assert.ok(selection);
+  act(() => selection.props.onPress());
+  await act(async () => findAction(tree, 'Save reviewed prices').props.onPress());
+  assert.deepEqual(listRecords(db, 'prices'), [{ instrumentId: instruments[0].id, date: '2026-11-01', quote: '15' }]);
+  assert.match(output(tree), /Saved this visit/);
+  assert.match(output(tree), /1 missing value/);
+  assert.ok(findAction(tree, 'Add price · Unavailable ETF'));
 });
 
 test('empty record types use the shared empty state with their own add action', t => {

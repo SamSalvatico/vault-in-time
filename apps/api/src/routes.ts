@@ -69,13 +69,16 @@ export function mutationRoutes(app: FastifyInstance, db: Database.Database, kind
   app.patch(
     path + suffix,
     { schema: { body: rowSchema(kind, true) } },
-    async (request) =>
-      mutateRecord(
+    async (request) => {
+      const { expectedAmount, ...patch } = request.body as Record<string, unknown>;
+      return mutateRecord(
         db,
         kind,
         keys(request.params as Record<string, string>),
-        request.body as Record<string, unknown>,
-      ),
+        patch,
+        typeof expectedAmount === "string" ? expectedAmount : undefined,
+      );
+    },
   );
   app.delete(path + suffix, async (request, reply) => {
     mutateRecord(db, kind, keys(request.params as Record<string, string>));
