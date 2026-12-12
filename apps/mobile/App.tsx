@@ -12,6 +12,9 @@ import {Sync} from './src/screens/Sync';
 import {mobileSync,openCompanionDatabase} from './src/sync/runtime';
 import { ledgerTheme, signal } from './src/theme';
 import { Overview } from './src/screens/Overview';
+import { UpdateValues } from './src/screens/UpdateValues';
+import type { CashSnapshot, EntryRow, Price } from '@financial-life/domain/contracts';
+import { rememberObservations } from '@financial-life/domain/valuation-updates';
 import { GetStarted } from './src/screens/GetStarted';
 import { Welcome } from './src/screens/Welcome';
 import { Records } from './src/screens/Records';
@@ -67,6 +70,8 @@ function Companion(){
   const [startup,setStartup]=useState<Startup>({}),[revision,setRevision]=useState(0),[edit,setEdit]=useState<EditRequest|null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [overviewDate, setOverviewDate] = useState(today);
+  const [updateDate, setUpdateDate] = useState<string>();
+  const [visitObservations, setVisitObservations] = useState<Map<string, EntryRow>>(new Map());
   const [savedTransactionId, setSavedTransactionId] = useState<string>();
   const [normalScreen, setScreen] = useState<Screen>('overview');
   const [priceRequest, setPriceRequest] = useState<PriceRequest | null>(null);
@@ -91,7 +96,7 @@ function Companion(){
   const currentEdit = edit ?? guideEdit;
   useEffect(() => { setStartup(openRecords()); }, []);
   useEffect(() => {
-    if (covered || edit || (priceRequest && !priceSettingsOpen)) return;
+    if (covered || updateDate || edit || (priceRequest && !priceSettingsOpen)) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (priceSettingsOpen) setPriceSettingsOpen(false);
       else if (position) guide.requestExit();
@@ -102,9 +107,9 @@ function Companion(){
       return true;
     });
     return () => subscription.remove();
-  }, [screen, isSettingsPage, edit, priceRequest, priceSettingsOpen, pickerOpen, position, covered, startup.welcome, guide.requestExit]);
+  }, [screen, isSettingsPage, updateDate, edit, priceRequest, priceSettingsOpen, pickerOpen, position, covered, startup.welcome, guide.requestExit]);
   const available = useRef(false);
-  available.current = !covered && !startup.welcome && !currentEdit && !priceRequest;
+  available.current = !covered && !startup.welcome && !currentEdit && !priceRequest && !updateDate;
   const openedAt = useRef(Date.now());
   useEffect(() => { if (!covered) openedAt.current = Date.now(); }, [covered]);
   useEffect(() => {
@@ -149,7 +154,12 @@ function Companion(){
     <Welcome onStart={() => leaveWelcome('getting-started')} onRestoreBackup={() => leaveWelcome('transfer')}
       onOpenSync={() => leaveWelcome('sync')} onExplore={() => leaveWelcome('overview')}/>
   </View>;
-  const editorHidden = !!currentEdit || !!priceRequest || priceSettingsOpen;
+  const visitHidden = !!currentEdit || !!priceRequest || priceSettingsOpen;
+  const editorHidden = visitHidden || !!updateDate;
+  function savedObservations(records: (CashSnapshot | Price)[]) {
+    setVisitObservations(previous => rememberObservations(previous, records));
+    changed();
+  }
   const draft = guide.run?.draft;
   const picking = pickerOpen && !position;
   return <>
@@ -180,10 +190,11 @@ function Companion(){
       priceSettingsOpen && { display: 'none' }]}>
       <Prices db={db} request={priceRequest} active={!covered && !priceSettingsOpen}
         onPricingSettings={() => setPriceSettingsOpen(true)} onReturn={() => setPriceRequest(null)}
-        onSaved={result => {
+        onSaved={(result, prices) => {
+          if (updateDate && prices) savedObservations(prices);
+          else changed();
           if (screen === 'records') setPriceResult(result);
           setPriceRequest(null);
-          changed();
         }}/>
     </View>}
     {priceSettingsOpen && <View style={[styles.grow, { paddingBottom: insets.bottom }]}>
@@ -192,6 +203,12 @@ function Companion(){
         <Appbar.Content title={appText(settingsTitles.pricing)} />
       </Appbar.Header>
       <PricingSettings db={db} onChanged={changed} />
+    </View>}
+    {updateDate && <View style={[styles.grow, { paddingBottom: insets.bottom }, visitHidden && { display: 'none' }]}>
+      <UpdateValues db={db} date={updateDate} revision={revision} saved={visitObservations} active={!covered && !visitHidden}
+        readOnly={syncBlocked} onExit={() => setUpdateDate(undefined)} onSaved={savedObservations}
+        onQuotes={instrumentIds => setPriceRequest({ kind: 'fetch', valuation: { date: updateDate, instrumentIds } })}
+        onTransaction={() => setEdit({ kind: 'transactions', prefill: { date: updateDate } })} />
     </View>}
     <View style={[styles.grow,editorHidden?{display:'none'}:undefined]}>
     {!position && <Appbar.Header mode="small" elevated={false} style={{backgroundColor:theme.colors.background}}>
@@ -211,6 +228,7 @@ function Companion(){
         <View style={[styles.grow,screen!=='overview'?{display:'none'}:undefined]}>
           <Overview key={position ? 'walkthrough' : 'portfolio'} db={db} revision={revision} active={screen==='overview'&&!editorHidden&&!position&&!picking} syncBlocked={syncBlocked}
             date={overviewDate} onDateChange={setOverviewDate}
+            onUpdateValues={date => { setVisitObservations(new Map()); setUpdateDate(date); }}
             walkthrough={position ? { preview: guide.run?.preview, reviewing: position.target === 'preview',
               onKeep: guide.keep, onDelete: guide.discard, onAddCash: guide.addCash } : undefined}
             onOpenGuide={openGuide}

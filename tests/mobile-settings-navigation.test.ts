@@ -118,6 +118,8 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     '@financial-life/i18n': localization,
     './src/transfer': { pruneStagedExports() {} },
     './src/screens/Overview': { Overview: 'Overview' },
+    './src/screens/UpdateValues': {},
+    '@financial-life/domain/valuation-updates': {},
     './src/useWalkthrough': { useWalkthrough: () => ({ editRequest: () => undefined }) },
     './src/WalkthroughUI': {}, './src/walkthrough': {},
     './src/screens/GetStarted': { GetStarted: 'GetStarted' }, '../guide-draft': guideDraft,
