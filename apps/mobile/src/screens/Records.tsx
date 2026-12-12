@@ -81,8 +81,14 @@ export function Records({ db, onEdit, savedTransactionId, onDismissSave, guide, 
       if('institution' in row)return {row,title:row.name,detail:`${row.institution} · ${appLanguage === "en" ? row.kind : appText(row.kind === "bank" ? "bank" : "broker")}${row.holdsCash ? " · " + appText("recordCashEnabled") : ""}`};
       if('assetType' in row)return {row,title:row.name,detail:`${appLanguage === "en" ? row.assetType : appText(({ stock: "assetStock", bond: "assetBond", etf: "assetEtf", fund: "assetFund", certificate: "assetCertificate", etc: "assetEtc", etn: "assetEtn" } as const)[row.assetType])} · ${appLanguage === "en" ? row.quotation : appText(row.quotation === "percentage" ? "quotationPercent" : "quotationPerUnit")}${row.isin?' · '+row.isin:''}`};
       if('balance' in row)return {row,title:name(row.accountId),detail:`${formatDate(appLanguage, row.date)} · ${formatExactDecimal(appLanguage, row.balance)} EUR`};
-      return {row,title:name(row.instrumentId),detail:`${formatDate(appLanguage, row.date)} · ${appLanguage === "en" ? row.action : appText(({ buy:"tradeBuy", sell:"tradeSell", redemption:"tradeRedemption" } as const)[row.action])} ${formatExactDecimal(appLanguage, row.quantity)} · ${name(row.accountId)}`};
-    }).filter(item=>JSON.stringify(item).toLowerCase().includes(search.toLowerCase()));
+      const trade = {
+        date: formatDate(appLanguage, row.date),
+        action: appLanguage === "en" ? row.action : appText(({ buy:"tradeBuy", sell:"tradeSell", redemption:"tradeRedemption" } as const)[row.action]),
+        quantity: formatExactDecimal(appLanguage, row.quantity),
+        account: name(row.accountId),
+      };
+      return {row,title:name(row.instrumentId),detail:`${trade.date} · ${trade.action} ${trade.quantity} · ${trade.account}`,trade};
+    }).filter(({row,title,detail}) => JSON.stringify({row,title,detail}).toLowerCase().includes(search.toLowerCase()));
     const saved = kind === 'transactions' && !!savedTransactionId;
     const hiddenBySearch = saved && !!search && !rows.some(({row}) => 'id' in row && row.id === savedTransactionId);
     function selection(row: RecordMap[Editable]) {
@@ -112,9 +118,14 @@ export function Records({ db, onEdit, savedTransactionId, onDismissSave, guide, 
         {!hiddenBySearch && <Action onPress={() => changeSearch('')}>{appText("clearSearch")}</Action>}
       </EmptyState>}
       {rows.length > 0 && <Text variant="titleLarge" accessibilityRole="header">{kindLabel} · {rows.length}</Text>}
-      {rows.slice(0,limit).map(({row,title,detail}) => {
+      {rows.slice(0,limit).map(({row,title,detail,trade}) => {
         const candidate = selection(row);
-        return <Row key={'id' in row?row.id:row.accountId+row.date} title={title} detail={detail} selectable={!guide}>
+        return <Row key={'id' in row?row.id:row.accountId+row.date} title={title} detail={trade ? undefined : detail}
+          detailStyle={kind === 'cash' ? styles.amountSmall : undefined} selectable={!guide}>
+          {trade && <Text selectable={!guide}>
+            <Text style={styles.amountSmall}>{trade.date}</Text>{' · '}{trade.action}{' '}
+            <Text style={styles.amount}>{trade.quantity}</Text>{' · '}{trade.account}
+          </Text>}
           {candidate && guide ? <WalkthroughHighlight><Action onPress={() => guide.onSelect(candidate)}
             label={appText('guideUseNamed', { name: title })}>{appText('guideUseRecord')}</Action></WalkthroughHighlight>
             : <Action disabled={!!guide} onPress={guide ? undefined : () => onEdit({kind,row})}>{appText("viewAndEdit")}</Action>}

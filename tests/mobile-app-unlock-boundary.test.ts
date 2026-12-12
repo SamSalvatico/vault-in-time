@@ -66,6 +66,7 @@ function harness(dark = false) {
   return {
     Boundary: exports.AppUnlock,
     theme,
+    figureStyle: load('components.tsx').styles.amount,
     Field: () => load('components.tsx').Field,
     SearchChoice: () => load('components.tsx').SearchChoice,
     emit: (event: string, value?: string) => listeners.get(event)?.forEach(callback => callback(value)),
@@ -110,6 +111,18 @@ test('dark mode keeps text actions neutral and uses Signal yellow for primary ac
   assert.equal(colors.primaryContainer, '#f4d53f');
   assert.equal(colors.selection, '#f4d53f');
   assert.equal(harness().theme.colors.selection, '#303743');
+});
+
+test('Android typography uses distinct faces for headings, controls, and financial figures', () => {
+  for (const dark of [false, true]) {
+    const { theme, figureStyle } = harness(dark);
+    assert.equal(theme.fonts.headlineLarge.fontFamily, 'Bricolage Grotesque');
+    assert.equal(theme.fonts.titleLarge.fontFamily, 'Bricolage Grotesque');
+    assert.equal(theme.fonts.bodyMedium.fontFamily, 'Commissioner');
+    assert.equal(theme.fonts.labelLarge.fontFamily, 'Commissioner');
+    assert.equal(figureStyle.fontFamily, 'Spline Sans Mono');
+    assert.deepEqual(figureStyle.fontVariant, ['tabular-nums']);
+  }
 });
 
 test('a date field shows its complete label outside the control and calendar button', async () => {

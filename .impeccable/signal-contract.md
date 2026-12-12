@@ -11,7 +11,9 @@ Make financial records easy to find, compare, and correct. Keep financial facts 
 
 ## OWN-WORLD
 
-Graphite navigation, yellow primary actions, neutral data headings, white working surfaces, and rounded geometry form Signal. Desktop bundles Bricolage Grotesque, Commissioner, and Spline Sans Mono. Panels use approximately 16px web or 16dp native corners. Controls use approximately 10px or 10dp corners. Warning and error states stay distinct from brand yellow.
+Graphite navigation, yellow primary actions, neutral data headings, white working surfaces, and rounded geometry form Signal. Use the approved palette and tabular figures. Desktop and Android bundle Bricolage Grotesque, Commissioner, and Spline Sans Mono. Panels use approximately 16px web or 16dp native corners. Controls use approximately 10px or 10dp corners. Warning and error states stay distinct from brand yellow.
+
+See the [approved Android type roles](../apps/mobile/.impeccable/surfaces/src-screens-records-tsx.md#typography).
 
 ## STORY
 
