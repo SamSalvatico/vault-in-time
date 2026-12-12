@@ -1,6 +1,6 @@
 import { type Translator } from "@financial-life/i18n";
 import { useAppLanguage } from "./AppLanguage";
-import { ScrollView, StyleSheet, View, Alert, Keyboard, KeyboardAvoidingView, Platform, FlatList, Modal } from 'react-native';
+import { ScrollView, StyleSheet, View, Alert, Keyboard, KeyboardAvoidingView, Platform, FlatList, Modal, type TextStyle } from 'react-native';
 import { Button, Text, TextInput, useTheme, RadioButton } from 'react-native-paper';
 import { useContext, useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { dateForPicker, dateFromPicker } from './dates';
 import { AppUnlockContext } from './app-unlock-context';
 import { signal, space, type SignalTheme } from './theme';
 export const money=(value: string|null|undefined)=>value==null?'Unknown':new Decimal(value).toFixed(2)+' EUR';
+const figure = { fontFamily: signal.figureFont, fontVariant: ['tabular-nums'] } satisfies TextStyle;
 export const styles = StyleSheet.create({
   page: { padding: space('5'), gap: space('4'), paddingBottom: space('6') },
   pageColumn: { width: '100%', maxWidth: 720, alignSelf: 'center' },
@@ -19,7 +20,9 @@ export const styles = StyleSheet.create({
   panel: { borderRadius: signal.panelRadius },
   grow: { flex: 1 },
   actions: { flexDirection: 'row', gap: space('2'), flexWrap: 'wrap', marginTop: space('2') },
-  amount: { fontVariant: ['tabular-nums'] },
+  amount: { ...figure, fontSize: 14, lineHeight: 20, fontWeight: '500' },
+  amountSmall: { ...figure, fontSize: 12, lineHeight: 16, fontWeight: '400' },
+  amountLarge: { ...figure, fontSize: 22, lineHeight: 28, fontWeight: '600' },
   field: { marginVertical: space('1'), backgroundColor: 'transparent' },
   fieldOutline: { borderRadius: signal.inputRadius },
   touchTarget: { minHeight: 48 },
@@ -65,7 +68,7 @@ export function Field({label,value,onChange,disabled=false,decimal=false,secret=
       ...(date==='optional'?{neutralButton:{label:appText("datePickerClear"),textColor:theme.colors.primary},onNeutralButtonPress:()=>onChange('')}:{}),
     });
   }
-  const input=<TextInput mode="outlined" outlineStyle={styles.fieldOutline} label={date ? undefined : label} accessibilityLabel={label} error={Boolean(validationError)} accessibilityHint={validationError} value={value} disabled={disabled} onChangeText={onChange} right={date&&!disabled?<TextInput.Icon icon="calendar-outline" accessibilityLabel={appText("openCalendarForLabel", { label: label })} forceTextInputFocus={false} hitSlop={4} onPress={openCalendar}/>:undefined} keyboardType={decimal?(Platform.OS==='ios'?'numbers-and-punctuation':'numeric'):'default'} secureTextEntry={secret} autoCapitalize="none" autoCorrect={false} multiline={multiline} style={[styles.field,date&&styles.grow]}/>;
+  const input=<TextInput mode="outlined" outlineStyle={styles.fieldOutline} label={date ? undefined : label} accessibilityLabel={label} error={Boolean(validationError)} accessibilityHint={validationError} value={value} disabled={disabled} onChangeText={onChange} right={date&&!disabled?<TextInput.Icon icon="calendar-outline" accessibilityLabel={appText("openCalendarForLabel", { label: label })} forceTextInputFocus={false} hitSlop={4} onPress={openCalendar}/>:undefined} keyboardType={decimal?(Platform.OS==='ios'?'numbers-and-punctuation':'numeric'):'default'} secureTextEntry={secret} autoCapitalize="none" autoCorrect={false} multiline={multiline} style={[styles.field,date&&styles.grow]} contentStyle={date||decimal?figure:undefined}/>;
   if (!date) return input;
   return <View>
     <Text variant="labelLarge" importantForAccessibility="no">{label}</Text>
@@ -81,7 +84,7 @@ export function Choice({label,value,options,onChange}:{label:string;value:string
   const { colors } = useTheme<SignalTheme>();
   return <View style={{gap:4}}><Text variant="labelLarge">{label}</Text><RadioButton.Group value={value} onValueChange={onChange}>{options.map(option=><RadioButton.Item key={option.value} label={option.label} value={option.value} color={colors.selection} style={{minHeight:48}} labelStyle={{flexShrink:1}} position="leading"/>)}</RadioButton.Group>{options.length===0&&<Text>{appText("createARecordFirst")}</Text>}</View>;
 }
-export function Row({title,detail,children,selectable=true}:{title:string;detail?:string;children?:ReactNode;selectable?:boolean}) {const theme=useTheme();return <View style={[styles.panel, {backgroundColor:theme.colors.surface}]}><View style={styles.item}><Text variant="titleMedium">{title}</Text>{detail&&<Text selectable={selectable}>{detail}</Text>}{children}</View></View>;}
+export function Row({title,detail,detailStyle,children,selectable=true}:{title:string;detail?:string;detailStyle?:TextStyle;children?:ReactNode;selectable?:boolean}) {const theme=useTheme();return <View style={[styles.panel, {backgroundColor:theme.colors.surface}]}><View style={styles.item}><Text variant="titleMedium">{title}</Text>{detail&&<Text selectable={selectable} style={detailStyle}>{detail}</Text>}{children}</View></View>;}
 export function Notice({ children, error = false, tone = 'neutral', live = false }: {
   children: ReactNode;
   error?: boolean;

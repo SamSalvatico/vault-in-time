@@ -11,7 +11,7 @@ Make financial records easy to find, compare, and correct. Keep financial facts 
 
 ## OWN-WORLD
 
-Graphite navigation, yellow primary actions, neutral data headings, white working surfaces, and deliberate rounded geometry form Signal. Use the approved palette, platform sans-serif type, and tabular figures. Panels use approximately 16px web or 16dp native corners. Controls use approximately 10px or 10dp corners. Warning and error states stay distinct from brand yellow.
+Graphite navigation, yellow primary actions, neutral data headings, white working surfaces, and deliberate rounded geometry form Signal. Use the approved palette and tabular figures. Web uses platform sans-serif. Android bundles Bricolage Grotesque, Commissioner, and Spline Sans Mono for the [approved type roles](../apps/mobile/.impeccable/surfaces/src-screens-records-tsx.md#typography). Panels use approximately 16px web or 16dp native corners. Controls use approximately 10px or 10dp corners. Warning and error states stay distinct from brand yellow.
 
 ## STORY
 

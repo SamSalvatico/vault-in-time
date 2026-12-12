@@ -60,7 +60,7 @@ export function PriceHistory({ db, result, onOpen, onPricingSettings, onOpenInst
         const date = formatDate(language, observation.date);
         const quote = formatExactDecimal(language, observation.quote);
         const amount = instrument?.quotation === 'percentage' ? quote + '%' : quote + ' ' + t("eurPerUnit");
-        return <Row key={observation.instrumentId + ':' + observation.date} title={name} detail={date}>
+        return <Row key={observation.instrumentId + ':' + observation.date} title={name} detail={date} detailStyle={styles.amountSmall}>
           <Text selectable style={styles.amount}>{amount}</Text>
           <Action label={t("mobileEditPrice", { name, date })} disabled={readOnly}
             onPress={() => onOpen({ kind: 'manual', observation })}>{t("viewAndEdit")}</Action>
@@ -130,7 +130,7 @@ export function Prices({ db, request, active, onSaved, onReturn, onPricingSettin
     <Section title={appText("manualPriceObservation")}>
       {manual.observation ? <>
         <Text variant="titleMedium">{instruments.find(instrument => instrument.id === initialInstrument)?.name ?? initialInstrument}</Text>
-        <Text selectable>{formatDate(appLanguage, initialDate)}</Text>
+        <Text selectable style={styles.amountSmall}>{formatDate(appLanguage, initialDate)}</Text>
       </> : <>
         <SearchChoice label={appText("instrument")} value={manualInstrument} onChange={setManualInstrument} options={instruments.map(i=>({label:i.name,value:i.id}))}/>
         {dateField}
@@ -191,9 +191,11 @@ export function Prices({ db, request, active, onSaved, onReturn, onPricingSettin
     })}</Notice>)}
     {review&&<Section title={appText("quoteReview")}>
       {!review.rows.length&&<Notice>{appText("noMatchingCachedQuotesFetchQuotesForThis")}</Notice>}
-      {review.rows.map(row=><Row key={row.instrumentId} title={row.name} detail={`${row.ticker}.${row.exchange} · ${formatDate(appLanguage, row.date)}`}>
+      {review.rows.map(row=><Row key={row.instrumentId} title={row.name} detail={`${row.ticker}.${row.exchange} · ${formatDate(appLanguage, row.date)}`}
+        detailStyle={styles.amountSmall}>
         <Text>{appText("quotation_740d4c0")} {row.quotation==='percentage'?appText("percentageOfNominalAmount"):appText("eurPerUnit")}</Text>
-        <Text selectable>{appText("existing")} {row.existing == null ? appText("none") : formatExactDecimal(appLanguage, row.existing)} {appText("fetched")} {formatExactDecimal(appLanguage, row.quote)}</Text><Text>{appText("actionAction", { action: appLabel(appText, row.action) })}</Text>
+        <Text selectable>{appText("existing")} {row.existing == null ? appText("none") : <Text style={styles.amount}>{formatExactDecimal(appLanguage, row.existing)}</Text>} {appText("fetched")} <Text style={styles.amount}>{formatExactDecimal(appLanguage, row.quote)}</Text></Text>
+        <Text>{appText("actionAction", { action: appLabel(appText, row.action) })}</Text>
       </Row>)}
       <PrimaryAction disabled={busy||readOnly||!review.rows.length} onPress={()=>run(()=>{
         const reviewedDate = review.rows[0]?.date;

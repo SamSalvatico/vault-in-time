@@ -153,7 +153,7 @@ The same visual language serves the responsive web application, native Android c
 
 - Graphite navigation, neutral headers, and yellow primary actions.
 - Defined panels with compact, labelled controls.
-- Platform sans-serif typography and tabular financial figures.
+- Platform sans-serif on web and distinct Android faces for headings, controls, and tabular figures.
 - Visible observation dates, financial context, and keyboard focus.
 
 This reference replaces The Calm Ledger visual rules. The frontmatter records implemented roles. The canonical values live in [tokens.json](../packages/design/tokens.json). Web and the User Guide use CSS properties generated from that file. Android maps the same tokens to React Native Paper and keeps platform type sizes.
@@ -188,13 +188,15 @@ Native `primaryContainer` and `secondaryContainer` use Signal Yellow. Native `pr
 
 ## Typography
 
-**Body Font:** platform sans-serif. Web uses the frontmatter system stack. Native uses React Native Paper's platform type roles.
+**Web typography** uses the frontmatter system stack.
+
+**Android typography** uses React Native Paper's type roles. The app bundles Bricolage Grotesque at 600 and 700 for headlines and large titles, and Commissioner for body copy, labels, and controls. Spline Sans Mono supports financial figures, observation dates, and numeric inputs. The three faces are available offline.
 
 Use the headline and title roles for page and section headings. Labels use label weight; field values keep regular weight.
 Small and caption roles support table headings, dates, and secondary details. Web paragraphs have a maximum measure of 76ch; task introductions use 65ch.
 Financial figures use tabular numerals. Numeric table cells and their headings align to the right.
 The wide web rail uses the Minted Moment coin and a 176 px vector wordmark. The compact header uses the reduced coin and VIT. See the [brand kit](../docs/brand/vault-in-time/README.md).
-Native tracked assets use the headlineLarge role at weight 700; breakdown values use titleMedium.
+Native tracked assets use Spline Sans Mono at 22 sp and weight 600. Breakdown values use the 14 sp figure role.
 
 **The Figure Rule.** Keep exact financial values readable and selectable. Do not replace unknown values with zero.
 

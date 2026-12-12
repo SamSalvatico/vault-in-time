@@ -33,7 +33,7 @@ export function Welcome({ onStart, onExplore, ...recovery }: RecoveryActions & {
     <View style={[styles.panel, { backgroundColor: signal.graphite, padding: space('5'), gap: space('3') }]}>
       <Image source={require('../../assets/brand/vault-in-time-symbol-white.png')} accessible={false}
         resizeMode="contain" style={{ width: 52, height: 52, marginBottom: space('2') }}/>
-      <Text variant="headlineLarge" accessibilityRole="header" accessibilityLabel={title} style={{ color: signal.onGraphite }}>
+      <Text variant="displayLarge" accessibilityRole="header" accessibilityLabel={title} style={{ color: signal.onGraphite }}>
         {title.replace('Vault In Time', 'Vault\u00a0In\u00a0Time')}
       </Text>
       <Text variant="bodyLarge" style={{ color: signal.navigationText }}>{t('mobileWelcomePurpose')}</Text>

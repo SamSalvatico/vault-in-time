@@ -144,14 +144,14 @@ components:
 <!-- impeccable:design-map -->
 Name: Vault In Time
 Colors: primary: primary #f4d53f; neutral: graphite #20232b; semantic: success #24623e; primary: primary-hover #e5c62c; neutral: action-ink #303743; neutral: ink #20232b; neutral: muted #596171 (+33 more in the sidecar)
-Fonts: -apple-system (headline, title, body, label, small, caption, figure)
+Fonts: web system stack. Android uses Bricolage Grotesque for headlines, Commissioner for UI text, and Spline Sans Mono for financial figures.
 Spacing: 1 0.25rem, 2 0.5rem, 3 0.75rem, 4 1rem, 5 1.5rem, 6 2rem, 7 3rem
 Radius: input 10px, control 10px, panel 16px, navigation 12px, badge 6px
 North Star: "Signal"
 
 The [Vault In Time brand kit](docs/brand/vault-in-time/README.md) records the coin, vector lettering, and platform exports.
 Use Vault In Time in full UI labels, VIT in compact headers, and `vault-in-time` in new technical paths.
-The custom lettering stays in the wordmark. Keep platform sans-serif for controls and tabular figures.
+The custom lettering stays in the wordmark. Keep financial figures tabular. Apply the Android type roles in [the native theme](apps/mobile/src/theme.ts).
 Rules:
 - The Meaning Rule. Brand yellow identifies primary actions, selection, and key financial figures.
 - The Figure Rule. Keep exact financial values readable and selectable.

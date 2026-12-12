@@ -2,7 +2,7 @@
 version: 1
 slug: "src-screens-records-tsx"
 primary_target: "src/screens/Records.tsx"
-related_targets: ["src/screens/Prices.tsx","App.tsx"]
+related_targets: ["src/screens/Prices.tsx","src/theme.ts","App.tsx"]
 ---
 
 # Android Records and Prices
@@ -24,3 +24,9 @@ Direction approved on 2026-12-12.
 - Start with all saved observations, newest first. Offer a filter by instrument.
 - Editing a saved observation keeps its instrument and date. Fetching and reviewing quotes keeps the review tied to the requested date.
 - Ask before discarding an unfinished manual entry or quote review. Pricing Settings preserves work in memory and returns to the same task.
+
+## Typography
+
+- Use Bricolage Grotesque for displays, headlines, and large titles. Use Commissioner for body copy, labels, and controls.
+- Use Spline Sans Mono for financial figures, observation dates, and numeric inputs. Keep values selectable and preserve system text scaling.
+- Bundle the fonts with the Android build so they are available at launch and offline.
