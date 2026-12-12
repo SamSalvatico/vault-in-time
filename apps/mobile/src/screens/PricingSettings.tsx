@@ -7,6 +7,7 @@ import { useAppLanguage } from "../AppLanguage";
 import { useAppUnlock } from "../AppUnlock";
 import { Action, Field, Notice, Page, PrimaryAction, Section, confirm } from "../components";
 import { mobileSync } from "../sync/runtime";
+import { readConfiguration, saveConfiguration } from "../storage";
 
 export function PricingSettings({ db, onChanged }: { db: Database; onChanged: () => void }) {
   const { language, t } = useAppLanguage();
@@ -16,15 +17,17 @@ export function PricingSettings({ db, onChanged }: { db: Database; onChanged: ()
   const settings = createPricingSettings(db);
   const sync = mobileSync(db);
   const status = settings.status();
+  const { staleDays } = readConfiguration(db);
   const share = sync.pricingShareStatus();
   const [key, setKey] = useState("");
   const [gap, setGap] = useState(String(status.priceDateGapDays));
+  const [stale, setStale] = useState(String(staleDays));
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
-  const [field, setField] = useState<"key" | "gap">();
+  const [field, setField] = useState<"key" | "gap" | "stale">();
 
-  async function save(action: () => void | Promise<void>, input?: "key" | "gap" | "share") {
+  async function save(action: () => void | Promise<void>, input?: "key" | "gap" | "stale" | "share") {
     if (busy || cover.current) return;
     setBusy(true);
     setError("");
@@ -34,7 +37,7 @@ export function PricingSettings({ db, onChanged }: { db: Database; onChanged: ()
     catch (failure) {
       setError(failure instanceof DomainError ? failure.errors.map(issue => errorText(language, t, issue)).join(" ") :
         t(input === "share" ? "pricingShareRetry" : "pricingSettingsError"));
-      if (input === "key" || input === "gap") setField(input);
+      if (input !== "share") setField(input);
     } finally { setBusy(false); onChanged(); }
   }
 
@@ -66,6 +69,13 @@ export function PricingSettings({ db, onChanged }: { db: Database; onChanged: ()
       <Notice>{t("pricingGapHelp")}</Notice>
       {field === "gap" && error && <Notice error>{error}</Notice>}
       <Action disabled={busy || gap === String(status.priceDateGapDays)} onPress={() => void save(() => settings.saveGap(parsePriceDateGap(gap)), "gap")}>{t("pricingSaveGap")}</Action>
+      <Field label={t("reviewStalePriceThresholdDays")} decimal value={stale} validationError={field === "stale" ? error : undefined}
+        onChange={value => { setStale(value); setSaved(false); if (field === "stale") setError(""); }} />
+      <Notice>{t("theseSettingsStayOnThisPhoneDuringImport")}</Notice>
+      {field === "stale" && error && <Notice error>{error}</Notice>}
+      <Action disabled={busy || stale === String(staleDays)} onPress={() => void save(() => {
+        saveConfiguration(db, { priceDateGapDays: settings.gap(), staleDays: parsePriceDateGap(stale) });
+      }, "stale")}>{t("saveLocalConfiguration")}</Action>
     </Section>
     {share.available && <Section title={t("pricingShareTitle")}>
       {share.state !== "unchecked" && <Notice>{t(share.state === "conflict" ? "pricingShareConflict" : share.state === "unavailable" ? "pricingShareUnavailable" :

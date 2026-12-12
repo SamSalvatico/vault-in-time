@@ -23,7 +23,9 @@ On native mobile, inspect tracked assets, investment and cash values, holdings, 
 
 Desktop navigation groups Portfolio, Records, and Manage and shows the full wordmark. Compact headers show the reduced coin and VIT beside Menu. Reports lead with date filters, starting and ending values, and wealth change. Yellow marks the ending value outside the chart.
 
-Native Overview leads with the valuation-date control, tracked financial assets, and the investment/cash breakdown. Holdings and cash by account follow. Keep the labelled Overview, Records, Prices, and Settings tabs. Keep the Sync shortcut where available. The native transaction editor keeps its primary Save action outside the scrolling fields and above the keyboard.
+Native Overview leads with the valuation-date control, tracked financial assets, and the investment/cash breakdown. Holdings and cash by account follow. Keep the Sync shortcut where available. The native transaction editor keeps its primary Save action outside the scrolling fields and above the keyboard.
+
+The [approved Android Records pilot](../apps/mobile/.impeccable/surfaces/src-screens-records-tsx.md) defines the next Signal rollout. It moves Prices into Records and specifies the three main navigation destinations.
 
 ## FORM
 
