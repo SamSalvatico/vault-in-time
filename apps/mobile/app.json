@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "app.vaultintime.companion",
-      "versionCode": 2,
+      "versionCode": 4,
       "blockedPermissions": [
         "android.permission.DETECT_SCREEN_CAPTURE",
         "android.permission.READ_EXTERNAL_STORAGE",
