@@ -7,7 +7,7 @@ Run `tokensave sync` even if index is older than 4 hours.
 
 ## Git branches
 
-For each feature asked, create a new branch (using worktrees, if allowed) from the latest `main`, make meaningful commits and, once work is done and user accepted the changes, squash merge to main.
+For each feature asked, create a new branch (using worktrees, if allowed) from the latest `main`, make meaningful commits and, once work is done and user accepted the changes, open a pr to main.
 
 ## API structure and testing
 
