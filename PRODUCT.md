@@ -28,7 +28,7 @@ The native companion keeps records available offline. Sync connects configured r
 
 - Investment transactions reconstruct holdings. Cash balance snapshots remain independent of those transactions.
 - Optional transaction-linked cash adjustments calculate cash from snapshots without changing the snapshots.
-- Web retains its existing financial and data destinations. Native provides Overview, Records, Prices, and Settings. Settings links to Sync and Import & export.
+- Web retains its existing financial and data destinations. Android provides Overview, Records, and Settings. Records contains Prices. Settings links to Sync and Import & export.
 - Local data has one owner. Google sign-in is optional for Drive sync and does not unlock the app.
 - Desktop app access uses an API-verified device PIN. Android retains its operating-system unlock.
 - The reporting currency is EUR.

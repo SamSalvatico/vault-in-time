@@ -39,7 +39,7 @@ The build script generates a personal signing key once. Keep both `apps/mobile/f
 
 Follow the User Guide to [record a transaction](https://samsalvatico.github.io/vault-in-time/docs/record-a-transaction/#android), [read the portfolio overview](https://samsalvatico.github.io/vault-in-time/docs/read-a-report/#android), or [back up and restore](https://samsalvatico.github.io/vault-in-time/docs/backup-and-restore/#android).
 
-**Prices** supports manual price observations and fetching from EODHD. Select instruments and a date. Inspect the existing and incoming quotes before saving. Cached quotes remain available offline.
+Open **Records → Prices** to see saved price observations, newest first. Filter by instrument or select **Add price** to enter an observation. Select **Fetch quotes** to choose instruments and a date. Inspect existing and incoming quotes before saving. Cached quotes remain available offline.
 
 Date fields support typed YYYY-MM-DD entry and a calendar button. Set date applies the selected day; Cancel keeps the current value.
 Today beside each date field applies the device's current local calendar date as YYYY-MM-DD.

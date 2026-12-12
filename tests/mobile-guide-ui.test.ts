@@ -5,6 +5,8 @@ import { test } from 'node:test';
 import { openDatabase } from '@financial-life/data/node/db';
 import { createMetadata, listRecords, mutateRecord, saveBatch } from '@financial-life/data/portable/records';
 import { createBackupService, datasetGeneration } from '@financial-life/data/portable/backups';
+import { fetchPrices } from '@financial-life/data/portable/prices';
+import { createPricingSettings } from '@financial-life/data/portable/pricing-settings';
 import { setSamplePortfolioEnabled } from '@financial-life/data/portable/sample-portfolio-preference';
 import * as walkthrough from '../apps/mobile/src/walkthrough.ts';
 import { initializeReplica, replicaStatus } from '../packages/sync/src/local.ts';
@@ -24,7 +26,7 @@ const { transformSync } = expoRequire('@babel/core');
 
 const backListeners = new Set<() => boolean>();
 const appFiles = new Set([
-  'WalkthroughUI', 'useWalkthrough', 'Editor', 'GetStarted', 'Overview', 'Records', 'Settings', 'GuideReplacementChoice', 'Welcome',
+  'WalkthroughUI', 'useWalkthrough', 'Editor', 'GetStarted', 'Overview', 'Records', 'Prices', 'Settings', 'GuideReplacementChoice', 'Welcome',
 ]);
 
 function load(screen: string, modules: Record<string, unknown> = {}, cache = new Map<string, unknown>()) {
@@ -60,7 +62,7 @@ function load(screen: string, modules: Record<string, unknown> = {}, cache = new
       Page: 'Page', Section: 'Section', Field: 'Field', Choice: 'Choice', SearchChoice: 'SearchChoice', Notice: 'Notice', Row: 'Row',
       EmptyState: ({ afterTitle, children, ...props }: any) => React.createElement('EmptyState', props, afterTitle, children),
       Action: 'Action', PrimaryAction: 'PrimaryAction', ErrorMessage: (error: Error) => error.message, styles: {},
-      confirm: (_t: unknown, _label: string, _message: string, confirm: () => void) => confirm(),
+      confirm: modules.confirmDialog ?? ((_t: unknown, _label: string, _message: string, confirm: () => void) => confirm()),
     },
     storage: { openLocalDatabase: () => openDatabase(':memory:'), today: () => '2026-11-01', readConfiguration: () => ({}) },
     'guide-draft': guideDraft,
@@ -74,7 +76,7 @@ function load(screen: string, modules: Record<string, unknown> = {}, cache = new
     walkthrough,
     transfer: { pruneStagedExports: () => {}, },
     InstrumentGuide: { InstrumentGuide: 'InstrumentGuide' }, SharedTaxRules: { SharedTaxRules: 'SharedTaxRules' },
-    PricingSettings: { PricingSettings: 'PricingSettings' }, Prices: { Prices: 'Prices' }, Sync: { Sync: 'SyncScreen' },
+    PricingSettings: { PricingSettings: 'PricingSettings' }, Sync: { Sync: 'SyncScreen' },
     './src/screens/Transfer': { Transfer: 'Transfer' },
 
   };
@@ -156,11 +158,12 @@ test('a backup restore resolves a guide draft before normal replacement confirma
   act(() => tree.unmount());
 });
 
-function mobileFixture(t: { after: (fn: () => void) => void }) {
+function mobileFixture(t: { after: (fn: () => void) => void }, modules: Record<string, unknown> = {}) {
   const db = openDatabase(':memory:');
   initializeReplica(db);
   guideDraft.initializeGuideDraft(db);
   const { default: App } = load('./App.tsx', {
+    ...modules,
     './src/sync/runtime': { openCompanionDatabase: () => db, mobileSync: () => ({ status: () => replicaStatus(db) }) },
   });
   let tree: any;
@@ -222,21 +225,160 @@ test('Welcome opens the existing backup and sync pages', t => {
   }
 });
 
-test('Prices with no instruments sends users to Records and keeps local configuration available', t => {
-  const db = openDatabase(':memory:');
-  t.after(() => db.close());
-  initializeReplica(db);
-  const { Prices } = load('./src/screens/Prices.tsx');
-  let tree: any;
-  let openedRecords = false;
-  act(() => { tree = create(React.createElement(Prices, {
-    db, config: { staleDays: 7 }, onChanged() {}, onOpenRecords: () => { openedRecords = true; },
-  })); });
-  t.after(() => act(() => tree.unmount()));
-  press(tree, 'Open Records');
-  assert.equal(openedRecords, true);
-  assert.ok(findAction(tree, 'Save local configuration'));
-  assert.doesNotMatch(output(tree), /Fetch and review quotes|Save manual price/);
+test('Prices with no instruments takes the user directly to Instruments', t => {
+  const tree = mobileFixture(t).mount();
+  press(tree, 'Explore the app');
+  tab(tree, 'Records');
+  press(tree, 'Prices');
+  assert.ok(findAction(tree, 'Open pricing settings'));
+  press(tree, 'Open Instruments');
+  assert.equal(findAction(tree, 'Instruments').props.accessibilityState.selected, true);
+  assert.ok(findAction(tree, 'Add instrument'));
+});
+
+test('Records opens price history newest first and filters by instrument', t => {
+  const { db, mount } = mobileFixture(t);
+  const shares = createMetadata(db, 'instruments', { name: 'Shares', assetType: 'stock', quotation: 'per-unit' });
+  const bond = createMetadata(db, 'instruments', { name: 'Bond', assetType: 'bond', quotation: 'percentage' });
+  saveBatch(db, { kind: 'prices', rows: [
+    { instrumentId: shares.id, date: '2026-10-25', quote: '105.25' },
+    { instrumentId: bond.id, date: '2026-10-30', quote: '99.75' },
+    { instrumentId: shares.id, date: '2026-10-28', quote: '104.25' },
+  ] });
+  const tree = mount();
+  tab(tree, 'Records');
+  press(tree, 'Prices');
+  const prices = () => tree.root.findAllByType('Row').map((row: any) => row.findByType('Text').props.children);
+  assert.equal(prices().length, 3);
+  assert.match(prices()[0], /99\.75.*%/);
+  assert.match(prices()[1], /104\.25.*EUR/);
+  assert.match(prices()[2], /105\.25.*EUR/);
+  assert.ok(findAction(tree, 'Add price'));
+  assert.ok(findAction(tree, 'Fetch quotes'));
+  const filter = tree.root.findByType('SearchChoice');
+  act(() => filter.props.onChange(shares.id));
+  assert.equal(prices().length, 2);
+  assert.ok(prices().every((price: string) => price.includes('EUR')));
+});
+
+test('Android Back protects an unfinished manual price', t => {
+  let discard: (() => void) | undefined;
+  const { db, mount } = mobileFixture(t, {
+    confirmDialog: (_t: unknown, title: string, _message: string, accept: () => void) => {
+      assert.equal(title, 'Discard changes?');
+      discard = accept;
+    },
+  });
+  createMetadata(db, 'instruments', { name: 'Shares', assetType: 'stock', quotation: 'per-unit' });
+  const tree = mount();
+  tab(tree, 'Records');
+  press(tree, 'Prices');
+  press(tree, 'Add price');
+  field(tree, 'Quote (instrument quotation convention)', '123.45');
+  back();
+  assert.ok(discard);
+  assert.equal(tree.root.findAllByType('Field').find((node: any) => node.props.value === '123.45').props.value, '123.45');
+  act(() => discard!());
+  assert.equal(tree.root.findAllByType('Field').length, 0);
+  assert.deepEqual(listRecords(db, 'prices'), []);
+});
+
+test('Saving a manual observation returns to the same filtered history', async t => {
+  const { db, mount } = mobileFixture(t);
+  const instrument = createMetadata(db, 'instruments', { name: 'Shares', assetType: 'stock', quotation: 'per-unit' });
+  const tree = mount();
+  tab(tree, 'Records');
+  press(tree, 'Prices');
+  act(() => tree.root.findByType('SearchChoice').props.onChange(instrument.id));
+  press(tree, 'Add price');
+  field(tree, 'Quote (instrument quotation convention)', '123.45');
+  press(tree, 'Open pricing settings');
+  back();
+  await act(async () => findAction(tree, 'Save manual price').props.onPress());
+  assert.equal(tree.root.findByType('SearchChoice').props.value, instrument.id);
+  assert.match(output(tree), /1 price observation saved/);
+  assert.equal(listRecords(db, 'prices')[0].quote, '123.45');
+});
+
+test('editing a saved price keeps the observation on its instrument and date', async t => {
+  const { db, mount } = mobileFixture(t);
+  const instrument = createMetadata(db, 'instruments', { name: 'Shares', assetType: 'stock', quotation: 'per-unit' });
+  saveBatch(db, { kind: 'prices', rows: [{ instrumentId: instrument.id, date: '2026-10-25', quote: '105.25' }] });
+  const tree = mount();
+  tab(tree, 'Records');
+  press(tree, 'Prices');
+  press(tree, 'View and edit');
+  const quoteField = tree.root.findByType('Field');
+  assert.equal(quoteField.props.value, '105.25');
+  act(() => quoteField.props.onChange('106.25'));
+  await act(async () => findAction(tree, 'Save manual price').props.onPress());
+  assert.deepEqual(listRecords(db, 'prices'), [
+    { instrumentId: instrument.id, date: '2026-10-25', quote: '106.25' },
+  ]);
+});
+
+test('Pricing Settings preserves a cached quote review without saving it', async t => {
+  let discard: (() => void) | undefined;
+  const { db, mount } = mobileFixture(t, {
+    confirmDialog: (_t: unknown, title: string, _message: string, accept: () => void) => {
+      assert.equal(title, 'Discard changes?');
+      discard = accept;
+    },
+  });
+  const instrument = createMetadata(db, 'instruments', { name: 'Shares', assetType: 'stock', quotation: 'per-unit',
+    eodhdTicker: 'TEST', eodhdExchange: 'MI', eodhdQuotationConfirmed: true });
+  await fetchPrices(db, [instrument.id], '2026-11-01', 0, async () => ({ date: '2026-11-01', quote: '123.45' }));
+  const tree = mount();
+  tab(tree, 'Records');
+  press(tree, 'Prices');
+  press(tree, 'Fetch quotes');
+  act(() => tree.root.findByType('Checkbox').props.onPress());
+  await act(async () => findAction(tree, 'Review cached quotes offline').props.onPress());
+  assert.equal(findAction(tree, 'Save reviewed prices').props.disabled, false);
+  press(tree, 'Open pricing settings');
+  assert.equal(tree.root.findAllByType('PricingSettings').length, 1);
+  back();
+  assert.equal(tree.root.findAllByType('PricingSettings').length, 0);
+  assert.equal(findAction(tree, 'Save reviewed prices').props.disabled, false);
+  back();
+  assert.ok(discard);
+  act(() => discard!());
+  assert.deepEqual(listRecords(db, 'prices'), []);
+});
+
+test('a running quote fetch keeps the price date fixed through review and save', async t => {
+  const { db, mount } = mobileFixture(t);
+  const instrument = createMetadata(db, 'instruments', { name: 'Shares', assetType: 'stock', quotation: 'per-unit',
+    eodhdTicker: 'TEST', eodhdExchange: 'MI', eodhdQuotationConfirmed: true });
+  createPricingSettings(db).saveLocalKey('fixture-key');
+  let resolveProvider!: (response: Response) => void;
+  const provider = new Promise<Response>(resolve => { resolveProvider = resolve; });
+  let providerStarted!: () => void;
+  const fetching = new Promise<void>(resolve => { providerStarted = resolve; });
+  t.mock.method(globalThis, 'fetch', (url: URL) => {
+    if (url.pathname.includes('exchange-symbol-list')) {
+      return Promise.resolve(Response.json([{ Code: 'TEST', Currency: 'EUR' }]));
+    }
+    providerStarted();
+    return provider;
+  });
+  const tree = mount();
+  tab(tree, 'Records');
+  press(tree, 'Prices');
+  press(tree, 'Fetch quotes');
+  act(() => tree.root.findByType('Checkbox').props.onPress());
+  press(tree, 'Fetch and review quotes');
+  await act(async () => { await fetching; });
+  try {
+    const dateField = tree.root.findByType('Field');
+    assert.equal(dateField.props.disabled, true);
+  } finally {
+    await act(async () => { resolveProvider(Response.json([{ date: '2026-11-01', close: 123.45 }])); });
+  }
+  await act(async () => findAction(tree, 'Save reviewed prices').props.onPress());
+  assert.deepEqual(listRecords(db, 'prices'), [
+    { instrumentId: instrument.id, date: '2026-11-01', quote: '123.45' },
+  ]);
 });
 
 test('empty record types use the shared empty state with their own add action', t => {
@@ -252,7 +394,7 @@ test('empty record types use the shared empty state with their own add action', 
   ]) {
     press(tree, type);
     const tabs = tree.root.findAllByType('TouchableRipple').filter((node: any) => node.props.accessibilityRole === 'tab');
-    assert.equal(tabs.length, 4);
+    assert.equal(tabs.length, 5);
     assert.deepEqual(tabs.filter((node: any) => node.props.accessibilityState.selected).map((node: any) => node.props.accessibilityLabel), [type]);
     const empty = tree.root.findAllByType('EmptyState').find((node: any) => node.props.title === title);
     assert.ok(empty, `Expected empty state for ${type}`);
@@ -261,9 +403,9 @@ test('empty record types use the shared empty state with their own add action', 
   }
   const selector = tree.root.findByProps({ accessibilityRole: 'tablist' });
   const tabsPerRow = () => selector.children.map((row: any) => row.findAllByType('TouchableRipple').length);
-  assert.deepEqual(tabsPerRow(), [2, 2]);
+  assert.deepEqual(tabsPerRow(), [2, 2, 1]);
   act(() => selector.props.onLayout({ nativeEvent: { layout: { width: 672 } } }));
-  assert.deepEqual(tabsPerRow(), [4]);
+  assert.deepEqual(tabsPerRow(), [5]);
   assert.equal(findAction(tree, 'Transactions').props.accessibilityState.selected, true);
 });
 

@@ -51,6 +51,7 @@ function loadEditor(onBack?: (handler: () => boolean) => void, fontScale = 1, fi
     '../theme': { signal: {}, space: () => 8 },
     './InstrumentGuide': { InstrumentGuide: 'GuideScreen' },
     './SharedTaxRules': { SharedTaxRules: 'SharedTaxRulesScreen' },
+    './Prices': { PriceHistory: 'PriceHistory' },
   };
   const { code } = transformSync(readFileSync(file, 'utf8'), {
     filename: file.pathname, configFile: false, babelrc: false,
