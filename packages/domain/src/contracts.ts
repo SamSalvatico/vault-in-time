@@ -145,6 +145,7 @@ export type CashValuation = {
   accountName: string;
   value: string | null;
   sourceDate: string | null;
+  snapshotBalance?: string;
   calculated?: boolean;
 };
 export type WealthPoint = {

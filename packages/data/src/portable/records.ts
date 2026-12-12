@@ -409,12 +409,20 @@ export function mutateRecord(
   kind: Collection,
   key: string[],
   patch?: Record<string, unknown>,
+  expectedAmount?: string,
 ): RecordMap[Collection] | null {
   return db
     .transaction(() => {
       const old = listRecords(db, kind).find((row) =>
         keyMatches(kind, row, key),
       );
+      if (expectedAmount !== undefined) {
+        const amount = kind === "cash" ? (old as CashSnapshot | undefined)?.balance : (old as Price | undefined)?.quote;
+        if (amount !== expectedAmount) {
+          const message = "The observation changed. Review the current amount before editing.";
+          throw new DomainError(message, 409, [{ message, messageKey: "updateObservationChanged" }], "observation_changed");
+        }
+      }
       if (!old) throw new DomainError("Record not found", 404);
       let next = patch ? { ...old, ...patch } : null;
       if (kind === "accounts" || kind === "instruments") {
