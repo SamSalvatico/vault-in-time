@@ -1,8 +1,52 @@
 import { expect, test } from "./fixtures.ts";
-import { openApp, seed } from "./helpers.ts";
+import { openApp, seed, unlockApp } from "./helpers.ts";
 
 const destinations = ["Overview", "Reports", "Records", "Settings"];
 const recordSections = ["Transactions", "Cash snapshots", "Prices", "Investment income", "Accounts", "Instruments"];
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`navigation and the icon-only lock work by keyboard at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openApp(page);
+    const navigation = page.getByRole("navigation", { name: "Main navigation" });
+    const menu = page.getByRole("button", { name: "Menu", exact: true });
+    const lock = page.getByRole("button", { name: "Lock vault", exact: true });
+    const settings = navigation.getByRole("button", { name: "Settings", exact: true });
+    const narrow = viewport.width === 390;
+
+    await expect(lock).toBeVisible();
+    await expect(lock).toHaveText("");
+    await expect(lock.locator('svg[aria-hidden="true"]')).toBeVisible();
+    await page.getByRole("link", { name: "Skip to content" }).focus();
+    if (narrow) {
+      await page.keyboard.press("Tab");
+      await expect(lock).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(menu).toBeFocused();
+      await page.keyboard.press("Enter");
+    }
+    await expect(navigation.getByRole("button")).toHaveText(destinations);
+    for (const name of destinations) {
+      const destination = navigation.getByRole("button", { name, exact: true });
+      await expect(destination.locator('svg[aria-hidden="true"]')).toBeVisible();
+      await page.keyboard.press("Tab");
+      await expect(destination).toBeFocused();
+    }
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeFocused();
+
+    await (narrow ? menu : settings).focus();
+    await page.keyboard.press(narrow ? "Shift+Tab" : "Tab");
+    await expect(lock).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(lock).toBeHidden();
+    await unlockApp(page);
+    if (narrow) await menu.press("Enter");
+    await expect(settings).toHaveAttribute("aria-current", "page");
+    await page.getByLabel("App language").selectOption("it");
+    await expect(page.getByRole("button", { name: "Blocca Vault", exact: true })).toBeVisible();
+  });
+}
 
 test("Records opens the transactions ledger and keeps record types separate", async ({ page }) => {
   await openApp(page);
@@ -138,7 +182,11 @@ test("shell Lock and browser history respect a pending record deletion", async (
   await row.getByRole("button", { name: "Delete", exact: true }).click();
   try {
     await deletionStarted;
-    await expect(page.getByRole("button", { name: "Lock vault", exact: true })).toBeDisabled();
+    const lock = page.getByRole("button", { name: "Lock vault", exact: true });
+    await expect(lock).toBeDisabled();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(lock).toBeDisabled();
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goBack();
     await expect(page).toHaveURL(/\?view=reports$/);
     await expect(page.getByRole("heading", { name: "Transactions", exact: true })).toBeVisible();
