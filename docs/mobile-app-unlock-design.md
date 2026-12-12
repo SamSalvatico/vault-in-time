@@ -38,7 +38,7 @@ Use separate state for hidden content and required verification. Keep pending ed
 
 Apply the 30-second rule to Google sign-in, document pickers, and sharing activities. Preserve their results behind the privacy cover. A completed unlock must not immediately trigger another prompt because the native credential activity itself took more than 30 seconds.
 
-[Expo ScreenCapture](https://docs.expo.dev/versions/v58.0.0/sdk/screen-capture/) uses Android's `FLAG_SECURE` to block capture and blank recent-app previews. A JavaScript background cover alone does not guarantee snapshot protection. To allow capture while app unlock is disabled, Android 13 and later support narrower preview protection through [`Activity.setRecentsScreenshotEnabled(false)`](https://developer.android.com/reference/android/app/Activity#setRecentsScreenshotEnabled(boolean)); this requires native integration and version handling. Verify this behavior on the initial Pixel 8 Pro target. Supporting this combination on older Android versions requires a separate compatibility assessment.
+Android's `FLAG_SECURE` blocks capture and blanks recent-app previews. A JavaScript background cover alone does not guarantee snapshot protection. To allow capture while app unlock is disabled, Android 13 and later support narrower preview protection through [`Activity.setRecentsScreenshotEnabled(false)`](https://developer.android.com/reference/android/app/Activity#setRecentsScreenshotEnabled(boolean)). Supporting this combination on older Android versions requires a separate compatibility assessment.
 
 ## Verification required during implementation
 
@@ -53,7 +53,7 @@ Apply the 30-second rule to Google sign-in, document pickers, and sharing activi
 
 ## Implementation and verification evidence
 
-The controller is in `apps/mobile/src/app-unlock.ts`. The native adapter uses Expo SDK 58 LocalAuthentication and ScreenCapture. The `AppUnlock` boundary delays the first financial-screen mount and retains that screen tree during later locks.
+The controller is in `apps/mobile/src/app-unlock.ts`. The native adapter uses Expo LocalAuthentication for verification and the app's Android privacy module to set or clear `FLAG_SECURE`. The module only changes the window flag. Expo ScreenCapture also registers screenshot detection on Android 14 and later, which requires an extra manifest permission. The `AppUnlock` boundary delays the first financial-screen mount and retains that screen tree during later locks.
 
 Shared search dialogs hide their native window while covered. Their open state and search query remain in React state and return after unlock. This prevents Android from restoring a financial search window above the privacy cover after cancelled verification.
 

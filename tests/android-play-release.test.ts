@@ -33,6 +33,28 @@ test("Play native library verification checks every load segment for 16 KB align
   }
 });
 
+test("Play bundle permissions match the release permission policy", async () => {
+  const { verifyPlayPermissions } = await import(verifier);
+  const permissions = [
+    "android.permission.INTERNET",
+    "android.permission.USE_BIOMETRIC",
+    "android.permission.USE_FINGERPRINT",
+    "app.vaultintime.companion.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+  ];
+  const declarations = permissions.map(name => `<uses-permission android:name="${name}" />`);
+  const manifest = (...entries: string[]) => `<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    ${entries.join("\n")}
+    <permission android:name="${permissions[3]}" android:protectionLevel="signature" />
+    <application><receiver android:permission="android.permission.DUMP" /></application>
+  </manifest>`;
+
+  assert.doesNotThrow(() => verifyPlayPermissions(manifest(...declarations)));
+  assert.throws(() => verifyPlayPermissions(manifest(...declarations.slice(1))), /missing.*INTERNET/);
+  assert.throws(() => verifyPlayPermissions(manifest(...declarations,
+    '<uses-permission-sdk-23 android:maxSdkVersion="33" android:name="android.permission.READ_MEDIA_IMAGES" />'
+  )), /unexpected.*READ_MEDIA_IMAGES/);
+});
+
 test("Play native library verification rejects writable data in the last unaligned RELRO page", async () => {
   const { verifyElfAlignment } = await import(verifier);
   const writable = "  LOAD      0x004000 0x008000 0x008000 0x8000 0x8000 RW 0x4000";

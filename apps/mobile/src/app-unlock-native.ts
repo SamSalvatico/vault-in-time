@@ -1,5 +1,5 @@
+import { requireNativeModule } from 'expo';
 import * as LocalAuthentication from 'expo-local-authentication';
-import * as ScreenCapture from 'expo-screen-capture';
 import * as SecureStore from 'expo-secure-store';
 import type { UnlockPorts } from './app-unlock';
 
@@ -30,8 +30,8 @@ export const nativeUnlockPorts: UnlockPorts = {
       return { success: false, needsDeviceSecurity: result.error === 'not_enrolled' };
     } catch { return { success: false, needsDeviceSecurity: false }; }
   },
-  setCaptureBlocked: blocked => blocked
-    ? ScreenCapture.preventScreenCaptureAsync(key)
-    : ScreenCapture.allowScreenCaptureAsync(key),
+  setCaptureBlocked: blocked =>
+    requireNativeModule<{ setCaptureBlocked(blocked: boolean): Promise<void> }>('VaultAppPrivacy')
+      .setCaptureBlocked(blocked),
   now: () => performance.now(),
 };
