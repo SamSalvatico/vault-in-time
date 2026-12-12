@@ -6,7 +6,7 @@ Vault In Time retrieves daily EUR closing prices for the listings you configure.
 
 1. Open **Settings → Automatic pricing**.
 2. Enter your EODHD API key and select **Save and use local key**.
-3. Open **Instruments** under **Manage**, or select **Configure instruments** from **Automatic pricing**.
+3. Open **Records → Instruments**, or select **Configure instruments** while reviewing quotes.
 4. Edit the instrument and expand **EODHD provider**. Set the ticker and exchange.
 5. Confirm that the instrument's quotation convention matches the listing.
 
@@ -16,7 +16,7 @@ If you previously set a key in the desktop environment, enter it in Settings onc
 
 ## Review and save prices
 
-1. Open **Automatic pricing**.
+1. Open **Records → Prices** and select **Fetch quotes**.
 2. Select a date and the instruments to check.
 3. Select **Fetch prices**.
 4. Review the quotes and source dates.
@@ -31,4 +31,4 @@ Vault In Time can reuse a lookup for instruments that share a listing. An uncach
 
 **Minimum price-date gap (days)** gives the minimum gap between the last successful fetch date and another requested date. The default is seven days. After a successful 20 November fetch, the gap blocks dates from 14 to 26 November. Enter **0** to disable the minimum on this device.
 
-Select **Review cached quotes** to inspect saved fetch results. You can retry failed requests. Changing the listing or quotation convention clears its confirmation and retained result.
+Open **Records → Prices** and select **Review cached quotes** to inspect saved fetch results. You can retry failed requests. Changing the listing or quotation convention clears its confirmation and retained result.

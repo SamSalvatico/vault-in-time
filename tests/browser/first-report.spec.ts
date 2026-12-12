@@ -5,7 +5,7 @@ import { createMetadata, listRecords, saveBatch } from "@financial-life/data/nod
 import { setSamplePortfolioEnabled } from "@financial-life/data/portable/sample-portfolio-preference";
 import { listenerHosts } from "../../apps/api/src/access-http.ts";
 import { createAuthenticatedApi } from "../helpers/authenticated-api.ts";
-import { openApp, reloadApp } from "./helpers.ts";
+import { openDestination, openApp, reloadApp } from "./helpers.ts";
 
 test("the default Overview distinguishes setup, before history, zero, and missing cash", async ({ page }, testInfo) => {
   const db = openDatabase(":memory:");
@@ -18,10 +18,10 @@ test("the default Overview distinguishes setup, before history, zero, and missin
     const instrument = createMetadata(db, "instruments", { name: "First ETF", assetType: "etf", quotation: "per-unit" });
 
     await openApp(page, origin);
-    await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Welcome", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
     const main = page.getByRole("main");
-    await expect(main.getByRole("heading", { name: "No portfolio records yet" })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Start with my data" })).toBeVisible();
     await expect(main.getByRole("button", { name: "Try sample portfolio" })).toBeVisible();
     await expect(main.getByText("0.00 EUR", { exact: true })).toHaveCount(0);
     await expect(main.getByRole("heading", { name: "Assets over time" })).toHaveCount(0);
@@ -111,16 +111,16 @@ test("the read-only sample shows its values and leaves a real portfolio intact",
     await expect(realTotal).toHaveText("42.00 EUR");
     await expect(realPortfolio.getByText("Fictional personal bank", { exact: true })).toBeVisible();
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await openDestination(page, "Settings");
     await main.getByRole("button", { name: "Disable sample portfolio" }).click();
     await expect(main.getByRole("button", { name: "Enable sample portfolio" })).toBeVisible();
     await reloadApp(page);
     await expect(realTotal).toHaveText("42.00 EUR");
     await expect(openSample).toHaveCount(0);
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await openDestination(page, "Settings");
     await main.getByRole("button", { name: "Enable sample portfolio" }).click();
     await expect(main.getByRole("button", { name: "Disable sample portfolio" })).toBeVisible();
-    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await openDestination(page, "Overview");
     await expect(openSample).toBeVisible();
     setSamplePortfolioEnabled(db, false);
     await page.evaluate(() => window.dispatchEvent(new Event("app-access-resumed")));

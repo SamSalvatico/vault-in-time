@@ -1,12 +1,12 @@
 import { test, expect } from "./fixtures.ts";
-import { openApp, seed, pick } from "./helpers.ts";
+import { openDestination, openApp, seed, pick } from "./helpers.ts";
 
 // These tests use Playwright's temporary SQLite database, never the user's ledger.
 test("calendar selection preserves typed dates, validation, and optional empty dates", async ({ page, request }) => {
   const { a, i } = await seed(request, "calendar-entry");
   await request.post("/api/transactions", { data: { accountId: a.id, instrumentId: i.id, date: "2023-01-01", action: "buy", quantity: "1", quote: "10", fee: "0" } });
   await openApp(page);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await expect(page.getByRole("button", { name: "Transactions", exact: true })).toBeVisible();
   const add = page.getByRole("button", { name: "Add transaction", exact: true });
   if (await add.isVisible()) await add.click();
@@ -31,7 +31,7 @@ test("calendar selection preserves typed dates, validation, and optional empty d
   await expect(date).toHaveValue("29/02/2024");
   const saved = (await (await request.get("/api/transactions")).json()).find((row: any) => row.accountId === a.id && row.date === "2024-02-29");
   expect(saved.date).toBe("2024-02-29");
-  await page.getByRole("button", { name: "Accounts", exact: true }).click();
+  await openDestination(page, "Accounts");
   await page.getByRole("button", { name: "Add account", exact: true }).click();
   await page.getByLabel("Account name").fill("Open dates calendar");
   await page.getByLabel("Institution", { exact: true }).fill("Test bank");
@@ -63,7 +63,7 @@ for (const width of [1280, 1440]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
     };
     await openApp(page);
-    await page.getByRole("button", { name: "Transactions", exact: true }).click();
+    await openDestination(page, "Transactions");
     await page.getByRole("button", { name: "Add transaction", exact: true }).click();
     for (const label of ["Date", "Account", "Instrument", "Action", "Quantity or nominal amount", "Quote", "Fee", "Total paid"]) {
       const box = (await page.getByLabel(label, { exact: true }).boundingBox())!;
@@ -97,28 +97,28 @@ for (const width of [1280, 1440]) {
     await shot("transactions-scrolled");
     await table.getByRole("button", { name: "Quantity / nominal", exact: true }).click();
     await expect(table.getByRole("columnheader", { name: /Quantity/ })).toHaveAttribute("aria-sort", "ascending");
-    await page.getByRole("button", { name: "Price history", exact: true }).click();
+    await openDestination(page, "Prices");
     await page.getByRole("button", { name: "Add price", exact: true }).click();
     await expect(page.getByRole("button", { name: "Open calendar for Date", exact: true })).toBeVisible();
     await shot("price-editor");
     await page.getByRole("button", { name: "Hide price form", exact: true }).click();
-    for (const [screen, tableName, heading] of [["Price history", "Saved prices", "Quote"], ["Cash snapshots", "Saved cash", "Balance"]]) {
-      await page.getByRole("button", { name: screen, exact: true }).click();
+    for (const [screen, tableName, heading] of [["Prices", "Saved prices", "Quote"], ["Cash snapshots", "Saved cash", "Balance"]]) {
+      await openDestination(page, screen);
       const saved = page.getByRole("table", { name: tableName, exact: true });
       const header = saved.getByRole("columnheader", { name: heading, exact: true });
       expect(await header.evaluate(element => getComputedStyle(element).textAlign)).toBe("right");
       await header.getByRole("button").click();
       await expect(header).toHaveAttribute("aria-sort", "ascending");
       await page.locator(".table-filter-disclosure:visible > summary").click();
-      const dateFilter = page.getByLabel("Saved " + (screen === "Price history" ? "prices" : "cash snapshots") + " Date minimum", { exact: true });
+      const dateFilter = page.getByLabel("Saved " + (screen === "Prices" ? "prices" : "cash snapshots") + " Date minimum", { exact: true });
       await dateFilter.fill("01/01/2026");
       await expect(dateFilter).toHaveValue("01/01/2026");
       await shot(screen.toLowerCase().replaceAll(" ", "-") + "-filters");
     }
     await page.getByRole("button", { name: "Add cash snapshot", exact: true }).click();
     await shot("cash-editor");
-    await page.getByRole("button", { name: "Reports", exact: true }).click();
-    await expect(page.getByText("Ending value", { exact: false })).toBeVisible();
+    await openDestination(page, "Reports");
+    await expect(page.getByTestId("report-ending-value")).toBeVisible();
     await page.getByLabel("From date", { exact: true }).fill("01/01/2026");
     await page.getByLabel("To date", { exact: true }).fill("29/11/2026");
     await page.getByLabel("Report account").selectOption(a.id);
@@ -131,7 +131,7 @@ for (const width of [1280, 1440]) {
     await page.locator('[data-report="profit-loss"] > summary').click();
     await page.locator('[data-report="holdings"] > summary').click();
     await shot("reports-expanded");
-    await page.getByRole("button", { name: "Instruments", exact: true }).click();
+    await openDestination(page, "Instruments");
     const instrumentTable = page.getByRole("table", { name: "Instruments", exact: true });
     const name = instrumentTable.getByRole("row").filter({ hasText: longName });
     await expect(name).toContainText("EUR per unit");
@@ -140,22 +140,22 @@ for (const width of [1280, 1440]) {
     await name.getByRole("button", { name: "Edit instrument", exact: true }).click();
     await shot("instrument-editor");
     await page.getByRole("button", { name: "Hide instrument form", exact: true }).click();
-    await page.getByRole("button", { name: "Accounts", exact: true }).click();
+    await openDestination(page, "Accounts");
     await shot("accounts");
     await page.getByRole("button", { name: "Add account", exact: true }).click();
     await expect(page.getByRole("button", { name: "Open calendar for Tracking end", exact: true })).toBeVisible();
     await shot("account-editor");
-    await page.getByRole("button", { name: "Automatic pricing", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Automatic pricing", exact: true })).toBeVisible();
+    await openDestination(page, "Fetch quotes");
+    await expect(page.getByRole("heading", { name: "Fetch quotes", exact: true })).toBeVisible();
     await shot("automatic-pricing");
-    await page.getByRole("button", { name: "Import", exact: true }).click();
+    await openDestination(page, "CSV import");
     const file = page.getByLabel("CSV file", { exact: true });
     expect((await file.boundingBox())!.y).toBeLessThan(400);
     await expect(page.getByRole("table", { name: "CSV column guide", exact: true })).toBeHidden();
     await shot("import");
     await page.getByText("Accounts CSV column guide and formats", { exact: true }).click();
     await shot("import-guide");
-    await page.getByRole("button", { name: "Transactions", exact: true }).click();
+    await openDestination(page, "Transactions");
     await page.getByRole("button", { name: "Add transaction", exact: true }).click();
     await expect(page.getByLabel("Note", { exact: true })).toHaveValue("Preserved desktop draft");
     await expect(page.getByLabel("Quantity or nominal amount")).toHaveValue("3");
@@ -173,7 +173,7 @@ test("optional transaction details expand with Enter without submitting", async 
   const { a, i } = await seed(request, "optional-keyboard");
   await request.post("/api/transactions", { data: { accountId: a.id, instrumentId: i.id, date: "2024-01-01", action: "buy", quantity: "1", quote: "10", fee: "0" } });
   await openApp(page);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await page.getByRole("button", { name: "Add transaction", exact: true }).click();
   const summary = page.getByText("Reference and note (optional)", { exact: true });
   await summary.focus();

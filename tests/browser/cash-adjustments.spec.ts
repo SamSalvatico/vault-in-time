@@ -1,12 +1,12 @@
 import { test, expect } from './fixtures.ts';
-import { openApp, reloadApp, seed, fillTransaction, pick } from './helpers.ts';
+import { openDestination, openApp, reloadApp, seed, fillTransaction, pick } from './helpers.ts';
 
 test('a sale previews its net cash proceeds before optional record details', async ({ page, request }) => {
   const { a, i } = await seed(request, 'cash-sale');
   expect((await request.post('/api/cash', { data: { accountId: a.id, date: '2023-12-31', balance: '500' } })).status()).toBe(201);
   expect((await request.post('/api/transactions', { data: { accountId: a.id, instrumentId: i.id, date: '2023-12-31', action: 'buy', quantity: '1', quote: '80', fee: '0' } })).status()).toBe(201);
   await openApp(page);
-  await page.getByRole('button', { name: 'Transactions', exact: true }).click();
+  await openDestination(page, 'Transactions');
   await fillTransaction(page, a.name, i.name);
   await page.getByLabel('Action', { exact: true }).selectOption('sell');
   await page.getByLabel('Quantity or nominal amount').fill('1');
@@ -28,7 +28,7 @@ test('a sale previews its net cash proceeds before optional record details', asy
 test('manual cash choice previews an estimate, survives uncertain save, and resets for another entry', async ({ page, request }, testInfo) => {
   const { a, i } = await seed(request, 'cash-desktop');
   await request.post('/api/cash', { data: { accountId: a.id, date: '2023-12-31', balance: '100' } });
-  await openApp(page); await page.getByRole('button', { name: 'Transactions', exact: true }).click();
+  await openApp(page); await openDestination(page, 'Transactions');
   await fillTransaction(page, a.name, i.name);
   const choice = page.getByRole('checkbox', { name: 'Adjust broker cash' });
   await expect(choice).not.toBeChecked(); await choice.check();
@@ -61,7 +61,7 @@ test('manual cash choice previews an estimate, survives uncertain save, and rese
 test('mobile shows unknown and negative estimates and snapshot coverage', async ({ page, request }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { a, i } = await seed(request, 'cash-mobile');
-  await openApp(page); await page.getByRole('button', { name: 'Menu', exact: true }).click(); await page.getByRole('button', { name: 'Transactions', exact: true }).click();
+  await openApp(page); await page.getByRole('button', { name: 'Menu', exact: true }).click(); await openDestination(page, 'Transactions');
   await fillTransaction(page, a.name, i.name);
   await page.getByRole('checkbox', { name: 'Adjust broker cash' }).check();
   const preview = page.getByRole('status', { name: 'Cash adjustment preview' });
@@ -82,7 +82,7 @@ test('mobile shows unknown and negative estimates and snapshot coverage', async 
 
 test('cash preview has loading, error and ineligible states with keyboard recovery', async ({ page, request }, testInfo) => {
   const { a, i } = await seed(request, 'cash-states');
-  await openApp(page); await page.getByRole('button', { name: 'Transactions', exact: true }).click();
+  await openApp(page); await openDestination(page, 'Transactions');
   await fillTransaction(page, a.name, i.name);
   let release: (() => void) | undefined;
   const held = new Promise<void>(resolve => { release = resolve; });
@@ -103,7 +103,7 @@ test('cash preview has loading, error and ineligible states with keyboard recove
   await choice.uncheck();
   const bank = await (await request.post('/api/accounts', { data: { name: 'Bank cash states', institution: 'Bank', kind: 'bank' } })).json();
   await request.patch('/api/accounts/' + a.id, { data: { holdsCash: false } });
-  await reloadApp(page); await page.getByRole('button', { name: 'Transactions', exact: true }).click();
+  await reloadApp(page); await openDestination(page, 'Transactions');
   await fillTransaction(page, a.name, i.name);
   await expect(choice).toBeDisabled();
   await page.screenshot({ path: testInfo.outputPath('f02-desktop-ineligible.png'), fullPage: true });
@@ -115,7 +115,7 @@ test('reports show calculated cash, preserve snapshot source dates, and keep tab
   const { a, i } = await seed(request, 'cash-reports');
   await request.post('/api/cash', { data: { accountId: a.id, date: '2026-11-01', balance: '1000' } });
   await request.post('/api/transactions', { data: { accountId: a.id, instrumentId: i.id, date: '2026-11-05', action: 'buy', quantity: '10', quote: '10', fee: '5', cashAdjustment: true } });
-  await openApp(page); await page.getByRole('button', { name: 'Reports', exact: true }).click();
+  await openApp(page); await openDestination(page, 'Reports');
   await page.getByLabel('Report account').selectOption(a.id);
   await page.getByLabel('From date', { exact: true }).fill('01/11/2026');
   await page.getByLabel('To date', { exact: true }).fill('05/11/2026');

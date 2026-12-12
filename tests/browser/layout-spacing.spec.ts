@@ -1,11 +1,11 @@
 import { expect, test } from "./fixtures.ts";
-import { openApp, seed } from "./helpers.ts";
+import { openDestination, openApp, seed } from "./helpers.ts";
 
 test("Sync keeps its checkbox, status values, and actions aligned on a narrow screen", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await openApp(page);
   await page.getByRole("button", { name: "Menu", exact: true }).click();
-  await page.getByRole("navigation").getByRole("button", { name: "Sync", exact: true }).click();
+  await openDestination(page, "Sync");
 
   const checkbox = page.getByRole("checkbox", { name: "Automatic sync" });
   await expect(checkbox).toBeEnabled();
@@ -36,7 +36,7 @@ test("Sync keeps its checkbox, status values, and actions aligned on a narrow sc
 test("the transaction editor lines up amount inputs with different label lengths", async ({ page, request }) => {
   await seed(request, "amount-layout");
   await openApp(page);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await expect(page.getByRole("group", { name: "Saved transactions table controls", exact: true })).toBeVisible();
   const quantity = page.getByRole("textbox", { name: "Quantity or nominal amount", exact: true });
   const add = page.getByRole("button", { name: "Add transaction", exact: true });
@@ -57,7 +57,7 @@ test("the transaction editor leaves room to read the ledger near the desktop bre
   expect(saved.ok()).toBe(true);
   await page.setViewportSize({ width: 851, height: 1000 });
   await openApp(page);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   const add = page.getByRole("button", { name: "Add transaction", exact: true });
   if (await add.isVisible()) await add.click();
 
@@ -81,7 +81,7 @@ test("the transaction editor leaves room to read the ledger near the desktop bre
 
 test("Settings separates the page title from its first field", async ({ page }) => {
   await openApp(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openDestination(page, "Settings");
   const heading = page.getByRole("heading", { name: "Settings", exact: true });
   const label = page.locator("label").filter({ has: page.getByRole("combobox", { name: "App language", exact: true }) });
   const [titleBounds, labelBounds] = await Promise.all([heading.boundingBox(), label.boundingBox()]);
@@ -92,17 +92,19 @@ test("Accounts and Instruments keep their desktop table sizing in Italian", asyn
   await seed(request, "localized-layout");
   await page.setViewportSize({ width: 851, height: 1000 });
   await openApp(page);
-  const getMinimumWidth = async (label: string) => {
-    await page.getByRole("navigation").getByRole("button", { name: label, exact: true }).click();
+  const getMinimumWidth = async (label: string, navigationName = "Record sections") => {
+    await page.getByRole("navigation", { name: navigationName }).getByRole("button", { name: label, exact: true }).click();
     const table = page.getByRole("table", { name: label, exact: true });
     await expect(table).toBeVisible();
     return table.evaluate(element => getComputedStyle(element).minWidth);
   };
+  await openDestination(page, "Transactions");
   const accounts = await getMinimumWidth("Accounts");
   const instruments = await getMinimumWidth("Instruments");
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openDestination(page, "Settings");
   await page.getByRole("combobox", { name: "App language", exact: true }).selectOption("it");
 
-  expect.soft(await getMinimumWidth("Conti")).toBe(accounts);
-  expect.soft(await getMinimumWidth("Strumenti")).toBe(instruments);
+  await page.getByRole("navigation", { name: "Navigazione principale" }).getByRole("button", { name: "Registri", exact: true }).click();
+  expect.soft(await getMinimumWidth("Conti", "Sezioni dei registri")).toBe(accounts);
+  expect.soft(await getMinimumWidth("Strumenti", "Sezioni dei registri")).toBe(instruments);
 });

@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { fillTransaction, openApp, seed } from "./helpers.ts";
+import { openDestination, fillTransaction, openApp, seed } from "./helpers.ts";
 
 test("a saved redemption uses dated fund inputs and proceeds before withholding", async ({ page, request }, info) => {
   const { a, i } = await seed(request, "disposal-tax");
@@ -11,12 +11,12 @@ test("a saved redemption uses dated fund inputs and proceeds before withholding"
     accountId: a.id, instrumentId: i.id, date: "2024-01-01", action: "buy", quantity: "1", quote: "10", fee: "1",
   } })).status()).toBe(201);
   await openApp(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openDestination(page, "Settings");
   const settings = page.getByRole("region", { name: "Tax residence", exact: true });
   await settings.getByLabel("Country of tax residence").selectOption("IT");
   await settings.getByRole("button", { name: "Save tax residence" }).click();
   await expect(settings.getByText("Tax residence saved.")).toBeVisible();
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await page.getByRole("searchbox", { name: "Search saved transactions" }).fill("no matching redemption");
   await fillTransaction(page, a.name, i.isin);
   await page.getByLabel("Action", { exact: true }).selectOption("redemption");
@@ -45,7 +45,7 @@ test("a saved redemption uses dated fund inputs and proceeds before withholding"
 
 test("the guide keeps the instrument draft and a dated manual rate can be corrected", async ({ page, request }, info) => {
   await openApp(page);
-  await page.getByRole("button", { name: "Instruments", exact: true }).click();
+  await openDestination(page, "Instruments");
   const create = page.getByRole("button", { name: "Add instrument", exact: true });
   if (await create.isVisible()) await create.click();
   await page.getByLabel("Instrument name", { exact: true }).fill("Guide example note");
@@ -78,14 +78,14 @@ test("the guide keeps the instrument draft and a dated manual rate can be correc
     { mode: "manual", effectiveDate: "2024-01-01", manualRate: "0" },
     { mode: "default", effectiveDate: "2025-01-01", manualRate: null },
   ]);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openDestination(page, "Settings");
   await page.getByRole("button", { name: "Instrument guide", exact: true }).click();
   await expect(guide).toBeVisible();
 });
 
 test("shared tax rules are accessible from Settings and the instrument draft", async ({ page }, info) => {
   await openApp(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openDestination(page, "Settings");
   const rulesLink = page.getByRole("button", { name: "Shared tax rules", exact: true });
   await expect(rulesLink).toBeVisible();
   await rulesLink.click();
@@ -104,7 +104,7 @@ test("shared tax rules are accessible from Settings and the instrument draft", a
   await rules.getByRole("button", { name: "Back to Settings" }).click();
   await expect(rulesLink).toBeFocused();
 
-  await page.getByRole("button", { name: "Instruments", exact: true }).click();
+  await openDestination(page, "Instruments");
   const create = page.getByRole("button", { name: "Add instrument", exact: true });
   if (await create.isVisible()) await create.click();
   const name = page.getByLabel("Instrument name", { exact: true });
@@ -126,7 +126,7 @@ test("a saved disposal shows the missing input when sync prevents editing", asyn
     await route.fulfill({ json: { ...await response.json(), blocked: true } });
   });
   await openApp(page);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await expect(page.getByText(/Sync needs a decision/)).toBeVisible();
   const sale = page.getByRole("row").filter({ hasText: i.name }).filter({ hasText: "Sell" });
   await expect(sale.getByRole("button", { name: "Edit", exact: true })).toBeDisabled();

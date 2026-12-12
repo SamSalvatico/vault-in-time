@@ -30,10 +30,12 @@ export function downloadSync(value: unknown, label: string) {
 export function Sync({
   onStatus,
   currentStatus,
+  onPendingChange,
   active,
 }: {
   onStatus: (s: SyncStatus) => void;
   currentStatus: SyncStatus | null;
+  onPendingChange: (pending: boolean) => void;
   active: boolean;
 }) {
   const { language: appLanguage, t: appText } = useAppLanguage();
@@ -121,12 +123,20 @@ export function Sync({
       setBusy(false);
     }
   }
+  async function syncWrite<T>(name: string, body: unknown, pin?: string): Promise<T> {
+    onPendingChange(true);
+    try {
+      return await write<T>("/api/sync/" + name, body, "POST", pin);
+    } finally {
+      onPendingChange(false);
+    }
+  }
   async function action<T>(name: string, body: unknown = {}): Promise<T> {
     const pin = name === "join/confirm" || name === "replacement/confirm" ||
       name === "rotate-code" || name === "trash-history"
       ? await pinConfirmation.confirm()
       : undefined;
-    return write<T>("/api/sync/" + name, body, "POST", pin);
+    return syncWrite<T>(name, body, pin);
   }
   function clearSetup() {
     setSetup(null);
@@ -385,7 +395,7 @@ export function Sync({
                 void run(async () => {
                   const pin = await pinConfirmation.confirm();
                   setSetup(null);
-                  const result = await write<Setup>("/api/sync/setup", {}, "POST", pin);
+                  const result = await syncWrite<Setup>("setup", {}, pin);
                   if (result.action === "unlock") setSetup("unlock");
                   else showStatus(result.status);
                 })

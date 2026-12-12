@@ -28,7 +28,7 @@ export function RealizedReport({ report }: { report: Report }) {
       <DataTable aria-label={appLabel(appText, definition.label)}>
         <thead><tr>{definition.fields.map((field, index) => <SortHeader key={field.id} field={field} view={view} className={index >= 4 ? "numeric" : undefined}>{field.label}</SortHeader>)}</tr></thead>
         <tbody>{view.rows.map(row => <tr key={row.transactionId}>
-          <td>{displayDate(row.date)}<details className="record-details"><summary>{appText("recordDetails")}</summary><p>{appText("transactionIdTransactionid", { transactionId: row.transactionId })}</p><p>{appText("sameDayOrderWithindayorder", { withinDayOrder: row.withinDayOrder })}</p></details></td>
+          <td><time dateTime={row.date}>{displayDate(row.date)}</time><details className="record-details"><summary>{appText("recordDetails")}</summary><p>{appText("transactionIdTransactionid", { transactionId: row.transactionId })}</p><p>{appText("sameDayOrderWithindayorder", { withinDayOrder: row.withinDayOrder })}</p></details></td>
           <td>{row.accountName}</td><td>{row.instrumentName}</td><td>{row.action === "sell" ? appText("sale") : appText("redemption")}</td>
           <td className="numeric">{formatNumber(row.quantity)}</td><AmountCells row={row} />
           <td className="numeric">{row.actualTotal === null ? appText("calculatedFromQuote") : money(row.actualTotal)}</td>

@@ -1,4 +1,4 @@
-import { openApp, reloadApp } from "./helpers.ts";
+import { openDestination, openApp, reloadApp } from "./helpers.ts";
 import { test, expect } from "./fixtures.ts";
 
 async function seedPlanning(request: any, suffix: string, exposure = "equity") {
@@ -49,7 +49,7 @@ test("saved targets drive before/after budgets independently of reports and surv
   await expect(page.getByRole("alert")).toContainText("exactly 100%");
   await expect(page.getByLabel("Equity target (%)", { exact: true })).toHaveValue("49.99");
   expect((await (await request.get("/api/planning")).json()).targets.equity).toBe("50");
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   await page.getByLabel("Report account").selectOption(account.id);
   await page.getByLabel("Include cash").uncheck();
   await openApp(page, "/?view=planning");
@@ -173,13 +173,13 @@ test("a delayed target save locks navigation until the saved scope and results u
     await page.getByRole("button", { name: "Save targets and accounts" }).click();
     await started;
     await expect(page.getByRole("button", { name: "Reports", exact: true })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Transactions", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Records", exact: true })).toBeDisabled();
     await expect(page.getByLabel("Equity target (%)", { exact: true })).toBeDisabled();
     await page.screenshot({ path: test.info().outputPath("planning-pending-desktop.png"), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Menu", exact: true }).click();
     await expect(page.getByRole("button", { name: "Reports", exact: true })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Transactions", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Records", exact: true })).toBeDisabled();
     await page.getByRole("button", { name: "Menu", exact: true }).click();
     await page.screenshot({ path: test.info().outputPath("planning-pending-mobile.png"), fullPage: true });
   } finally { release(); }
@@ -189,7 +189,7 @@ test("a delayed target save locks navigation until the saved scope and results u
   await expect(page.getByRole("status").filter({ hasText: "Saved targets" })).toBeVisible();
   await expect(page.getByTestId("planning-scope")).toContainText(replacement.account.name);
   await expect(page.getByTestId("planning-scope")).not.toContainText(original.account.name);
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   await page.getByRole("button", { name: "Menu", exact: true }).click();
   await openApp(page, "/?view=planning");
   await expect(page.getByTestId("planning-scope")).toContainText(replacement.account.name);

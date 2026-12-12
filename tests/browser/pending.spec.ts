@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures.ts";
-import { openApp, seed, fillTransaction } from "./helpers.ts";
+import { openDestination, openApp, seed, fillTransaction } from "./helpers.ts";
 async function delay(page: import("@playwright/test").Page, path: string) {
   let release!: () => void;
   let arrived!: () => void;
@@ -24,21 +24,21 @@ test("pending row save blocks navigation and leaves no saved row ready to resubm
 }) => {
   const { a, i } = await seed(request, "pending-nav");
   await openApp(page);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await fillTransaction(page, a.name, i.name);
   const pending = await delay(page, "/api/transactions");
   try {
     await page.getByLabel("Note", { exact: true }).press("Enter");
     await pending.started;
     await expect(
-      page.getByRole("button", { name: "Price history", exact: true }),
+      page.getByRole("button", { name: "Prices", exact: true }),
     ).toBeDisabled();
   } finally {
     pending.release();
   }
   await expect(page.getByRole("status")).toContainText("Saved");
-  await page.getByRole("button", { name: "Price history", exact: true }).click();
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Prices");
+  await openDestination(page, "Transactions");
   await expect(page.getByLabel("Quantity or nominal amount")).toHaveValue("");
   expect(
     (await (await request.get("/api/transactions?accountId=" + a.id)).json())
@@ -51,7 +51,7 @@ test("pending row save protects fields, row actions and the new-row shortcut", a
 }) => {
   const { a, i } = await seed(request, "pending-fields");
   await openApp(page);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await fillTransaction(page, a.name, i.name);
   const pending = await delay(page, "/api/transactions");
   try {
@@ -77,7 +77,7 @@ test("pending account save protects the form and navigation", async ({
 }) => {
   await seed(request, "pending-account");
   await openApp(page);
-  await page.getByRole("button", { name: "Accounts", exact: true }).click();
+  await openDestination(page, "Accounts");
   await page.getByRole("button", { name: "Add account", exact: true }).click();
   await page.getByLabel("Account name").fill("Pending metadata");
   await page.getByLabel("Institution").fill("Bank");
@@ -103,9 +103,7 @@ test("pending batch save protects pasted source, cells and navigation", async ({
 }) => {
   const { a } = await seed(request, "pending-paste");
   await openApp(page);
-  await page
-    .getByRole("button", { name: "Cash snapshots", exact: true })
-    .click();
+  await openDestination(page, "Cash snapshots");
   await page.getByRole("button", { name: "Paste rows", exact: true }).click();
   await page.getByLabel("Spreadsheet rows").fill(`2024-01-01\t${a.id}\t100`);
   await page.getByRole("button", { name: "Preview rows", exact: true }).click();
@@ -134,9 +132,7 @@ test("changing pasted source requires a fresh preview and drafts survive other p
 }) => {
   const { a } = await seed(request, "paste-source");
   await openApp(page);
-  await page
-    .getByRole("button", { name: "Cash snapshots", exact: true })
-    .click();
+  await openDestination(page, "Cash snapshots");
   await page.getByRole("button", { name: "Paste rows", exact: true }).click();
   const source = page.getByLabel("Spreadsheet rows");
   await source.fill(`2024-01-01\t${a.id}\t100`);
@@ -151,15 +147,13 @@ test("changing pasted source requires a fresh preview and drafts survive other p
   await expect(
     page.getByRole("button", { name: "Review changes", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await page.getByRole("button", { name: "Paste rows", exact: true }).click();
   await page
     .getByLabel("Spreadsheet rows")
     .filter({ visible: true })
     .fill("another unsaved draft");
-  await page
-    .getByRole("button", { name: "Cash snapshots", exact: true })
-    .click();
+  await openDestination(page, "Cash snapshots");
   await expect(
     page.getByLabel("Spreadsheet rows").filter({ visible: true }),
   ).toHaveValue(`2024-01-02\t${a.id}\t200`);

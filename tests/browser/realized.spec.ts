@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures.ts";
-import { openApp, seed } from "./helpers.ts";
+import { openDestination, openApp, seed } from "./helpers.ts";
 
 async function scope(page: import("@playwright/test").Page, accountId: string) {
   await page.getByLabel("Report account").selectOption(accountId);
@@ -21,7 +21,7 @@ test("realized report shows verified settlements, fixed totals and responsive st
   await request.delete(`/api/prices/${i.id}/2026-01-01`);
   await request.delete(`/api/prices/${i.id}/2026-01-31`);
   await openApp(page);
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   await scope(page, a.id);
   const section = page.locator('details[data-report="realized-profit-loss"]');
   await expect(section.locator(":scope > summary")).toBeVisible();
@@ -99,7 +99,7 @@ test("realized report displays zero settlements and negative calculated proceeds
     { date: "2026-01-02", action: "sell", quantity: "1", quote: "0", fee: "5" },
   ]) expect((await request.post("/api/transactions", { data: { accountId: a.id, instrumentId: i.id, ...data } })).ok()).toBeTruthy();
   await openApp(page);
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   await scope(page, a.id);
   const section = page.locator('details[data-report="realized-profit-loss"]');
   await section.locator(":scope > summary").click();

@@ -608,7 +608,7 @@
     "typographyMeta": {
       "headline": {
         "displayName": "Headline",
-        "purpose": "Page heading."
+        "purpose": "Page heading. Desktop uses Bricolage Grotesque."
       },
       "title": {
         "displayName": "Title",
@@ -616,7 +616,7 @@
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Explanations and ordinary copy."
+        "purpose": "Explanations and ordinary copy. Desktop uses Commissioner."
       },
       "label": {
         "displayName": "Label",
@@ -632,7 +632,7 @@
       },
       "figure": {
         "displayName": "Figure",
-        "purpose": "Report totals."
+        "purpose": "Report totals. Desktop uses Spline Sans Mono for figures and dates."
       }
     },
     "shadows": [
@@ -747,7 +747,7 @@
     "keyCharacteristics": [
       "Graphite navigation, neutral headers, and yellow primary actions.",
       "Defined panels with compact, labelled controls.",
-      "Platform sans-serif typography and tabular financial figures.",
+      "Locally bundled desktop typography with separate heading, UI text, and financial figure roles.",
       "Visible observation dates, financial context, and keyboard focus."
     ],
     "rules": [

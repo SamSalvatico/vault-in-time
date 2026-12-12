@@ -1,22 +1,21 @@
 import { test, expect } from "./fixtures.ts";
-import { openApp, reloadApp, seed, pick } from "./helpers.ts";
+import { openDestination, openApp, reloadApp, seed, pick } from "./helpers.ts";
 
 for (const width of [1440, 390]) {
   test(`Accounts and Instruments have separate keyboard workflows at ${width}px`, async ({ page, request }, info) => {
     await page.setViewportSize({ width, height: 900 });
     await seed(request, `management-${width}`);
     await openApp(page);
-    const manage = page.getByRole("group", { name: "Manage", exact: true });
+    const records = page.getByRole("navigation", { name: "Record sections" });
     for (const [destination, record, otherDestination, otherRecord] of [
       ["Accounts", "account", "Instruments", "instrument"],
       ["Instruments", "instrument", "Accounts", "account"],
     ]) {
       const menu = page.getByRole("button", { name: "Menu", exact: true });
-      if (width === 390) await menu.press("Enter");
-      const nav = manage.getByRole("button", { name: destination, exact: true });
-      await nav.press("Enter");
+      await openDestination(page, destination, "keyboard");
       await expect(page.getByRole("heading", { name: destination, level: 1 })).toBeFocused();
-      await expect(page.locator('#main-navigation button[aria-current="page"]')).toHaveText(destination);
+      await expect(page.locator('#main-navigation button[aria-current="page"]')).toHaveText("Records");
+      await expect(records.getByRole("button", { name: destination, exact: true })).toHaveAttribute("aria-current", "page");
       if (width === 390) await expect(menu).toHaveAttribute("aria-expanded", "false");
       await expect(page.getByRole("table", { name: destination, exact: true })).toBeVisible();
       await expect(page.getByRole("table", { name: otherDestination, exact: true })).toHaveCount(0);
@@ -61,13 +60,13 @@ test("ended accounts and fully sold instruments keep their observation dates wit
   }
   expect((await request.post("/api/transactions", { data: { accountId: closed.a.id, instrumentId: elsewhere.i.id, date: "2026-10-01", action: "buy", quantity: "0.25", quote: "10", fee: "0" } })).ok()).toBeTruthy();
   await openApp(page);
-  await page.getByRole("button", { name: "Accounts", exact: true }).click();
+  await openDestination(page, "Accounts");
   for (const { a, stale } of endedAccounts) {
     const row = page.getByRole("row").filter({ hasText: a.name });
     await expect(row.locator("time")).toHaveAttribute("datetime", "2026-10-01");
     await expect(row.getByText("Stale", { exact: true })).toHaveCount(stale ? 1 : 0);
   }
-  await page.getByRole("button", { name: "Instruments", exact: true }).click();
+  await openDestination(page, "Instruments");
   const soldRow = page.getByRole("row").filter({ hasText: closed.i.name });
   await expect(soldRow.locator("time")).toHaveAttribute("datetime", "2026-10-01");
   await expect(soldRow.getByText("Stale", { exact: true })).toHaveCount(0);
@@ -94,7 +93,7 @@ test("both management pages show stale observations using the configured cutoff"
   expect((await request.post("/api/cash", { data: { accountId: cashFree.a.id, date: "2026-01-01", balance: "0" } })).ok()).toBeTruthy();
   await openApp(page);
   for (const [destination, key, missing] of [["Instruments", "i", "No price"], ["Accounts", "a", "No snapshot"]] as const) {
-    await page.getByRole("button", { name: destination, exact: true }).click();
+    await openDestination(page, destination);
     await expect(page.getByText("Observations are stale when older than 3 calendar days.", { exact: true }).filter({ visible: true })).toBeVisible();
     for (const record of records) {
       const { label, date } = record;
@@ -110,14 +109,14 @@ test("both management pages show stale observations using the configured cutoff"
   await expect(cashFreeRow.getByText("Stale", { exact: true })).toHaveCount(0);
 
   const old = records[0];
-  await page.getByRole("button", { name: "Cash snapshots", exact: true }).click();
+  await openDestination(page, "Cash snapshots");
   await page.getByRole("button", { name: "Add cash snapshot", exact: true }).click();
   await page.getByLabel("Date", { exact: true }).fill("27/11/2026");
   await pick(page, "Account", old.a.name);
   await page.getByLabel("Balance", { exact: true }).fill("0");
   await page.getByRole("button", { name: "Save cash snapshot", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Saved cash snapshot");
-  await page.getByRole("button", { name: "Accounts", exact: true }).click();
+  await openDestination(page, "Accounts");
   const refreshed = page.getByRole("row").filter({ hasText: old.a.name });
   await expect(refreshed).toContainText("27/11/2026");
   await expect(refreshed.getByText("Stale", { exact: true })).toHaveCount(0);
@@ -136,7 +135,7 @@ test("instrument default brokers are editable and preselect new transactions whi
   const alternative = await other.json();
   const bank = await (await request.post("/api/accounts", { data: { name: "Default test bank", institution: "Bank", kind: "bank" } })).json();
   await openApp(page);
-  await page.getByRole("button", { name: "Instruments", exact: true }).click();
+  await openDestination(page, "Instruments");
   await page.getByRole("button", { name: "Add instrument", exact: true }).click();
   const broker = page.getByRole("combobox", { name: "Default broker", exact: true });
   await expect(broker.locator(`option[value="${bank.id}"]`)).toHaveCount(0);
@@ -146,13 +145,13 @@ test("instrument default brokers are editable and preselect new transactions whi
   const row = page.getByRole("row").filter({ hasText: "Broker assigned fund" });
   await expect(row).toContainText(a.name);
   await reloadApp(page);
-  await page.getByRole("button", { name: "Instruments", exact: true }).click();
+  await openDestination(page, "Instruments");
   await row.getByRole("button", { name: "Edit instrument", exact: true }).click();
   await expect(broker).toHaveValue(a.id);
   await broker.selectOption(alternative.id);
   await page.getByRole("button", { name: "Save instrument", exact: true }).click();
   await expect(row).toContainText(alternative.name);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await page.getByRole("button", { name: "Add transaction", exact: true }).click();
   await page.getByLabel("Account", { exact: true }).fill(bank.name);
   await pick(page, "Instrument", "Broker assigned fund");
@@ -171,7 +170,7 @@ test("instrument default brokers are editable and preselect new transactions whi
   await expect(page.getByLabel("Account", { exact: true })).toHaveValue(a.name);
   const records = await (await request.get("/api/transactions?accountId=" + a.id)).json();
   expect(records).toHaveLength(1);
-  await page.getByRole("button", { name: "Instruments", exact: true }).click();
+  await openDestination(page, "Instruments");
   await row.getByRole("button", { name: "Edit instrument", exact: true }).click();
   await broker.selectOption("");
   await page.getByRole("button", { name: "Save instrument", exact: true }).click();
@@ -182,19 +181,19 @@ test("unsaved account and instrument forms survive navigation", async ({
   page,
 }) => {
   await openApp(page);
-  await page.getByRole("button", { name: "Accounts", exact: true }).click();
+  await openDestination(page, "Accounts");
   await page.getByRole("button", { name: "Add account", exact: true }).click();
   await page.getByLabel("Account name").fill("Draft bank");
   await page.getByRole("textbox", { name: "Institution", exact: true }).fill("Draft institution");
-  await page.getByRole("button", { name: "Instruments", exact: true }).click();
+  await openDestination(page, "Instruments");
   await page.getByRole("button", { name: "Add instrument", exact: true }).click();
   await page.getByLabel("Instrument name").fill("Draft bond");
   await page.getByLabel("ISIN", { exact: true }).fill("ie00Draft123");
-  await page.getByRole("button", { name: "Price history", exact: true }).click();
-  await page.getByRole("button", { name: "Accounts", exact: true }).click();
+  await openDestination(page, "Prices");
+  await openDestination(page, "Accounts");
   await expect(page.getByLabel("Account name")).toHaveValue("Draft bank");
   await expect(page.getByRole("textbox", { name: "Institution", exact: true })).toHaveValue("Draft institution");
-  await page.getByRole("button", { name: "Instruments", exact: true }).click();
+  await openDestination(page, "Instruments");
   await expect(page.getByLabel("Instrument name")).toHaveValue("Draft bond");
   await expect(page.getByLabel("ISIN", { exact: true })).toHaveValue(
     "ie00Draft123",
@@ -207,24 +206,22 @@ test("metadata edits retain their record IDs across navigation", async ({
 }) => {
   const { a, i } = await seed(request, "metadata-edits");
   await openApp(page);
-  await page.getByRole("button", { name: "Accounts", exact: true }).click();
+  await openDestination(page, "Accounts");
   await page
     .getByRole("row")
     .filter({ hasText: a.name })
     .getByRole("button", { name: "Edit account", exact: true })
     .click();
   await page.getByRole("textbox", { name: "Institution", exact: true }).fill("Corrected institution");
-  await page.getByRole("button", { name: "Instruments", exact: true }).click();
+  await openDestination(page, "Instruments");
   await page
     .getByRole("row")
     .filter({ hasText: i.name })
     .getByRole("button", { name: "Edit instrument", exact: true })
     .click();
   await page.getByLabel("Instrument name").fill("Corrected metadata fund");
-  await page
-    .getByRole("button", { name: "Cash snapshots", exact: true })
-    .click();
-  await page.getByRole("button", { name: "Accounts", exact: true }).click();
+  await openDestination(page, "Cash snapshots");
+  await openDestination(page, "Accounts");
   await expect(page.getByRole("textbox", { name: "Institution", exact: true })).toHaveValue(
     "Corrected institution",
   );
@@ -233,7 +230,7 @@ test("metadata edits retain their record IDs across navigation", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Save account", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Saved account");
-  await page.getByRole("button", { name: "Instruments", exact: true }).click();
+  await openDestination(page, "Instruments");
   await expect(page.getByLabel("Instrument name")).toHaveValue(
     "Corrected metadata fund",
   );
@@ -260,7 +257,7 @@ test("metadata edits retain their record IDs across navigation", async ({
 
 test("instrument exposure options follow asset type and survive saving and editing", async ({ page, request }) => {
   await openApp(page);
-  await page.getByRole("button", { name: "Instruments", exact: true }).click();
+  await openDestination(page, "Instruments");
   await page.getByRole("button", { name: "Add instrument", exact: true }).click();
   const type = page.getByRole("combobox", { name: "Asset type", exact: true }), exposure = page.getByRole("combobox", { name: "Exposure", exact: true });
   await exposure.selectOption("money-market");
@@ -284,7 +281,7 @@ test("instrument exposure options follow asset type and survive saving and editi
   await page.getByRole("button", { name: "Save instrument", exact: true }).click();
   await expect(page.getByRole("row").filter({ hasText: "Classified stock" })).toContainText("Equity");
   await reloadApp(page);
-  await page.getByRole("button", { name: "Instruments", exact: true }).click();
+  await openDestination(page, "Instruments");
   await page.getByRole("row").filter({ hasText: "Classified stock" }).getByRole("button", { name: "Edit instrument", exact: true }).click();
   await expect(type).toHaveValue("stock"); await expect(exposure).toHaveValue("equity");
   const instruments = await (await request.get("/api/instruments")).json();
@@ -293,7 +290,7 @@ test("instrument exposure options follow asset type and survive saving and editi
   await request.post("/api/transactions", { data: { accountId: account.id, instrumentId: stock.id, date: "2026-01-01", action: "buy", quantity: "2", quote: "3", fee: "0" } });
   expect((await request.patch(`/api/prices/${stock.id}/2026-01-01`, { data: { quote: "4" } })).ok()).toBeTruthy();
   await reloadApp(page);
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   await page.getByLabel("Report account").selectOption(account.id);
   await page.getByLabel("Report asset type").selectOption("stock");
   await page.getByLabel("From date", { exact: true }).fill("01/01/2026");

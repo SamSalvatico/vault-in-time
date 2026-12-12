@@ -4,7 +4,7 @@ import { openDatabase } from "@financial-life/data/node/db";
 import { createMetadata, listRecords, saveBatch } from "@financial-life/data/node/records";
 import { listenerHosts } from "../../apps/api/src/access-http.ts";
 import { createAuthenticatedApi } from "../helpers/authenticated-api.ts";
-import { openApp, reloadApp } from "./helpers.ts";
+import { openDestination, openApp, reloadApp } from "./helpers.ts";
 
 const workspace = test.extend<{ workspace: { origin: string; db: ReturnType<typeof openDatabase> } }>({
   workspace: async ({}, use) => {
@@ -46,8 +46,8 @@ workspace("a saved bank account resumes setup and a dated zero balance produces 
   await button(page, "Save account").click();
   await expect(page.getByLabel("Setup account")).toBeVisible();
 
-  await button(page, "Settings").click();
-  await button(page, "Overview").click();
+  await openDestination(page, "Settings");
+  await openDestination(page, "Overview");
   await expect(page.getByLabel("Setup account").locator("option:checked")).toHaveText("First bank");
   await reloadApp(page);
   await button(page, "Start with my data").click();
@@ -122,7 +122,7 @@ workspace("first-run backup and device actions open the existing controls", asyn
   await button(page, "Restore a backup").click();
   await expect(page.getByRole("heading", { name: "Backup and restore" })).toBeFocused();
   await expect(page.getByLabel("Select backup")).toBeVisible();
-  await button(page, "Overview").click();
+  await openDestination(page, "Overview");
   await button(page, "Connect another device").click();
   await expect(page.getByRole("heading", { name: "Sync", exact: true })).toBeVisible();
   await expect(button(page, "Sync now")).toBeVisible();
@@ -136,9 +136,10 @@ workspace("a missing price repair preserves both the valuation date and the ordi
   ] });
   db.prepare("DELETE FROM prices").run();
   await openApp(page, origin);
-  await button(page, "Price history").click();
+  await openDestination(page, "Prices");
+  await button(page, "Add price").click();
   await page.getByLabel("Quote", { exact: true }).fill("99");
-  await button(page, "Overview").click();
+  await openDestination(page, "Overview");
   await selectDate(page, "12/05/2024");
   await button(page, "Add price for Unpriced ETF in Price broker").click();
   await expect(page.getByRole("combobox", { name: "Instrument", exact: true })).toHaveValue(instrument.name);
@@ -148,18 +149,18 @@ workspace("a missing price repair preserves both the valuation date and the ordi
   await expect(total(page)).toHaveText("60.00 EUR");
   await expect(page.getByText("As of 12/05/2024", { exact: true })).toBeVisible();
   await expect(page.getByText("Price 12/05/2024", { exact: true })).toBeVisible();
-  await button(page, "Price history").click();
+  await openDestination(page, "Prices");
   await expect(page.getByLabel("Quote", { exact: true })).toHaveValue("99");
 });
 
 workspace("guided account creation keeps an ordinary account edit available", async ({ page, workspace: { origin, db } }) => {
   const account = createMetadata(db, "accounts", { name: "Saved bank", institution: "Example bank", kind: "bank" });
   await openApp(page, origin);
-  await button(page, "Accounts").click();
+  await openDestination(page, "Accounts");
   await button(page, "Edit account").click();
   await page.getByLabel("Account name").fill("Unsaved bank edit");
 
-  await button(page, "Overview").click();
+  await openDestination(page, "Overview");
   await button(page, "Start with my data").click();
   await button(page, "Create account").click();
   await expect(page.getByLabel("Account name")).toHaveValue("");
@@ -169,7 +170,7 @@ workspace("guided account creation keeps an ordinary account edit available", as
   await expect(page.getByLabel("Setup account").locator("option:checked")).toHaveText("New bank");
   expect(listRecords(db, "accounts")).toContainEqual(account);
 
-  await button(page, "Accounts").click();
+  await openDestination(page, "Accounts");
   await expect(page.getByLabel("Account name")).toHaveValue("Unsaved bank edit");
 });
 
@@ -177,11 +178,11 @@ workspace("guided instrument creation keeps an ordinary instrument edit availabl
   createMetadata(db, "accounts", { name: "Broker", institution: "Example broker", kind: "broker", holdsCash: false });
   const instrument = createMetadata(db, "instruments", { name: "Saved ETF", assetType: "etf", quotation: "per-unit" });
   await openApp(page, origin);
-  await button(page, "Instruments").click();
+  await openDestination(page, "Instruments");
   await button(page, "Edit instrument").click();
   await page.getByLabel("Instrument name").fill("Unsaved ETF edit");
 
-  await button(page, "Overview").click();
+  await openDestination(page, "Overview");
   await button(page, "Start with my data").click();
   await button(page, "Record investment purchase").click();
   await button(page, "Create instrument").click();
@@ -191,7 +192,7 @@ workspace("guided instrument creation keeps an ordinary instrument edit availabl
   await expect(page.getByRole("combobox", { name: "Instrument", exact: true })).toHaveValue("New ETF");
   expect(listRecords(db, "instruments")).toContainEqual(instrument);
 
-  await button(page, "Instruments").click();
+  await openDestination(page, "Instruments");
   await expect(page.getByLabel("Instrument name")).toHaveValue("Unsaved ETF edit");
 });
 
@@ -204,8 +205,8 @@ workspace("a purchase draft can resume after another record completes setup", as
   await page.getByLabel("Quantity or nominal amount").fill("5");
   await button(page, "Back to Overview").click();
   saveBatch(db, { kind: "cash", rows: [{ accountId: account.id, date: "2024-05-12", balance: "20" }] });
-  await button(page, "Reports").click();
-  await button(page, "Overview").click();
+  await openDestination(page, "Reports");
+  await openDestination(page, "Overview");
   await expect(total(page)).toHaveText("20.00 EUR");
 
   await page.getByRole("button", { name: /Resume transaction draft/ }).click();

@@ -2,7 +2,7 @@
 
 ## Review a month
 
-Open Review by adding `?view=review` to the app address. Vault In Time starts with the previous complete month. Use each bank or broker statement to compare cash and positions with your records.
+Open **Reports → Monthly review**. Vault In Time starts with the previous complete month. Use each bank or broker statement to compare cash and positions with your records.
 
 1. Select the month and account.
 2. Enter the statement balance date and reference.
@@ -22,7 +22,7 @@ If a correction affects a completed review, Vault In Time marks the relevant che
 
 ## Track bond payments
 
-Open **Bond calendar**. Enter each coupon and final principal repayment for the bond. Use gross EUR per unit or per EUR 100 nominal. Leave the amount empty if it is unknown. A zero amount is a known value.
+Open **Reports → Bond calendar**. Enter each coupon and final principal repayment for the bond. Use gross EUR per unit or per EUR 100 nominal. Leave the amount empty if it is unknown. A zero amount is a known value.
 
 The calendar starts with the next 12 months. Vault In Time estimates each payment using the recorded quantity at the reference date. The default reference date is the day before payment, up to today. Enter a different reference date or a quantity override if needed. These inputs affect the estimate only.
 

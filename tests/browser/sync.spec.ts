@@ -1,4 +1,4 @@
-import { openApp, reloadApp, confirmPin, unlockApp } from "./helpers.ts";
+import { openDestination, openApp, reloadApp, confirmPin, unlockApp } from "./helpers.ts";
 import { test, expect, type Page } from "./fixtures.ts";
 import { randomUUID } from "node:crypto";
 import { openDatabase } from "@financial-life/data/node/db";
@@ -89,7 +89,7 @@ async function setup(
   const menu = page.getByRole("button", { name: "Menu", exact: true, includeHidden: true });
   await expect(menu).toBeAttached();
   if (await menu.isVisible()) await menu.click();
-  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await openDestination(page, "Sync");
 }
 test("Google Drive sync links to the privacy policy before sign-in", async ({ page }) => {
   await setup(page, base);
@@ -115,11 +115,11 @@ test("the web Sync setting persists and pending changes exchange from another pa
   await automatic.uncheck();
   await expect(automatic).toBeEnabled();
   await reloadApp(page);
-  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await openDestination(page, "Sync");
   await expect(automatic).not.toBeChecked();
   await automatic.check();
   await expect(automatic).toBeEnabled();
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   state.pendingChanges = 1;
   state.canAutoSync = true;
   await expect.poll(() => exchanges, { timeout: 12000 }).toBe(1);
@@ -148,7 +148,7 @@ test("an automatic merge retains a blurred draft in another browser tab and prev
   const other = await context.newPage();
   try {
     await openApp(other);
-    await other.getByRole("button", { name: "Accounts" }).click();
+    await openDestination(other, "Accounts");
     await expect(other.getByRole("group", { name: "Accounts table controls" })).toBeVisible();
     const add = other.getByRole("button", { name: "Add account", exact: true });
     if (await add.isVisible()) await add.click();
@@ -197,10 +197,10 @@ test("Sync shows the current Drive account and clears it on sign-out", async ({ 
   await expect(personal).toHaveCount(0);
   state.accountEmail = null;
   await reloadApp(page);
-  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await openDestination(page, "Sync");
   await expect(page.getByRole("button", { name: "Switch Google account", exact: true })).toBeVisible();
   await expect(work).toHaveCount(0);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openDestination(page, "Settings");
   await page.getByLabel("App language").selectOption("it");
   await page.getByRole("button", { name: "Sincronizzazione", exact: true }).click();
   await expect(page.getByRole("button", { name: "Cambia l’account Google", exact: true })).toBeVisible();
@@ -343,22 +343,20 @@ test("conflicts retain failed corrections and permit financial browsing and expo
     .click();
   await expect(page.getByRole("alert")).toContainText("frontier changed");
   await expect(draft).toHaveValue(value);
-  await page
-    .getByRole("button", { name: "Accounts", exact: true })
-    .click();
+  await openDestination(page, "Accounts");
   await expect(
     page.getByRole("button", { name: /^(?:Add account|Hide account form)$/ }),
   ).toBeDisabled();
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   await expect(
     page.getByRole("heading", { name: "Reports", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openDestination(page, "Settings");
   await expect(
     page.getByRole("button", { name: "Download backup", exact: true }),
   ).toBeEnabled();
   await reloadApp(page);
-  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await openDestination(page, "Sync");
   await expect(
     page.getByRole("heading", { name: "Conflicts need review" }),
   ).toBeVisible();
@@ -518,9 +516,9 @@ test("navigation and Google sign-out clear a revealed Sync code", async ({ page 
   await show.click();
   await confirmPin(page);
   await expect(code).toHaveText(syncCode);
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   await expect(code).toHaveCount(0);
-  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await openDestination(page, "Sync");
   await expect(code).toHaveCount(0);
   await show.click();
   await confirmPin(page);
@@ -536,7 +534,7 @@ test("locking the app from a shared tab clears a revealed Sync code", async ({ p
   const other = await context.newPage();
   try {
     await openApp(other);
-    await other.getByRole("button", { name: "Settings", exact: true }).click();
+    await openDestination(other, "Settings");
     await page.getByRole("button", { name: "Show Sync code", exact: true }).click();
     await confirmPin(page);
     const code = page.locator("[data-private]");

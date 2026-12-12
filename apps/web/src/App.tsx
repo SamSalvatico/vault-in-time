@@ -1,4 +1,4 @@
-import { appLabel, type MessageKey } from "@financial-life/i18n";
+import type { MessageKey } from "@financial-life/i18n";
 import { useAppLanguage } from "./AppLanguage.tsx";
 import { Review } from './Review.tsx';
 import { Calendar } from "./Calendar.tsx";
@@ -31,11 +31,20 @@ import { appUnlock } from './app-unlock.ts';
 type ReferenceView = "instrument-guide" | "shared-tax-rules";
 type ReferenceOrigin = "instruments" | "settings";
 type View = EntryKind | ReferenceView | 'overview' | 'review' | 'calendar' | 'income' | 'reports' | 'accounts' | 'instruments' | 'import' | 'eodhd' | 'planning' | 'settings' | 'sync';
-const navigation = [
-  ["Portfolio", [["overview", "Overview"], ["reports", "Reports"], ["calendar", "Bond calendar"]]],
-  ["Records", [["transactions", "Transactions"], ["income", "Investment income"], ["cash", "Cash snapshots"], ["prices", "Price history"]]],
-  ["Manage", [["accounts", "Accounts"], ["instruments", "Instruments"], ["import", "Import"], ["eodhd", "Automatic pricing"], ["sync", "Sync"], ["settings", "Settings"]]],
+const navigation = [["overview", "overview"], ["reports", "reports"], ["transactions", "records"], ["settings", "settings"]] as const;
+const recordSections = [
+  ["transactions", "transactions"], ["cash", "cashSnapshots"], ["prices", "prices"],
+  ["income", "investmentIncome"], ["accounts", "accounts"], ["instruments", "instruments"],
 ] as const;
+const reportSections = [["reports", "reportAnalysis"], ["calendar", "bondCalendar"], ["planning", "planning"], ["review", "monthlyReview"]] as const;
+const settingsSections = [["settings", "settingsHome"], ["sync", "sync"]] as const;
+
+function mainDestination(view: View) {
+  if (view === "overview") return "overview";
+  if (reportSections.some(([screen]) => screen === view)) return "reports";
+  if (view === "eodhd" || recordSections.some(([screen]) => screen === view)) return "transactions";
+  return "settings";
+}
 const samplePortfolioPreference = "/api/preferences/sample-portfolio";
 
 function initialDestination(): View {
@@ -198,9 +207,17 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
   const draftKey = guidedEntry && JSON.stringify([guidedEntry.kind, guidedEntry.date, guidedEntry.accountId, guidedEntry.instrumentId]);
   const [referenceOrigin, setReferenceOrigin] = useState<ReferenceOrigin>("settings");
   const referenceOpen = view === "instrument-guide" || view === "shared-tax-rules";
+  const [quoteMode, setQuoteMode] = useState<"fetch" | "cached">("fetch");
+  const currentScreen = referenceOpen ? referenceOrigin : view;
+  const currentDestination = mainDestination(currentScreen);
+  const currentSection = currentScreen === "eodhd" ? "prices" : currentScreen === "import" ? "settings" : currentScreen;
+  const sectionNav = currentDestination === "transactions" ? ["recordSections", recordSections] as const
+    : currentDestination === "reports" ? ["reportSections", reportSections] as const
+    : currentDestination === "settings" ? ["settingsSections", settingsSections] as const : null;
   const changed = () => setRevision((n) => n + 1);
   const pendingWrite = useRef(pending);
   pendingWrite.current = pending;
+  const pendingReportNavigation = useRef(false);
   const openedAt = useRef(Date.now());
   useEffect(() => {
     const active = () => !syncPaused && document.visibilityState === "visible" && appUnlock.requestEpoch() !== null;
@@ -243,11 +260,19 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
   }, [syncPaused]);
   useEffect(() => {
     function openReportFromHistory() {
-      if (new URLSearchParams(location.search).get("view") === "reports") setView("reports");
+      const reports = new URLSearchParams(location.search).get("view") === "reports";
+      pendingReportNavigation.current = reports && pendingWrite.current;
+      if (reports && !pendingWrite.current) setView("reports");
     }
     window.addEventListener("popstate", openReportFromHistory);
     return () => window.removeEventListener("popstate", openReportFromHistory);
   }, []);
+  useEffect(() => {
+    if (pending || !pendingReportNavigation.current) return;
+    pendingReportNavigation.current = false;
+    focusDestination.current = true;
+    setView("reports");
+  }, [pending]);
   function openTaxResidence() {
     setView("settings");
     requestAnimationFrame(() => document.getElementById("tax-residence")?.focus());
@@ -264,10 +289,23 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
     requestAnimationFrame(() => document.getElementById(id)?.focus());
   }
   function navigateTo(destination: View) {
-    focusDestination.current = navigationOpen ||
-      (view !== destination && (view === "overview" || destination === "overview" || destination === "accounts" || destination === "instruments"));
+    focusDestination.current = navigationOpen || view !== destination;
     setView(destination);
     setNavigationOpen(false);
+  }
+  function openWorkspaceView(destination: View) {
+    const query = new URLSearchParams(location.search);
+    if (view === "reports" && query.get("view") === "reports" && (destination !== "reports" || query.has("instrument"))) {
+      window.history.replaceState(null, "", destination === "reports" ? "?view=reports" : location.pathname);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }
+    setGuidedEntry(undefined);
+    setGuidedMetadata(undefined);
+    navigateTo(destination);
+  }
+  function openQuotes(mode: "fetch" | "cached") {
+    setQuoteMode(mode);
+    openWorkspaceView("eodhd");
   }
   function openGuidedEntry(entry: OverviewEntry) {
     setGuidedEntry(entry);
@@ -323,29 +361,26 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
           <span aria-hidden="true">{appText("vit")}</span>
         </div>
         <span className="local-label">{appText("localRecordsEur")}</span>
+        <button type="button" className="compact-lock" disabled={pending} onClick={() => void appUnlock.lockAll()}>{appText("lockVault")}</button>
         <button className="navigation-toggle" aria-expanded={navigationOpen} aria-controls="main-navigation" onClick={() => setNavigationOpen(!navigationOpen)}>{appText("menu")}</button>
       </header>
       <fieldset disabled={pending} className="app-interactions" onChangeCapture={event => {
         if (view !== "overview" && event.target instanceof Element && !event.target.closest("[data-app-language-control]")) onDraftChange();
       }}>
         <div className="app-layout">
-          <nav id="main-navigation" aria-label={appText("mainNavigation")} className={navigationOpen ? "navigation-open" : ""}>
-            <img className="nav-brand brand-logo" src="/brand/vault-in-time-horizontal-on-dark.svg" width="176" height="25" alt="Vault In Time"/>
-            {navigation.map(([group, destinations]) => <div className="nav-group" key={group} role="group" aria-labelledby={`nav-${group}`}>
-              <p className="nav-label" id={`nav-${group}`}>{appLabel(appText, group)}</p>
-              {destinations.map(([key, label]) => <button key={key} aria-current={(referenceOpen ? referenceOrigin : view) === key ? "page" : undefined} onClick={() => {
-                const query = new URLSearchParams(location.search);
-                if (view === "reports" && query.get("view") === "reports" && (key !== "reports" || query.has("instrument"))) {
-                  window.history.replaceState(null, "", key === "reports" ? "?view=reports" : location.pathname);
-                  window.dispatchEvent(new PopStateEvent("popstate"));
-                }
-                setGuidedEntry(undefined);
-                setGuidedMetadata(undefined);
-                navigateTo(key);
-              }}>{appLabel(appText, label)}</button>)}
-            </div>)}
-          </nav>
+          <aside className="app-sidebar">
+            <nav id="main-navigation" aria-label={appText("mainNavigation")} className={navigationOpen ? "navigation-open" : ""}>
+              <img className="nav-brand brand-logo" src="/brand/vault-in-time-horizontal-on-dark.svg" width="176" height="25" alt="Vault In Time"/>
+              {navigation.map(([key, label]) => <button type="button" key={key} aria-current={currentDestination === key ? "page" : undefined}
+                onClick={() => key === "transactions" && currentDestination === key ? navigateTo(view) : openWorkspaceView(key)}>{appText(label)}</button>)}
+            </nav>
+            <button type="button" className="sidebar-lock" onClick={() => void appUnlock.lockAll()}>{appText("lockVault")}</button>
+          </aside>
           <main id="main" ref={main}>
+            {sectionNav && <nav className="workspace-sections" aria-label={appText(sectionNav[0])}>
+              {sectionNav[1].map(([key, label]) => <button type="button" key={key} aria-current={currentSection === key ? "page" : undefined}
+                onClick={() => openWorkspaceView(key)}>{appText(label)}</button>)}
+            </nav>}
             {syncStatus?.blocked&&<p className="notice" role="status">{appText("syncNeedsADecisionFinancialViewsAndExport")} {view!=="sync"&&<button onClick={()=>setView("sync")}>{appText("openSync")}</button>}</p>}
             {error && (
               <p role="alert" className="error-list">
@@ -422,7 +457,8 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
               />
             </div>
             <div hidden={view !== "import"}><Import onSaved={changed} onPendingChange={setPending} /></div>
-            <div hidden={view !== "eodhd"}><Eodhd active={view === "eodhd"} instruments={instruments} onSaved={changed} onPricingSettings={() => {
+            <div hidden={view !== "eodhd"}><Eodhd active={view === "eodhd"} mode={quoteMode} instruments={instruments} onSaved={changed}
+              onBack={() => openWorkspaceView("prices")} onPendingChange={setPending} onPricingSettings={() => {
               setView("settings");
               requestAnimationFrame(() => document.getElementById("automatic-pricing-settings")?.focus());
             }} onConfigure={() => {
@@ -431,8 +467,9 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
             }} /></div>
             <div hidden={view !== "calendar"}><Calendar active={view === "calendar"} accounts={accounts} instruments={instruments} revision={revision} onSaved={changed} onPendingChange={setPending}/></div>
             <div hidden={view !== "review"}><Review active={view === "review"} instruments={instruments} revision={revision} onSaved={changed} onPendingChange={setPending} onCorrect={navigateTo}/></div>
-            <div hidden={view !== "sync"}><Sync onStatus={setSyncStatus} currentStatus={syncStatus} active={view === "sync" && !syncPaused}/></div>
+            <div hidden={view !== "sync"}><Sync onStatus={setSyncStatus} currentStatus={syncStatus} onPendingChange={setPending} active={view === "sync" && !syncPaused}/></div>
             {view === "sync" || view === "overview" ? null : view === "settings" ? <Settings onPendingChange={setPending} onSaved={changed} onOpenGuide={() => openReference("instrument-guide", "settings")} onOpenTaxRules={() => openReference("shared-tax-rules", "settings")}
+              onImport={() => openWorkspaceView("import")}
               samplePortfolioEnabled={samplePortfolioEnabled} samplePortfolioLoadError={samplePortfolioLoadError}
               onSamplePortfolioChange={changeSamplePortfolio} onRetrySamplePortfolio={() => {
                 setSamplePortfolioLoadError("");
@@ -450,6 +487,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
               <Entry
                 key={draftKey ?? view}
                 kind={view}
+                onOpenQuotes={view === "prices" && !guidedEntry ? openQuotes : undefined}
                 prefill={guidedEntry ? {
                   date: displayDate(guidedEntry.date),
                   accountId: guidedEntry.accountId ?? "",

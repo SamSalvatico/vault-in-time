@@ -153,7 +153,7 @@ The same visual language serves the responsive web application, native Android c
 
 - Graphite navigation, neutral headers, and yellow primary actions.
 - Defined panels with compact, labelled controls.
-- Platform sans-serif typography and tabular financial figures.
+- Desktop heading, UI text, and financial figure roles with locally bundled fonts.
 - Visible observation dates, financial context, and keyboard focus.
 
 This reference replaces The Calm Ledger visual rules. The frontmatter records implemented roles. The canonical values live in [tokens.json](../packages/design/tokens.json). Web and the User Guide use CSS properties generated from that file. Android maps the same tokens to React Native Paper and keeps platform type sizes.
@@ -188,7 +188,7 @@ Native `primaryContainer` and `secondaryContainer` use Signal Yellow. Native `pr
 
 ## Typography
 
-**Body Font:** platform sans-serif. Web uses the frontmatter system stack. Native uses React Native Paper's platform type roles.
+**Desktop typography** uses Bricolage Grotesque for headings, Commissioner for UI text, and Spline Sans Mono for dates, financial figures, and numeric inputs. The app serves the fonts and licenses locally. The shared Signal tokens supply sizes, spacing, and fallback families. Native uses React Native Paper's platform type roles.
 
 Use the headline and title roles for page and section headings. Labels use label weight; field values keep regular weight.
 Small and caption roles support table headings, dates, and secondary details. Web paragraphs have a maximum measure of 76ch; task introductions use 65ch.
@@ -203,12 +203,12 @@ Native tracked assets use the headlineLarge role at weight 700; breakdown values
 ### Web
 
 Use a graphite navigation rail and flexible main area. The desktop rail is 224px; between 851px and 1100px it is 200px.
-Main content keeps its existing 1800px cap. Navigation groups existing destinations into Portfolio, Records, and Data. Reports remains the desktop portfolio destination.
+Main content keeps its 1800px cap. The desktop sidebar and narrow Menu offer Overview, Reports, Records, and Settings. Reports links to Bond calendar, Planning, and Monthly review. Settings contains Sync and links to CSV import beside backup and restore.
 
 Use a white records panel with a neutral heading and a yellow primary Add action. The side editor highlights the selected row and is 330px wide when the viewport exceeds 1100px. At 1100px and below, the editor stacks above the records. Keep transaction editor actions available while fields scroll.
 Compact transaction rows combine instrument, date, and account context. More columns reveals separate fields. More actions keeps delete, ordering, and identifiers available.
 
-At 850px and below, a labelled Menu controls navigation. Use labelled cards for Transactions, Price history, Cash snapshots, Accounts, Instruments, and Investment income. Explicit sort controls preserve sorting. Comparison tables retain columns and use a named scroll region that accepts keyboard focus when content overflows.
+At 850px and below, a labelled Menu controls primary navigation. Wrap the six Records section buttons. Use labelled cards for standalone records. Explicit sort controls preserve sorting. Comparison tables retain columns and use a named scroll region that accepts keyboard focus when content overflows.
 
 ### Native Android
 
@@ -255,7 +255,7 @@ Optional native details contain fees, settlement, reference, note, and the trans
 
 Use labelled destinations. Selected web navigation uses yellow with graphite text. Compact native navigation uses graphite with a yellow selected indicator and label.
 The narrow web Menu keeps white text on graphite. Hover uses `navigation-menu-hover`; active uses graphite. Both states retain the lighter navigation border.
-Keep existing web destinations available within their named groups. Keep Sync reachable from compact native screens and the expanded drawer.
+Keep the parent destination selected within its sections. Keep Sync reachable from compact native screens and the expanded drawer.
 
 ### Records and editors
 

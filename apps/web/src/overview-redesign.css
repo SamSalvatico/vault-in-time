@@ -1,0 +1,76 @@
+.overview-page .overview-date {
+  margin-bottom: 0;
+}
+
+.overview-page .overview-valuation {
+  padding: clamp(1.25rem, 3vw, 2rem);
+}
+
+.overview-page .overview-date + .overview-valuation {
+  margin-top: var(--space-5);
+}
+
+.overview-page .overview-welcome {
+  margin-bottom: var(--space-5);
+}
+
+.overview-welcome > p {
+  max-width: 62ch;
+  margin: 0;
+}
+
+.overview-page .overview-welcome-recovery {
+  border-top: 1px solid var(--border);
+  margin-bottom: 0;
+  padding-top: var(--space-4);
+}
+
+.overview-value-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--space-5);
+  margin-bottom: var(--space-4);
+}
+
+.overview-value-heading h2,
+.overview-value-heading p {
+  margin-bottom: 0;
+}
+
+.overview-page .overview-amount dd {
+  font-size: clamp(2rem, 4vw, 3rem);
+  line-height: 1.15;
+}
+
+.overview-page .overview-incomplete {
+  margin-top: calc(-1 * var(--space-3));
+}
+
+.overview-page .overview-breakdown {
+  padding-top: var(--space-5);
+}
+
+.overview-page .overview-breakdown .report-shortcuts {
+  margin-bottom: 0;
+}
+
+.overview-page .overview-breakdown li {
+  border-top: 1px solid var(--border);
+  margin: 0;
+  padding-block: var(--space-3);
+}
+
+.overview-asset-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+
+.overview-asset-row .overview-component-value {
+  text-align: end;
+  margin-inline-start: auto;
+}

@@ -31,6 +31,10 @@ type ReportLoad = {
   periodBeforeDrag?: ReportPeriod;
   refresh?: boolean;
 };
+const reportPresets = [
+  ["6months", "last6Months"], ["12months", "last12Months"],
+  ["month", "thisMonth"], ["year", "thisYear"], ["history", "allRecordedHistory"],
+] as const;
 
 function selectedInstrument(): InstrumentSelection | null {
   const query = new URLSearchParams(location.search);
@@ -173,6 +177,8 @@ export function Reports({
   const wealthView = useTableView(wealthDefinition, series);
   const missingDates = series.filter(point => point.missing.length && (point.date === comparison?.from || point.date === report?.date));
   const incompleteHistory = series.some(point => !point.complete);
+  const firstPoint = series[0];
+  const lastPoint = series.at(-1);
   const initiallyOpen = (id: string) => origin?.openSections.includes(id) ?? id === "history";
 
   function instrumentLink(id: string, name: string) {
@@ -207,6 +213,7 @@ export function Reports({
     <section ref={reports} hidden={!!instrument}>
       <h1 ref={heading} tabIndex={-1}>{appText("reports")}</h1>
       <p className="report-intro">{appText("compareRecordedCashAndInvestmentsOverTime")}</p>
+      <div className="report-period-panel">
       <form
         className="report-filters"
         onSubmit={(e) => {
@@ -244,12 +251,18 @@ export function Reports({
           />{appText("includeCash")}</label>
         <button className="primary" disabled={loading}>{appText("updateReports")}</button>
       </form>
-      <div className="report-shortcuts" role="group" aria-label={appText("reportDateShortcuts")}>
-        <button type="button" disabled={loading} onClick={() => void load({ preset: "6months" })}>{appText("last6Months")}</button>
-        <button type="button" disabled={loading} onClick={() => void load({ preset: "12months" })}>{appText("last12Months")}</button>
-        <button type="button" disabled={loading} onClick={() => void load({ preset: "month" })}>{appText("thisMonth")}</button>
-        <button type="button" disabled={loading} onClick={() => void load({ preset: "year" })}>{appText("thisYear")}</button>
-        <button type="button" disabled={loading} onClick={() => void load({ preset: "history" })}>{appText("allRecordedHistory")}</button>
+      <div className="report-shortcuts report-presets" role="group" aria-label={appText("reportDateShortcuts")}>
+        {reportPresets.map(([preset, label]) => <button key={preset} type="button" disabled={loading} onClick={() => void load({ preset })}>{appText(label)}</button>)}
+      </div>
+      <label className="field report-presets-compact">{appText("reportDateShortcuts")}
+        <select value="" disabled={loading} onChange={event => {
+          const selection = reportPresets.find(([preset]) => preset === event.currentTarget.value);
+          if (selection) void load({ preset: selection[0] });
+        }}>
+          <option value="" disabled>{appText("choose")}</option>
+          {reportPresets.map(([preset, label]) => <option key={preset} value={preset}>{appText(label)}</option>)}
+        </select>
+      </label>
       </div>
       {error && (
         <p className="error-list" role="alert">
@@ -264,7 +277,7 @@ export function Reports({
       )}
       {report && (
         <div aria-busy={loading} className={loading ? "report-pending" : ""}>
-          {applied && <p className="field-help">{displayDate(applied.from)} – {displayDate(applied.to)} · {applied.accountId ? accounts.find(account => account.id === applied.accountId)?.name ?? applied.accountId : appText("allAccounts")} · {applied.asset ? applied.asset.toUpperCase() : appText("allInvestments")} · {applied.cash ? appText("cashIncluded") : appText("cashExcluded")}</p>}
+          {applied && <p className="field-help report-applied"><time dateTime={applied.from}>{displayDate(applied.from)}</time> – <time dateTime={applied.to}>{displayDate(applied.to)}</time> · {applied.accountId ? accounts.find(account => account.id === applied.accountId)?.name ?? applied.accountId : appText("allAccounts")} · {applied.asset ? applied.asset.toUpperCase() : appText("allInvestments")} · {applied.cash ? appText("cashIncluded") : appText("cashExcluded")}</p>}
           <dl className="comparison">
             <div>
               <dt>{appText("startingValue")}</dt>
@@ -279,6 +292,17 @@ export function Reports({
               <dd data-testid="report-wealth-change">{money(comparison?.absoluteChange)}{comparison?.percentageChange != null && <> · {formatNumber(comparison.percentageChange)}%</>}</dd>
             </div>
           </dl>
+          {firstPoint && lastPoint && <DataTable className="report-component-values" scrollClassName="report-component-scroll" aria-label={appText("reportComponentValues")}>
+            <thead><tr>
+              <th scope="col">{appText("reportComponentValues")}</th>
+              <th scope="col" className="numeric">{appText("startingValue")}</th>
+              <th scope="col" className="numeric">{appText("endingValue")}</th>
+            </tr></thead>
+            <tbody>
+              {applied?.cash && <tr><th scope="row">{appText("cash")}</th><td className="numeric">{money(firstPoint.cashValue)}</td><td className="numeric">{money(lastPoint.cashValue)}</td></tr>}
+              <tr><th scope="row">{appText("investments")}</th><td className="numeric">{money(firstPoint.investmentValue)}</td><td className="numeric">{money(lastPoint.investmentValue)}</td></tr>
+            </tbody>
+          </DataTable>}
           {incompleteHistory && <div className="notice" data-testid="valuation-status">
             <p>{!report.complete ? appText("incompleteValuation") : appText("someDatesHaveMissingObservations")}{comparison?.absoluteChange === null && appText("wealthChangeIsUnavailable")}</p>
             {!!missingDates.length && <details className="record-details">

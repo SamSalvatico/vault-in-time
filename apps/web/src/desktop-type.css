@@ -1,0 +1,94 @@
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("/fonts/BricolageGrotesque-600SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("/fonts/BricolageGrotesque-700Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Commissioner;
+  src: url("/fonts/Commissioner-400Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Commissioner;
+  src: url("/fonts/Commissioner-500Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Commissioner;
+  src: url("/fonts/Commissioner-600SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Spline Sans Mono";
+  src: url("/fonts/SplineSansMono-400Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Spline Sans Mono";
+  src: url("/fonts/SplineSansMono-500Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Spline Sans Mono";
+  src: url("/fonts/SplineSansMono-600SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
+
+:root {
+  --font-body: Commissioner, var(--signal-typography-body-font-family);
+  --font-heading: "Bricolage Grotesque", var(--signal-typography-headline-font-family);
+  --font-value: "Spline Sans Mono", ui-monospace, monospace;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-heading);
+}
+
+time,
+input[type="date"],
+input[type="number"],
+input[inputmode="decimal"],
+input[inputmode="numeric"],
+.date-input-row > input,
+td.numeric,
+td.desktop-numeric,
+.overview-amount dd,
+.overview-component-value,
+.totals strong,
+.comparison dd,
+.sale-tax-estimate .sale-tax-amount,
+.sale-tax-estimate dd,
+.exact-value {
+  font-family: var(--font-value);
+  font-variant-numeric: tabular-nums;
+}
+
+:is(td.numeric, td.desktop-numeric) > small:not(.exact-value),
+:is(td.numeric, td.desktop-numeric)::before {
+  font-family: var(--font-body);
+}

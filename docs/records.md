@@ -18,7 +18,7 @@ Set **Default broker** to select a broker automatically when you enter a new tra
 
 ## Record trades, prices, and cash
 
-Follow the [transaction and cash snapshot steps](https://samsalvatico.github.io/vault-in-time/docs/record-a-transaction/). Open **Price history** to enter a quote. Use **Add** to open a closed form.
+Follow the [transaction and cash snapshot steps](https://samsalvatico.github.io/vault-in-time/docs/record-a-transaction/). Open **Records → Prices** and select **Add price** to enter a quote.
 
 - Enter dates as `DD/MM/YYYY`. Use a comma or a dot as the decimal separator. Omit thousands separators.
 - Use Tab and Shift+Tab to move between fields. Search for accounts or instruments by name, ID, or ISIN where applicable. Use the arrow keys to highlight a match. Press Enter to select it.
@@ -73,7 +73,7 @@ If the account has no snapshot, Vault In Time shows **No snapshot**. If the inst
 
 ## Paste spreadsheet rows
 
-1. Open **Transactions**, **Price history**, or **Cash snapshots**.
+1. Open **Records**, then choose **Transactions**, **Prices**, or **Cash snapshots**.
 2. Select **Paste rows**.
 3. Paste tab-separated rows.
 4. Select **Preview rows**.
