@@ -86,7 +86,7 @@ export function Overview({
         <Text variant="titleMedium">{preview.accountName}</Text>
         <Text>{appText('valuationDate')} {formatDate(appLanguage, preview.date)}</Text>
         <Text variant="labelLarge">{appText('guideRunValue')}</Text>
-        <Text variant="headlineSmall" style={styles.amount}>{money(preview.runValue)}</Text>
+        <Text style={styles.amountLarge}>{money(preview.runValue)}</Text>
         {preview.purchaseDate && <View>
           <Text variant="labelLarge">{appText('investments')} · {money(preview.report.investmentValue)}</Text>
           <Text>{appText('guidePurchaseSource', { date: formatDate(appLanguage, preview.purchaseDate) })}</Text>
@@ -98,7 +98,7 @@ export function Overview({
         </View>}
         {preview.liveValue !== undefined && <View>
           <Text variant="labelLarge">{appText(preview.liveIncomplete ? 'guideLiveSubtotal' : 'guideLiveValue')}</Text>
-          <Text variant="titleMedium">{money(preview.liveValue)}</Text>
+          <Text style={styles.amount}>{money(preview.liveValue)}</Text>
         </View>}
         {preview.cashMissing && <Notice tone="warning" live>{appText('guideCashMissing')}</Notice>}
         <WalkthroughHighlight><WalkthroughAction mode="primary" onPress={walkthrough.onKeep} disabled={syncBlocked}>{appText('guideKeep')}</WalkthroughAction></WalkthroughHighlight>
@@ -110,7 +110,7 @@ export function Overview({
   if (walkthrough) return <Page>
     <View style={{ opacity: 0.55 }}>
       <Text variant="titleLarge" accessibilityRole="header">{appText(data.overview?.state === 'setup' ? 'noPortfolioRecordsYet' : 'trackedFinancialAssets')}</Text>
-      {data.overview?.state !== 'setup' && data.overview && <Text variant="headlineSmall">{money(data.overview.report.total)}</Text>}
+      {data.overview?.state !== 'setup' && data.overview && <Text style={styles.amountLarge}>{money(data.overview.report.total)}</Text>}
     </View>
   </Page>;
   const draft = readGuideDraft(db);
@@ -162,7 +162,7 @@ export function Overview({
           <Text accessibilityRole="alert" style={{ color: signal.warningOnGraphite }}>{appText("valuationIncomplete")}</Text>
           <Text style={{ color: signal.navigationText }}>{appText("knownSubtotal")}</Text>
         </>}
-        <Text selectable variant="headlineLarge" style={[styles.amount, { color: signal.yellow }]}>{summaryMoney(appLanguage, incomplete ? report.knownSubtotal : report.total)}</Text>
+        <Text selectable style={[styles.amountLarge, { color: signal.yellow }]}>{summaryMoney(appLanguage, incomplete ? report.knownSubtotal : report.total)}</Text>
       </View>
       <Divider style={{ backgroundColor: signal.onGraphite, opacity: 0.15 }} />
       <View style={{ gap: 8 }}>
@@ -189,7 +189,7 @@ export function Overview({
     </Section>}
     <View style={{ gap: 4, marginTop: 12 }}>
       <Text variant="titleMedium">{appText("unrealizedProfitLoss")}</Text>
-      <Text selectable variant="headlineSmall" style={styles.amount}>{money(report.unrealizedProfitLoss)}</Text>
+      <Text selectable style={styles.amountLarge}>{money(report.unrealizedProfitLoss)}</Text>
       <Notice>{appText("remainingHoldingsExcludesIncomeSaleFeesAndTaxes")}</Notice>
     </View>
     <Button mode="outlined" icon="format-list-bulleted" onPress={() => setDetails({})} contentStyle={{ minHeight: 48 }}>{appText("portfolioDetails")}</Button>
