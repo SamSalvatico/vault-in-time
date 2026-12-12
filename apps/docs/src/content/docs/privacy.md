@@ -5,7 +5,7 @@ description: How Vault In Time handles financial records, Google Drive sync, and
 
 Last updated December 9, 2026.
 
-Samuele Salvatico, based in Italy, operates Vault In Time. For privacy requests, email [vaultintime@gmail.com](mailto:vaultintime@gmail.com).
+For privacy requests, email [vaultintime@gmail.com](mailto:vaultintime@gmail.com).
 
 This policy covers the Vault In Time website and User Guide, the app you run locally in a desktop browser, and Vault In Time releases for macOS, Windows, Ubuntu, and Android.
 
