@@ -4,6 +4,16 @@ The **Build Android Play release candidate** workflow builds the ARM64 bundle fo
 `app.vaultintime.companion`. Google Play signs the APKs that users install.
 GitHub Actions uses the dedicated Play upload key to sign the bundle.
 
+The release manifest requires internet access for optional Google Drive sync
+and price lookups, biometric and fingerprint access for device verification,
+and AndroidX's signature-protected permission for private receivers. The Play
+bundle verifier checks these declarations before export.
+
+Financial backup import and export use Android's document picker and share
+sheet. App unlock blocks capture with Android's secure window flag. These
+features need no photo, storage, or screenshot detection permission. The
+release also excludes vibration and developer overlay access.
+
 ## Set up the first run
 
 1. Confirm that the Play Console app uses `app.vaultintime.companion`. Set up

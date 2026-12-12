@@ -33,6 +33,7 @@ TODO.md
 # Generated native projects and local Android signing material
 apps/mobile/.expo/
 apps/mobile/android/
+apps/mobile/modules/*/android/build/
 apps/mobile/ios/
 apps/mobile/artifacts/
 *.keystore

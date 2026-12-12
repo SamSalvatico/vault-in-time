@@ -11,7 +11,7 @@ const { transformSync } = require('@babel/core');
 function nativeHarness(value: string | null = null) {
   let security = 1, authCalls = 0, options: unknown, secureOptions: unknown, savedKey = '';
   let result: unknown = { success: true };
-  const captures: string[] = [];
+  const captures: boolean[] = [];
   const source = readFileSync(new URL('../apps/mobile/src/app-unlock-native.ts', import.meta.url), 'utf8');
   const compiled = transformSync(source, {
     filename: 'app-unlock-native.ts', configFile: false, babelrc: false,
@@ -29,9 +29,11 @@ function nativeHarness(value: string | null = null) {
       getItemAsync: async (key: string, arg: unknown) => { savedKey = key; secureOptions = arg; return value; },
       setItemAsync: async (key: string, next: string, arg: unknown) => { savedKey = key; value = next; secureOptions = arg; },
     },
-    'expo-screen-capture': {
-      preventScreenCaptureAsync: async (key: string) => { captures.push('block:' + key); },
-      allowScreenCaptureAsync: async (key: string) => { captures.push('allow:' + key); },
+    expo: {
+      requireNativeModule: (name: string) => {
+        assert.equal(name, 'VaultAppPrivacy');
+        return { setCaptureBlocked: async (blocked: boolean) => { captures.push(blocked); } };
+      },
     },
   };
   const exports: { nativeUnlockPorts?: UnlockPorts } = {};
@@ -77,10 +79,9 @@ test('native cancellation, lockout and errors remain failures', async () => {
     assert.deepEqual(await h.ports.authenticate(), { success: false, needsDeviceSecurity: false });
   }
 });
-test('capture port owns one capture lock and uses a monotonic clock', async () => {
+test('capture port applies the window policy and uses a monotonic clock', async () => {
   const h = nativeHarness();
   await h.ports.setCaptureBlocked(true); await h.ports.setCaptureBlocked(false);
-  assert.equal(h.captures.length, 2);
-  assert.equal(h.captures[0].replace('block:', ''), h.captures[1].replace('allow:', ''));
+  assert.deepEqual(h.captures, [true, false]);
   assert.ok(h.ports.now() <= performance.now());
 });

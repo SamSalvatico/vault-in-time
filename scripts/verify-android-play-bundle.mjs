@@ -16,6 +16,23 @@ export function verifyPlayManifest(manifest, expo) {
   }
 }
 
+export function verifyPlayPermissions(manifestXml) {
+  const expected = new Set([
+    "android.permission.INTERNET",
+    "android.permission.USE_BIOMETRIC",
+    "android.permission.USE_FINGERPRINT",
+    "app.vaultintime.companion.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+  ]);
+  const declared = new Set(
+    Array.from(manifestXml.matchAll(/<uses-permission(?:-sdk-\w+)?\s+[^>]*\bandroid:name="([^"]+)"/g), match => match[1]),
+  );
+  const missing = expected.difference(declared);
+  const unexpected = declared.difference(expected);
+  if (missing.size || unexpected.size) {
+    throw new Error(`Play bundle permissions differ from the release policy (missing: ${[...missing].join(", ") || "none"}; unexpected: ${[...unexpected].join(", ") || "none"}).`);
+  }
+}
+
 export function verifyElfAlignment(headers, library) {
   const segments = headers.split("\n")
     .filter(line => /^\s*(?:LOAD|GNU_RELRO)\s/.test(line))
@@ -59,6 +76,7 @@ if (import.meta.main) {
   };
   const { expo } = JSON.parse(readFileSync(new URL("../apps/mobile/app.json", import.meta.url), "utf8"));
   verifyPlayManifest(manifest, expo);
+  verifyPlayPermissions(bundletool(["dump", "manifest"], "--module=base"));
   if (!bundletool(["dump", "config"]).includes("PAGE_ALIGNMENT_16K")) {
     throw new Error("The Play bundle must request 16 KB APK ZIP alignment.");
   }
