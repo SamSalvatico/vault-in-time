@@ -19,8 +19,10 @@ Status: Approved on 2026-12-12 and implemented in the desktop browser app.
 
 ## Navigation
 
-- Use Overview, Reports, Records, and Settings in the wide sidebar and narrow browser Menu. Mark the parent destination as selected when a related view is open. Keep the wide wordmark and the compact VIT mark.
-- Show Welcome as the setup state of Overview. The sidebar has four destinations during setup. Keep the Lock action available in the authenticated shell and hide financial navigation while it is locked.
+- Use Overview, Reports, Records, and Settings in the wide sidebar and narrow browser Menu. Pair each visible label with the same leading outline icon in both layouts. The icon follows the label color. Mark the parent destination as selected when a related view is open. Keep the wide wordmark and the compact VIT mark.
+- Show Welcome as the setup state of Overview. The sidebar has four destinations during setup.
+- Use an outlined square padlock button with the translated accessible name “Lock vault”. On desktop, align it to the right below a divider in the sidebar footer. Keep it near the bottom of the viewport as the workspace scrolls. In the narrow header, place the same button beside Menu.
+- Keep the lock button available by keyboard in the unlocked shell. Disable it during a pending write. Hide financial navigation while the vault is locked.
 - Give Bond calendar, Planning, and Monthly Review direct links from Reports. Keep their existing workflows and compatible entry URLs. Group CSV import with backup and restore in Settings. Place Sync under Settings.
 - Use in-app navigation for the new sections. A shortcut to a specific record type opens that section directly. Selecting Records from another destination opens Transactions. Keep the existing reports and instrument-detail URL and browser history behavior.
 
@@ -56,5 +58,6 @@ A transaction records an investment trade in an account. A cash snapshot records
 
 - Use a separate test dataset. Check the first-run and populated states, an incomplete valuation, the missing-record return path, manual and reviewed price entry, and the routes to the reporting and data tools.
 - Review the browser at 1440 × 900 and 390 × 844. Check an intermediate width near the sidebar and editor breakpoints. Confirm keyboard focus, readable values, wrapping with long translated labels, and no page-level horizontal overflow.
+- At 1440 × 900 and 390 × 844, check the selected destination, leading icons, lock button position, and keyboard navigation. Lock and unlock the vault and confirm the selected destination returns. Check that a pending write disables the lock button in both layouts.
 
 The finish review approved the 1440 × 900, 1100 × 900, and 390 × 844 captures. The narrow Records and Reports captures show the first saved instrument and first comparison value. The Italian Records selector keeps all six labels visible.

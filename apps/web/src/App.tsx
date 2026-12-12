@@ -31,13 +31,30 @@ import { appUnlock } from './app-unlock.ts';
 type ReferenceView = "instrument-guide" | "shared-tax-rules";
 type ReferenceOrigin = "instruments" | "settings";
 type View = EntryKind | ReferenceView | 'overview' | 'review' | 'calendar' | 'income' | 'reports' | 'accounts' | 'instruments' | 'import' | 'eodhd' | 'planning' | 'settings' | 'sync';
-const navigation = [["overview", "overview"], ["reports", "reports"], ["transactions", "records"], ["settings", "settings"]] as const;
+const navigation = [
+  { view: "overview", label: "overview", icon: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM4 9h16M10 9v11" },
+  { view: "reports", label: "reports", icon: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM8 16v-3m4 3v-6m4 6V7" },
+  { view: "transactions", label: "records", icon: "M6 3l2 2 2-2 2 2 2-2 2 2 2-2v18l-2-2-2 2-2-2-2 2-2-2-2 2ZM9 9h6m-6 4h6m-6 4h4" },
+  { view: "settings", label: "settings", icon: "M4 6h10m4 0h2m-6-2v4M4 12h3m4 0h9M7 10v4m-3 4h10m4 0h2m-6-2v4" },
+] as const;
 const recordSections = [
   ["transactions", "transactions"], ["cash", "cashSnapshots"], ["prices", "prices"],
   ["income", "investmentIncome"], ["accounts", "accounts"], ["instruments", "instruments"],
 ] as const;
 const reportSections = [["reports", "reportAnalysis"], ["calendar", "bondCalendar"], ["planning", "planning"], ["review", "monthlyReview"]] as const;
 const settingsSections = [["settings", "settingsHome"], ["sync", "sync"]] as const;
+
+function ShellIcon({ path }: { path: string }) {
+  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>;
+}
+
+function LockVaultButton({ label, disabled }: { label: string; disabled?: boolean }) {
+  return <button type="button" className="vault-lock" aria-label={label} title={label} disabled={disabled}
+    onClick={() => void appUnlock.lockAll()}>
+    <ShellIcon path="M8 10V7a4 4 0 0 1 8 0v3M7 10h10a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Zm5 5v2" />
+  </button>;
+}
 
 function mainDestination(view: View) {
   if (view === "overview") return "overview";
@@ -361,7 +378,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
           <span aria-hidden="true">{appText("vit")}</span>
         </div>
         <span className="local-label">{appText("localRecordsEur")}</span>
-        <button type="button" className="compact-lock" disabled={pending} onClick={() => void appUnlock.lockAll()}>{appText("lockVault")}</button>
+        <LockVaultButton label={appText("lockVault")} disabled={pending} />
         <button className="navigation-toggle" aria-expanded={navigationOpen} aria-controls="main-navigation" onClick={() => setNavigationOpen(!navigationOpen)}>{appText("menu")}</button>
       </header>
       <fieldset disabled={pending} className="app-interactions" onChangeCapture={event => {
@@ -371,10 +388,14 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
           <aside className="app-sidebar">
             <nav id="main-navigation" aria-label={appText("mainNavigation")} className={navigationOpen ? "navigation-open" : ""}>
               <img className="nav-brand brand-logo" src="/brand/vault-in-time-horizontal-on-dark.svg" width="176" height="25" alt="Vault In Time"/>
-              {navigation.map(([key, label]) => <button type="button" key={key} aria-current={currentDestination === key ? "page" : undefined}
-                onClick={() => key === "transactions" && currentDestination === key ? navigateTo(view) : openWorkspaceView(key)}>{appText(label)}</button>)}
+              {navigation.map(({ view: destination, label, icon }) => <button type="button" key={destination}
+                aria-current={currentDestination === destination ? "page" : undefined}
+                onClick={() => destination === "transactions" && currentDestination === destination ? navigateTo(view) : openWorkspaceView(destination)}>
+                <ShellIcon path={icon} />
+                <span>{appText(label)}</span>
+              </button>)}
             </nav>
-            <button type="button" className="sidebar-lock" onClick={() => void appUnlock.lockAll()}>{appText("lockVault")}</button>
+            <div className="sidebar-footer"><LockVaultButton label={appText("lockVault")} /></div>
           </aside>
           <main id="main" ref={main}>
             {sectionNav && <nav className="workspace-sections" aria-label={appText(sectionNav[0])}>
@@ -522,9 +543,9 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
               />
             )}
           </main>
+          <footer>{appText("allAmountsInEurRecordedValuesMayBe")}</footer>
         </div>
       </fieldset>
-      <footer>{appText("allAmountsInEurRecordedValuesMayBe")}</footer>
     </TableStateProvider></FinancialAccess.Provider>
   );
 }
