@@ -2,7 +2,7 @@ import { formatDecimal, formatMoney } from "@financial-life/i18n";
 import { useAppLanguage } from "./AppLanguage.tsx";
 import { DataTable } from "./DataTable.tsx";
 import { useFinancialReadOnly } from "./financial-access.tsx";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Decimal } from "decimal.js";
 import type { Account, Exposure } from "@financial-life/domain/contracts";
 import { exposureLabels } from "@financial-life/domain/contracts";
@@ -144,9 +144,9 @@ export function Planning({ accounts, revision, loaded, onPendingChange }: { acco
         {planError && <p role="alert" className="error-list">{appText("planerrorCorrectTheInputsOrSelectUpdatePlan", { planError: planError })}</p>}
         {plan && <div data-testid="planning-result">
           <h2>{appText("allocationAtValue1", { value1: displayDate(plan.date) })}</h2>
-          <p className="field-help">{appText("savedScope")} {plan.configuration?.accountIds.map(accountName).join(" · ")} {appText("contribution")} {money(plan.contribution)}</p>
+          <p className="field-help">{appText("savedScope")} {plan.configuration?.accountIds.map(accountName).join(" · ")} {appText("contribution")} <span className="exact-value">{money(plan.contribution)}</span></p>
           {plan.blockers.length > 0 && <div className="notice planning-warning"><strong>{appText("recommendationsUnavailable")}</strong><ul>{plan.blockers.map(blocker => <li key={blocker}>{blocker}</li>)}</ul></div>}
-          <p className="field-help"><strong>{appText("priceSourceDates")}</strong> {sourceDates.length ? sourceDates.map(displayDate).join(" · ") : appText("noRecordedPricesForOpenHoldingsInThis")}</p>
+          <p className="field-help"><strong>{appText("priceSourceDates")}</strong> {sourceDates.length ? sourceDates.map((date, index) => <Fragment key={date}>{index > 0 && " · "}<time dateTime={date}>{displayDate(date)}</time></Fragment>) : appText("noRecordedPricesForOpenHoldingsInThis")}</p>
           {stale && <p className="notice planning-warning">{appText("olderPricesAreCarriedForwardSourceDatesBelow", { staleDays: staleDays, value2: displayDate(plan.date) })}</p>}
           {unspecified && <p className="notice planning-warning"><strong>{appText("reviewUnspecifiedHoldings")}</strong>{appText("theirFullValuesRemainInTheAllocationSet")}</p>}
           <dl className="comparison"><div><dt>{plan.complete ? appText("currentInvestments") : appText("knownInvestmentSubtotalPartial")}</dt><dd>{money(plan.complete ? plan.currentTotal : plan.knownSubtotal)}</dd></div><div><dt>{appText("addedContribution")}</dt><dd>{money(plan.contribution)}</dd></div><div><dt>{appText("projectedInvestments")}</dt><dd>{money(plan.projectedTotal)}</dd></div></dl>
@@ -159,7 +159,7 @@ export function Planning({ accounts, revision, loaded, onPendingChange }: { acco
           <button type="button" aria-expanded={sourcesOpen} aria-controls="planning-price-sources" onClick={() => setSourcesOpen(value => !value)}>{sourcesOpen ? appText("hidePriceSources") : appText("showPriceSources")}</button>
           <div id="planning-price-sources" hidden={!sourcesOpen}>
             <h3>{appText("priceSourcesAtValue1", { value1: displayDate(plan.date) })}</h3>
-            {openHoldings.length ? <DataTable aria-label={appText("planningPriceSources")}><thead><tr><th>{appText("account")}</th><th>{appText("instrument")}</th><th>{appText("exposure")}</th><th>{appText("priceDate")}</th><th className="numeric">{appText("recordedValue")}</th></tr></thead><tbody>{openHoldings.map(holding => <tr key={JSON.stringify([holding.accountId, holding.instrumentId])}><td>{holding.accountName}</td><td>{holding.instrumentName}</td><td>{exposureLabels[holding.exposure]}</td><td>{holding.priceDate ? <>{displayDate(holding.priceDate)} {isStale(holding.priceDate, staleDays, valuationNow) && <span className="stale-badge">{appText("stale")}</span>}</> : appText("missingPrice")}</td><td className="numeric">{money(holding.value)}</td></tr>)}</tbody></DataTable> : <p className="field-help">{appText("noOpenInvestmentHoldingsAtThisDateIn")}</p>}
+            {openHoldings.length ? <DataTable aria-label={appText("planningPriceSources")}><thead><tr><th>{appText("account")}</th><th>{appText("instrument")}</th><th>{appText("exposure")}</th><th>{appText("priceDate")}</th><th className="numeric">{appText("recordedValue")}</th></tr></thead><tbody>{openHoldings.map(holding => <tr key={JSON.stringify([holding.accountId, holding.instrumentId])}><td>{holding.accountName}</td><td>{holding.instrumentName}</td><td>{exposureLabels[holding.exposure]}</td><td>{holding.priceDate ? <><time dateTime={holding.priceDate}>{displayDate(holding.priceDate)}</time> {isStale(holding.priceDate, staleDays, valuationNow) && <span className="stale-badge">{appText("stale")}</span>}</> : appText("missingPrice")}</td><td className="numeric">{money(holding.value)}</td></tr>)}</tbody></DataTable> : <p className="field-help">{appText("noOpenInvestmentHoldingsAtThisDateIn")}</p>}
           </div>
         </div>}
       </>}

@@ -70,10 +70,10 @@ export function InvestmentReturnReport({ report, instrumentLink }: {
       <DataTable aria-label={appLabel(appText, audit.label)}>
         <thead><tr>{audit.fields.map(field => <SortHeader key={field.id} field={field} view={auditView}>{field.label}</SortHeader>)}</tr></thead>
         <tbody>{auditView.rows.map((row, index) => <tr key={index}>
-          <td>{displayDate(row.date)}{row.sourceId && <details className="record-details"><summary>{appText("recordDetails")}</summary><p>{appText("sourceIdSourceid", { sourceId: row.sourceId })}</p></details>}</td>
+          <td><time dateTime={row.date}>{displayDate(row.date)}</time>{row.sourceId && <details className="record-details"><summary>{appText("recordDetails")}</summary><p>{appText("sourceIdSourceid", { sourceId: row.sourceId })}</p></details>}</td>
           <td>{row.accountName}</td><td>{row.instrumentName}</td><td>{row.source}</td>
           <td className="numeric">{row.amount === null ? appText("missingPrice") : money(row.amount)}</td>
-          <td>{row.priceDate ? displayDate(row.priceDate) : row.amount === null ? appText("missing") : "—"}</td>
+          <td>{row.priceDate ? <time dateTime={row.priceDate}>{displayDate(row.priceDate)}</time> : row.amount === null ? appText("missing") : "—"}</td>
         </tr>)}</tbody>
       </DataTable>
     </details>

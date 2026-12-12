@@ -49,7 +49,7 @@ Select an instrument in **Investment return** to see its holdings, purchases, sa
 
 ## Plan a contribution
 
-1. Open Planning by adding `?view=planning` to the app address.
+1. Open **Reports → Planning**.
 2. Select the accounts to include.
 3. Enter target percentages for the exposure categories.
 4. Check that the targets total exactly 100%. Use up to two decimal places.

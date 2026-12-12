@@ -15,6 +15,32 @@ export async function reloadApp(page:Page) {
  await page.reload();
  await waitForWorkspace(page);
 }
+
+export async function openDestination(page: Page, name: string, method: "click" | "keyboard" = "click") {
+  const quoteTool = ["Fetch quotes", "Review cached quotes"].includes(name);
+  const csvImport = name === "CSV import";
+  const sectionName = quoteTool ? "Prices" : csvImport ? "Preferences and data" : name;
+  const section = [
+    { destination: "Records", label: "Record sections", names: ["Transactions", "Cash snapshots", "Prices", "Investment income", "Accounts", "Instruments"] },
+    { destination: "Reports", label: "Report sections", names: ["Analysis", "Bond calendar", "Planning", "Monthly review"] },
+    { destination: "Settings", label: "Settings sections", names: ["Preferences and data", "Sync"] },
+  ].find(group => group.names.includes(sectionName));
+  const mainNavigation = page.getByRole("navigation", { name: "Main navigation", includeHidden: true });
+  const destination = mainNavigation.getByRole("button", { name: section?.destination ?? name, exact: true, includeHidden: true });
+  const activate = (button: typeof destination) => method === "keyboard" ? button.press("Enter") : button.click();
+
+  if (!section || await destination.getAttribute("aria-current") !== "page") {
+    if (!await mainNavigation.isVisible()) await activate(page.getByRole("button", { name: "Menu", exact: true }));
+    await activate(destination);
+  }
+  if (section) {
+    const navigation = page.getByRole("navigation", { name: section.label });
+    await activate(navigation.getByRole("button", { name: sectionName, exact: true }));
+  }
+  if (quoteTool) await activate(page.getByRole("main").getByRole("button", { name, exact: true }));
+  if (csvImport) await activate(page.getByRole("region", { name: "Backup and restore" }).getByRole("button", { name, exact: true }));
+}
+
 async function waitForWorkspace(page: Page) {
  const unlock = page.getByRole('button', { name: 'Unlock', exact: true });
  const workspace = page.locator('.app-interactions');

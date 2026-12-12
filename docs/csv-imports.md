@@ -1,6 +1,6 @@
 # Import CSV files
 
-Open **Import** to download a template and see the column guide for each record type. Each file can contain up to 300 data rows.
+Open **Settings → CSV import** to download a template and see the column guide for each record type. Each file can contain up to 300 data rows.
 
 Import these record types in order.
 

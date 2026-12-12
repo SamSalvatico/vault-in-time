@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures.ts";
-import { openApp, reloadApp, seed } from "./helpers.ts";
+import { openDestination, openApp, reloadApp, seed } from "./helpers.ts";
 
 test("Reports opens a sold-out instrument in the applied account and period", async ({ page, request }) => {
   await page.clock.setFixedTime(new Date("2026-08-31T12:00:00Z"));
@@ -16,7 +16,7 @@ test("Reports opens a sold-out instrument in the applied account and period", as
   ]) expect((await request.post("/api/transactions", { data: { instrumentId: i.id, fee: "0", ...trade } })).ok()).toBeTruthy();
 
   await openApp(page);
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   await page.getByLabel("Report account").selectOption(a.id);
   await page.getByLabel("Report asset type").selectOption("etf");
   await page.getByLabel("Include cash").uncheck();
@@ -66,7 +66,7 @@ test("Reports opens a sold-out instrument in the applied account and period", as
   await expect(page.getByLabel("From date", { exact: true })).toHaveValue("28/02/2026");
   await expect(page.getByLabel("Report asset type")).toHaveValue("etf");
   await expect(page.getByLabel("Include cash")).not.toBeChecked();
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await page.goForward();
   await expect(page.getByRole("heading", { name: i.name, exact: true })).toBeVisible();
 });
@@ -78,7 +78,7 @@ test("report sections share applied filters and retain disclosure state", async 
   expect((await request.patch(`/api/prices/${i.id}/2026-01-01`, { data: { quote: "15" } })).ok()).toBeTruthy();
   expect((await request.post("/api/cash", { data: { accountId: a.id, date: "2026-01-01", balance: "-5" } })).ok()).toBeTruthy();
   await openApp(page);
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   await expect(page.getByLabel("From date", { exact: true })).toHaveValue("27/11/2025");
   await expect(page.getByLabel("To date", { exact: true })).toHaveValue("27/11/2026");
   await page.getByLabel("Report account").selectOption(a.id);
@@ -144,7 +144,7 @@ test("dragging Asset history applies the shared dates in either direction", asyn
   }
 
   await openApp(page);
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   const from = page.getByLabel("From date", { exact: true });
   const to = page.getByLabel("To date", { exact: true });
   const fullPeriod = page.getByText(/^01\/06\/2026 – 05\/06\/2026 ·/);
@@ -226,7 +226,7 @@ test("missing cash leaves investment profit/loss available and warnings visible 
   await request.post("/api/transactions", { data: { accountId: a.id, instrumentId: i.id, date: "2024-01-01", action: "buy", quantity: "2", quote: "10", fee: "0" } });
   await request.patch(`/api/prices/${i.id}/2024-01-01`, { data: { quote: "12" } });
   await openApp(page);
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   await page.getByLabel("Report account").selectOption(a.id);
   await page.getByLabel("From date", { exact: true }).fill("01/01/2024");
   await page.getByLabel("To date", { exact: true }).fill("03/01/2024");
@@ -251,7 +251,7 @@ test("period comparison identifies missing observations at each date until resol
   expect((await request.delete(`/api/prices/${i.id}/2024-01-01`)).ok()).toBeTruthy();
 
   await openApp(page);
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   await page.locator('details[data-report="holdings"] > summary').click();
   await page.getByLabel("Report account").selectOption(a.id);
   await page.getByLabel("From date", { exact: true }).fill("01/01/2024");
@@ -300,7 +300,7 @@ test("period comparison distinguishes a missing end price from a zero starting v
   })).ok()).toBeTruthy();
   expect((await request.delete(`/api/prices/${i.id}/2024-01-02`)).ok()).toBeTruthy();
   await openApp(page);
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   await page.locator('details[data-report="holdings"] > summary').click();
   await page.getByLabel("Report account").selectOption(a.id);
   await page.getByLabel("Include cash").uncheck();
@@ -329,7 +329,7 @@ test("transaction inputs retain exact precision while holdings displays round", 
   expect(saved.ok()).toBeTruthy();
   const transaction = await saved.json();
   await openApp(page);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await page.getByRole("button", { name: "More columns", exact: true }).click();
   const row = page.getByRole("table", { name: "Saved transactions" }).getByRole("row").filter({ hasText: "rounding-precision" });
   await expect(row.locator('[data-label="Quantity / nominal"]')).toHaveText(quantity);
@@ -342,7 +342,7 @@ test("transaction inputs retain exact precision while holdings displays round", 
   await expect(page.getByRole("status")).toContainText("Saved transaction");
   const stored = await (await request.get("/api/transactions?accountId=" + a.id)).json();
   expect(stored.find((t: any) => t.id === transaction.id)).toMatchObject({ quote, quantity, fee: "0" });
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   await page.locator('details[data-report="holdings"] > summary').click();
   await page.getByLabel("Report account").selectOption(a.id);
   await page.getByLabel("Include cash").uncheck();
@@ -372,7 +372,7 @@ test("reports show exact P&L, missing observations, and updated historical value
     data: { instrumentId: i.id, date: "2024-03-01", quote: "8" },
   });
   await openApp(page);
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   await page.locator('details[data-report="holdings"] > summary').click();
   await page.getByLabel("From date", { exact: true }).fill("01/03/2024");
   await page.getByLabel("To date", { exact: true }).fill("02/03/2024");
@@ -415,7 +415,7 @@ test("cash details and totals change together only when report filters are appli
     data: { accountId: a.id, date: "2024-01-01", balance: "100" },
   });
   await openApp(page);
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   await page.locator('details[data-report="holdings"] > summary').click();
   await page.getByLabel("From date", { exact: true }).fill("01/01/2024");
   await page.getByLabel("To date", { exact: true }).fill("02/01/2024");
@@ -455,7 +455,7 @@ test("report dates use the range end and all history reveals cash changes", asyn
     expect((await request.post("/api/cash", { data: { accountId: a.id, date, balance } })).ok()).toBeTruthy();
   }
   await openApp(page);
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   await page.locator('details[data-report="holdings"] > summary').click();
   await expect(page.getByLabel("Holdings date")).toHaveCount(0);
   await page.getByLabel("Report account").selectOption(a.id);
@@ -484,7 +484,7 @@ test("report dates use the range end and all history reveals cash changes", asyn
   await expect(page.getByText(/28\/05\/2026 – 04\/08\/2026 ·/)).toBeVisible();
   await expect(page.getByTestId("report-ending-value")).toHaveText("20.00 EUR");
   await page.getByLabel("Include cash").uncheck();
-  await page.getByRole("button", { name: "All recorded history", exact: true }).click();
+  await page.getByRole("combobox", { name: "Report date shortcuts", exact: true }).selectOption({ label: "All recorded history" });
   await expect(page.getByRole("alert")).toContainText("No recorded history matches these filters");
 });
 
@@ -493,7 +493,7 @@ test("a broker can opt out of cash while remaining in all-account reports", asyn
   await request.post("/api/transactions", { data: { accountId: a.id, instrumentId: i.id, date: "2026-01-01", action: "buy", quantity: "2", quote: "3", fee: "0" } });
   expect((await request.patch(`/api/prices/${i.id}/2026-01-01`, { data: { quote: "4" } })).ok()).toBeTruthy();
   await openApp(page);
-  await page.getByRole("button", { name: "Accounts", exact: true }).click();
+  await openDestination(page, "Accounts");
   await page.getByRole("row").filter({ has: page.getByRole("cell").filter({ hasText: a.id }) }).getByRole("button", { name: "Edit account", exact: true }).click();
   await expect(page.getByLabel("This account holds cash")).toBeChecked();
   await page.getByLabel("This account holds cash").uncheck();
@@ -505,7 +505,7 @@ test("a broker can opt out of cash while remaining in all-account reports", asyn
   for (const other of accounts.filter((other: any) => other.id !== a.id)) {
     await request.post("/api/cash", { data: { accountId: other.id, date: "2026-11-01", balance: "0" } });
   }
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await openDestination(page, "Reports");
   await page.locator('details[data-report="holdings"] > summary').click();
   await page.getByLabel("From date", { exact: true }).fill("01/11/2026");
   await page.getByLabel("To date", { exact: true }).fill("27/11/2026");

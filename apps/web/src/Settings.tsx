@@ -17,13 +17,14 @@ export function retainedRestoreOperation():string|null {try{return localStorage.
 function retainedAttempt():Attempt|null{try{return JSON.parse(localStorage.getItem(attemptKey)??'null');}catch{return null;}}
 const configuration={staleDays:staleAfterDays(import.meta.env.VITE_STALE_AFTER_DAYS)};
 export function Settings({
-  onPendingChange, onSaved, onOpenGuide, onOpenTaxRules,
+  onPendingChange, onSaved, onOpenGuide, onOpenTaxRules, onImport,
   samplePortfolioEnabled, samplePortfolioLoadError, onSamplePortfolioChange, onRetrySamplePortfolio,
 }: {
   onPendingChange: (pending: boolean) => void;
   onSaved: () => void;
   onOpenGuide: () => void;
   onOpenTaxRules: () => void;
+  onImport: () => void;
   samplePortfolioEnabled: boolean | undefined;
   samplePortfolioLoadError: string;
   onSamplePortfolioChange: (enabled: boolean) => Promise<void>;
@@ -66,8 +67,27 @@ export function Settings({
 
  return <div className="settings-page">
  <h1>{appText("settings")}</h1>
- <AppLanguageControl compact/>
  <AppUnlockSettings/>
+ <section aria-labelledby="backup-heading">
+ <h2 id="backup-heading" tabIndex={-1}>{appText("backupAndRestore")}</h2>
+ <button type="button" onClick={onImport}>{appText("csvImport")}</button>
+ <p>{appText("downloadTheCompleteSavedDatasetOrReplaceIt")}</p>
+ <p className="notice">{appText("backupsContainUnencryptedPersonalFinancialDataKeepThe")}</p>
+ <fieldset className="settings-fields backup-fields" disabled={Boolean(busy)}>
+  <legend>{appText("portableBackup")}</legend>
+  <button onClick={()=>void download()}>{appText("downloadBackup")}</button>
+  <label className="field backup-file">{appText("selectBackup")}<input type="file" accept=".json,application/json" onChange={e=>void select(e.target.files?.[0])}/></label>
+  {fileName&&<p className="field-help">{appText("selectedFileFilename", { fileName: fileName })}</p>}
+  {selected&&selected!=='recovery'&&<button disabled={readOnly || unknown} onClick={()=>void prepare(selected)}>{appText("previewReplacement")}</button>}
+ </fieldset>
+ <section className="settings-fields" aria-labelledby="recovery-heading"><h3 id="recovery-heading">{appText("localRecoveryCopy")}</h3>{status?.recovery?<><p>{appText("theDatasetFromBeforeTheMostRecentSuccessful", { value1: formatTimestamp(appLanguage, new Date(status.recovery.createdAt)) })}</p><button disabled={readOnly || Boolean(busy)} onClick={()=>{setFileName('Local recovery copy');void prepare('recovery');}}>{appText("restoreRecoveryCopy")}</button></>:<p className="field-help">{status?appText("noRecoveryCopyYetAValidatedCopyIs"):appText("loadingRecoveryInformation")}</p>}<p className="field-help">{appText("oneRecoveryCopyIsRetainedAcrossRestartsDownloads")}</p></section>
+ {busy&&<p role="status" className="loading">{appLabel(appText, busy)}</p>}{error&&<div role="alert" className="error-list"><p>{appLabel(appText, error)}</p><p>{appText("financialDataChangesOnlyAfterACompleteConfirmed")}</p></div>}{(message || restoreStatus) && <p role="status" className={unknown?'notice':'success'}>{restoreStatus ? restoreResultText(appText, restoreStatus) : appLabel(appText, message)}</p>}
+ <div className="form-actions"><button disabled={Boolean(busy)} onClick={()=>void loadStatus()}>{appText("checkOperationResult")}</button>{canRetry&&<button disabled={readOnly || Boolean(busy)} onClick={()=>void apply(attempt.recovery?'recovery':selected as PortableBackup,attempt)}>{appText("retrySameReplacement")}</button>}{retainedRestoreOperation()&&!unknown&&<button disabled={Boolean(busy)} onClick={()=>{try{localStorage.removeItem(operationKey);localStorage.removeItem(attemptKey);setAttempt(null);setMessage('');setRestoreStatus(undefined);}catch{setError('Browser storage is unavailable. Enable site storage before dismissing this result.');}}}>{appText("dismissOperationResult")}</button>}</div>
+ {unknown&&attempt&&!canRetry&&<p className="notice">{appText("selectTheSameOriginalBackupFileToRetry")}</p>}
+ {preview&&<section className="restore-preview" aria-labelledby="restore-preview-heading"><h3 id="restore-preview-heading">{appText("reviewCompleteDatasetReplacement")}</h3><p>{appLabel(appText, preview.compatibility)}. {appLabel(appText, preview.conversion)}.</p><dl><dt>{appText("backupCreated")}</dt><dd>{formatTimestamp(appLanguage, new Date(preview.incoming.createdAt))}</dd><dt>{appText("sourceApplicationVersion")}</dt><dd>{preview.incoming.applicationVersion}</dd><dt>{appText("destinationApplicationVersion")}</dt><dd>{preview.current.applicationVersion}</dd></dl><DataTable aria-label={appText("replacementRecordCounts")}><thead><tr><th>{appText("recordType")}</th><th className="numeric">{appText("currentDataset")}</th><th className="numeric">{appText("incomingBackup")}</th></tr></thead><tbody>{Object.entries(preview.incoming.counts).map(([key,n])=><tr key={key}><th scope="row">{dataRecordLabel(appText, key)}</th><td className="numeric">{formatDecimal(appLanguage, preview.current.counts[key], 0)}</td><td className="numeric">{formatDecimal(appLanguage, n, 0)}</td></tr>)}</tbody></DataTable>
+ {preview.warnings.length>0&&<div className="notice"><h4>{appText("incompleteSavedData")}</h4><ul>{previewCopy?.warnings.map((warning, index)=><li key={index}>{warning}</li>)}</ul><p>{appText("theseRecordsRemainIncompleteAfterRestoreNoFinancial")}</p></div>}{preview.configurationDifferences.length>0&&<div className="notice"><h4>{appText("configurationDifferences")}</h4><ul>{previewCopy?.configurationDifferences.map((difference, index)=><li key={index}>{difference}</li>)}</ul><p>{appText("affectedCurrentReviewChecksCanRequireInspectionHistorical")}</p></div>}
+ <div className="notice"><p>{preview.empty?appText("thisIsAValidEmptyBackupReplacementWill"):appText("thisActionReplacesAllCurrentFinancialRecordsSettings")}</p><p>{appText("theCurrentDatasetBecomesTheNewLocalRecovery")}</p><label className="checkbox"><input type="checkbox" checked={confirmed} disabled={Boolean(busy)} onChange={e=>setConfirmed(e.target.checked)}/>{appText("iUnderstandThatThisWillReplaceTheComplete")}</label><div className="form-actions"><button className="primary" disabled={readOnly || Boolean(busy)||!confirmed} onClick={()=>void restore()}>{appText("replaceDataset")}</button><button disabled={Boolean(busy)} onClick={()=>{setPreview(null);setConfirmed(false);}}>{appText("cancelReplacement")}</button></div></div></section>}
+ </section>
  <PricingSettings onPendingChange={onPendingChange}/>
  <TaxResidence onPendingChange={onPendingChange} onSaved={onSaved} onOpenTaxRules={onOpenTaxRules}/>
  <section aria-labelledby="instrument-guide-settings">
@@ -86,23 +106,6 @@ export function Settings({
     </button>}
   {sampleSaveError && <p role="alert" className="error-list">{sampleSaveError}</p>}
  </section>
- <section aria-labelledby="backup-heading">
- <h2 id="backup-heading" tabIndex={-1}>{appText("backupAndRestore")}</h2>
- <p>{appText("downloadTheCompleteSavedDatasetOrReplaceIt")}</p>
- <p className="notice">{appText("backupsContainUnencryptedPersonalFinancialDataKeepThe")}</p>
- <fieldset className="settings-fields backup-fields" disabled={Boolean(busy)}>
-  <legend>{appText("portableBackup")}</legend>
-  <button onClick={()=>void download()}>{appText("downloadBackup")}</button>
-  <label className="field backup-file">{appText("selectBackup")}<input type="file" accept=".json,application/json" onChange={e=>void select(e.target.files?.[0])}/></label>
-  {fileName&&<p className="field-help">{appText("selectedFileFilename", { fileName: fileName })}</p>}
-  {selected&&selected!=='recovery'&&<button disabled={readOnly || unknown} onClick={()=>void prepare(selected)}>{appText("previewReplacement")}</button>}
- </fieldset>
- <section className="settings-fields" aria-labelledby="recovery-heading"><h3 id="recovery-heading">{appText("localRecoveryCopy")}</h3>{status?.recovery?<><p>{appText("theDatasetFromBeforeTheMostRecentSuccessful", { value1: formatTimestamp(appLanguage, new Date(status.recovery.createdAt)) })}</p><button disabled={readOnly || Boolean(busy)} onClick={()=>{setFileName('Local recovery copy');void prepare('recovery');}}>{appText("restoreRecoveryCopy")}</button></>:<p className="field-help">{status?appText("noRecoveryCopyYetAValidatedCopyIs"):appText("loadingRecoveryInformation")}</p>}<p className="field-help">{appText("oneRecoveryCopyIsRetainedAcrossRestartsDownloads")}</p></section>
- {busy&&<p role="status" className="loading">{appLabel(appText, busy)}</p>}{error&&<div role="alert" className="error-list"><p>{appLabel(appText, error)}</p><p>{appText("financialDataChangesOnlyAfterACompleteConfirmed")}</p></div>}{(message || restoreStatus) && <p role="status" className={unknown?'notice':'success'}>{restoreStatus ? restoreResultText(appText, restoreStatus) : appLabel(appText, message)}</p>}
- <div className="form-actions"><button disabled={Boolean(busy)} onClick={()=>void loadStatus()}>{appText("checkOperationResult")}</button>{canRetry&&<button disabled={readOnly || Boolean(busy)} onClick={()=>void apply(attempt.recovery?'recovery':selected as PortableBackup,attempt)}>{appText("retrySameReplacement")}</button>}{retainedRestoreOperation()&&!unknown&&<button disabled={Boolean(busy)} onClick={()=>{try{localStorage.removeItem(operationKey);localStorage.removeItem(attemptKey);setAttempt(null);setMessage('');setRestoreStatus(undefined);}catch{setError('Browser storage is unavailable. Enable site storage before dismissing this result.');}}}>{appText("dismissOperationResult")}</button>}</div>
- {unknown&&attempt&&!canRetry&&<p className="notice">{appText("selectTheSameOriginalBackupFileToRetry")}</p>}
- {preview&&<section className="restore-preview" aria-labelledby="restore-preview-heading"><h3 id="restore-preview-heading">{appText("reviewCompleteDatasetReplacement")}</h3><p>{appLabel(appText, preview.compatibility)}. {appLabel(appText, preview.conversion)}.</p><dl><dt>{appText("backupCreated")}</dt><dd>{formatTimestamp(appLanguage, new Date(preview.incoming.createdAt))}</dd><dt>{appText("sourceApplicationVersion")}</dt><dd>{preview.incoming.applicationVersion}</dd><dt>{appText("destinationApplicationVersion")}</dt><dd>{preview.current.applicationVersion}</dd></dl><DataTable aria-label={appText("replacementRecordCounts")}><thead><tr><th>{appText("recordType")}</th><th className="numeric">{appText("currentDataset")}</th><th className="numeric">{appText("incomingBackup")}</th></tr></thead><tbody>{Object.entries(preview.incoming.counts).map(([key,n])=><tr key={key}><th scope="row">{dataRecordLabel(appText, key)}</th><td className="numeric">{formatDecimal(appLanguage, preview.current.counts[key], 0)}</td><td className="numeric">{formatDecimal(appLanguage, n, 0)}</td></tr>)}</tbody></DataTable>
- {preview.warnings.length>0&&<div className="notice"><h4>{appText("incompleteSavedData")}</h4><ul>{previewCopy?.warnings.map((warning, index)=><li key={index}>{warning}</li>)}</ul><p>{appText("theseRecordsRemainIncompleteAfterRestoreNoFinancial")}</p></div>}{preview.configurationDifferences.length>0&&<div className="notice"><h4>{appText("configurationDifferences")}</h4><ul>{previewCopy?.configurationDifferences.map((difference, index)=><li key={index}>{difference}</li>)}</ul><p>{appText("affectedCurrentReviewChecksCanRequireInspectionHistorical")}</p></div>}
- <div className="notice"><p>{preview.empty?appText("thisIsAValidEmptyBackupReplacementWill"):appText("thisActionReplacesAllCurrentFinancialRecordsSettings")}</p><p>{appText("theCurrentDatasetBecomesTheNewLocalRecovery")}</p><label className="checkbox"><input type="checkbox" checked={confirmed} disabled={Boolean(busy)} onChange={e=>setConfirmed(e.target.checked)}/>{appText("iUnderstandThatThisWillReplaceTheComplete")}</label><div className="form-actions"><button className="primary" disabled={readOnly || Boolean(busy)||!confirmed} onClick={()=>void restore()}>{appText("replaceDataset")}</button><button disabled={Boolean(busy)} onClick={()=>{setPreview(null);setConfirmed(false);}}>{appText("cancelReplacement")}</button></div></div></section>}
- </section>{pinConfirmation.dialog}</div>;
+ <AppLanguageControl compact/>
+ {pinConfirmation.dialog}</div>;
 }

@@ -75,16 +75,16 @@ export function HistoryChart({ series, onSelect }: { series: WealthPoint[]; onSe
     <ResponsiveContainer width="100%" height={300} minWidth={0}>
       <LineChart data={chart} margin={{ top: 12, right: 56, left: 8, bottom: 8 }}>
         <CartesianGrid vertical={false} stroke="var(--border)" />
-        <XAxis dataKey="date" tickFormatter={displayDate} minTickGap={70} />
-        <YAxis width={85} tickFormatter={formatNumber} />
+        <XAxis className="exact-value" dataKey="date" tickFormatter={displayDate} minTickGap={70} />
+        <YAxis className="exact-value" width={85} tickFormatter={formatNumber} />
         <Tooltip content={({ active, label }) => {
           const point = chart.find(point => point.date === label);
           return active && point ? <div className="chart-tooltip">
-            <strong>{displayDate(point.date)}</strong>
+            <strong><time dateTime={point.date}>{displayDate(point.date)}</time></strong>
             <p>{appText("totalValue1", { value1: money(point.total) })}</p>
             <p>{appText("investmentsValue1", { value1: money(point.investmentValue) })}</p>
             <p>{appText("cashValue1", { value1: money(point.cashValue) })}</p>
-            {point.sources.map(source => <small key={source.component}>{source.component}: {source.date ? displayDate(source.date) : appText("missing")}</small>)}
+            {point.sources.map(source => <small key={source.component}>{source.component}: {source.date ? <time dateTime={source.date}>{displayDate(source.date)}</time> : appText("missing")}</small>)}
           </div> : null;
         }} />
         <Legend />
@@ -114,13 +114,13 @@ function SignedBars({ rows, profitLoss = false }: {
       <ResponsiveContainer width="100%" height="100%" minWidth={0}>
         <BarChart data={data} layout="vertical" margin={{ top: 8, right: 24, bottom: 8, left: 0 }} accessibilityLayer={false}>
           <CartesianGrid horizontal={false} stroke="var(--border)" />
-          <XAxis type="number" tickFormatter={formatNumber} />
+          <XAxis className="exact-value" type="number" tickFormatter={formatNumber} />
           <YAxis type="category" dataKey="label" width={labelWidth} tick={desktop ? ({ x, y, payload }) =>
             <Text x={Number(x) - 8} y={Number(y)} width={labelWidth - 16} textAnchor="end" verticalAnchor="middle" style={{ fontSize: 12, fill: "var(--muted)" }}>{payload.value}</Text>
             : { fontSize: 12 }} interval={desktop ? 0 : undefined} />
           <Tooltip content={({ active, payload }) => {
             const row = payload?.[0]?.payload as (typeof data)[number] | undefined;
-            return active && row ? <div className="chart-tooltip"><strong>{row.label}</strong><p>{money(row.amount)}{row.partial ? appText("knownSubtotalIncomplete") : ""}</p></div> : null;
+            return active && row ? <div className="chart-tooltip"><strong>{row.label}</strong><p><span className="exact-value">{money(row.amount)}</span>{row.partial ? appText("knownSubtotalIncomplete") : ""}</p></div> : null;
           }} />
           <ReferenceLine x={0} stroke="var(--muted)" />
           <Bar dataKey="plot" name="EUR" isAnimationActive={false} maxBarSize={22}>

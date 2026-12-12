@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures.ts";
-import { openApp, seed } from "./helpers.ts";
+import { openDestination, openApp, seed } from "./helpers.ts";
 async function paste(page: import("@playwright/test").Page, text: string) {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.evaluate((value) => navigator.clipboard.writeText(value), text);
@@ -15,7 +15,7 @@ test("spreadsheet paste corrects a row, reviews duplicates and saves atomically 
 }) => {
   const { a, i } = await seed(request, "paste");
   await openApp(page);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await page
     .getByRole("button", { name: "Paste rows", exact: true })
     .press("Enter");
@@ -60,7 +60,7 @@ test("price and cash paste preserve drafts when a collision appears after review
 }) => {
   const { a, i } = await seed(request, "paste-collision");
   await openApp(page);
-  await page.getByRole("button", { name: "Price history", exact: true }).click();
+  await openDestination(page, "Prices");
   await page.getByRole("button", { name: "Paste rows", exact: true }).click();
   await paste(page, `2024-01-01\t${i.id}\t8,50`);
   await expect(
@@ -80,9 +80,7 @@ test("price and cash paste preserve drafts when a collision appears after review
   );
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Close paste preview" }).click();
-  await page
-    .getByRole("button", { name: "Cash snapshots", exact: true })
-    .click();
+  await openDestination(page, "Cash snapshots");
   await page.getByRole("button", { name: "Paste rows", exact: true }).click();
   await paste(page, `01/01/2024\t${a.id}\t0\n02/01/2024\t\t-5,00`);
   await page
@@ -112,7 +110,7 @@ test("unknown mappings stay editable and historical changes after preview reject
     })
   ).json();
   await openApp(page);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await page.getByRole("button", { name: "Paste rows", exact: true }).click();
   await paste(page, `2024-02-01\t${a.id}\tUnknown\tsell\t5\t8\t0`);
   await expect(page.getByTestId("paste-errors")).toContainText("instrument");

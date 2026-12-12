@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { openDatabase } from "@financial-life/data/node/db";
 import { putProperty } from "../../packages/sync/src/replica-support.ts";
 import { expect, test } from "./fixtures.ts";
-import { fillTransaction, openApp, seed } from "./helpers.ts";
+import { openDestination, fillTransaction, openApp, seed } from "./helpers.ts";
 
 test("uses a supported preference further down the browser list", async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, "languages", { value: ["fr-FR", "it-IT"] }));
@@ -26,7 +26,7 @@ test("can switch while locked and keeps the choice on reload", async ({ page }) 
 
 test("the Settings language dropdown matches the tax residence dropdown width", async ({ page }) => {
   await openApp(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openDestination(page, "Settings");
   const language = page.getByRole("combobox", { name: "App language", exact: true });
   const residence = page.getByRole("combobox", { name: "Country of tax residence", exact: true });
 
@@ -50,20 +50,22 @@ test("changing language keeps a PIN setup draft", async ({ page }) => {
 test("localizes navigation, transaction validation, displayed values and CSV guidance", async ({ page, request }) => {
   const { a, i } = await seed(request, "localization");
   await openApp(page);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await fillTransaction(page, a.name, i.name);
   await page.getByLabel("Quote", { exact: true }).fill("1234.56");
   await page.getByRole("button", { name: "Save transaction", exact: true }).click();
   await expect(page.getByRole("row").filter({ hasText: i.name })).toContainText("1,234.56");
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openDestination(page, "Settings");
   await page.getByLabel("App language").selectOption("it");
-  await expect(page.getByRole("navigation", { name: "Navigazione principale" })).toBeVisible();
-  await page.getByRole("button", { name: "Operazioni", exact: true }).click();
+  const navigation = page.getByRole("navigation", { name: "Navigazione principale" });
+  await navigation.getByRole("button", { name: "Registri", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Sezioni dei registri" }).getByRole("button", { name: "Operazioni", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("row").filter({ hasText: i.name })).toContainText("1.234,56");
   await page.getByRole("button", { name: "Aggiungi operazione", exact: true }).click();
   await page.getByRole("button", { name: "Salva operazione", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Usa una virgola o un punto per i decimali, senza separatori delle migliaia.");
-  await page.getByRole("button", { name: "Importa", exact: true }).click();
+  await navigation.getByRole("button", { name: "Impostazioni", exact: true }).click();
+  await page.getByRole("region", { name: "Backup e ripristino" }).getByRole("button", { name: "Importa CSV", exact: true }).click();
   await expect(page.getByText("Scegli un file CSV, controlla l’anteprima delle righe, poi salva l’importazione.")).toBeVisible();
   await page.getByRole("combobox", { name: "Tipo di CSV" }).selectOption("transactions");
   await page.locator(".column-guide > summary").click();
@@ -89,7 +91,7 @@ test("live review warnings change language and keep completed review evidence", 
   await page.getByLabel("Review account").selectOption(a.id);
   await expect(page.getByText("Missing statement balance date", { exact: true })).toBeVisible();
   await expect(page.getByTestId("selected-review-status")).toHaveText("Completed with exceptions");
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openDestination(page, "Settings");
   await page.getByLabel("App language").selectOption("it");
   await page.goto("/?view=review");
   await page.getByLabel("Conto da revisionare").selectOption(a.id);
@@ -106,7 +108,7 @@ test("localizes shared reference text and table controls at a narrow width", asy
   const saved = await request.post("/api/transactions", { data: { accountId: a.id, instrumentId: i.id, date: "2026-11-18", action: "buy", quantity: "1", quote: "25", fee: "0" } });
   expect(saved.ok()).toBe(true);
   await openApp(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openDestination(page, "Settings");
   await page.getByLabel("App language").selectOption("it");
   await page.getByRole("button", { name: "Guida agli strumenti", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Certificato", exact: true })).toBeVisible();
@@ -114,7 +116,7 @@ test("localizes shared reference text and table controls at a narrow width", asy
   await page.getByRole("button", { name: "Torna a Impostazioni", exact: true }).click();
   await page.getByRole("button", { name: "Regole fiscali condivise", exact: true }).click();
   await expect(page.getByText(/12,50%/)).toBeVisible();
-  await page.getByRole("button", { name: "Operazioni", exact: true }).click();
+  await page.getByRole("navigation", { name: "Navigazione principale" }).getByRole("button", { name: "Registri", exact: true }).click();
   await expect(page.getByRole("group", { name: "Controlli tabella: operazioni salvate" })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -136,7 +138,7 @@ test("installation preference failures allow unlock and an explicit save retry",
   });
   await openApp(page);
   readable = true;
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openDestination(page, "Settings");
   await page.getByLabel("App language").selectOption("it");
   await expect(page.getByRole("alert")).toContainText("Impossibile salvare la lingua dell’app. Riprova.");
   await expect(page.getByRole("heading", { name: "Impostazioni", exact: true })).toBeVisible();
@@ -154,7 +156,7 @@ test("separate browser profiles keep their languages when shared data updates", 
     const other = await otherContext.newPage();
     await openApp(page);
     await openApp(other);
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await openDestination(page, "Settings");
     await page.getByLabel("App language").selectOption("it");
     const db = openDatabase(process.env.FINANCIAL_LIFE_TEST_DB!);
     try {
@@ -182,7 +184,7 @@ test("previews and restores a backup in Italian while preserving local language"
   expect(response.ok()).toBe(true);
   const backup = await response.json();
   await openApp(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openDestination(page, "Settings");
   await page.getByLabel("App language").selectOption("it");
   await page.getByLabel("Seleziona backup", { exact: true }).setInputFiles({
     name: "localized-backup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)),

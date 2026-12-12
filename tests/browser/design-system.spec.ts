@@ -1,4 +1,4 @@
-import { openApp, seed } from "./helpers.ts";
+import { openDestination, openApp, seed } from "./helpers.ts";
 import { test, expect } from "./fixtures.ts";
 
 test("a failed saved-price load stays visible when the editor closes", async ({ page }) => {
@@ -7,7 +7,7 @@ test("a failed saved-price load stays visible when the editor closes", async ({ 
     json: { errors: [{ message: "Saved prices could not be loaded." }] },
   }));
   await openApp(page);
-  await page.getByRole("navigation").getByRole("button", { name: "Price history", exact: true }).click();
+  await openDestination(page, "Prices");
   const error = page.getByRole("alert").filter({ hasText: "Saved prices could not be loaded." });
   await expect(error).toBeVisible();
   await page.getByRole("button", { name: "Add price", exact: true }).click();
@@ -24,9 +24,9 @@ test("Accounts and Price history share the saved-record design and edit beside t
 
   for (const screen of [
     { destination: "Accounts", title: "Saved accounts", add: "Add account", table: "Accounts", record: a.name, edit: "Edit account", input: "Account name", cancel: "Cancel account edit" },
-    { destination: "Price history", title: "Saved prices", add: "Add price", table: "Saved prices", record: i.name, edit: "Edit", input: "Quote", cancel: "Cancel edit · Esc" },
+    { destination: "Prices", title: "Saved prices", add: "Add price", table: "Saved prices", record: i.name, edit: "Edit", input: "Quote", cancel: "Cancel edit · Esc" },
   ]) {
-    await page.getByRole("navigation").getByRole("button", { name: screen.destination, exact: true }).click();
+    await openDestination(page, screen.destination);
     const heading = page.getByRole("heading", { name: screen.title, exact: true });
     const add = page.getByRole("button", { name: screen.add, exact: true });
     await expect(heading.locator("..")).toHaveCSS("background-color", "rgb(255, 255, 255)");
@@ -55,7 +55,7 @@ test("narrow saved records keep labelled cards, sorting, and actions", async ({ 
   await page.setViewportSize({ width: 390, height: 844 });
   await openApp(page);
   await page.getByRole("button", { name: "Menu", exact: true }).click();
-  await page.getByRole("navigation").getByRole("button", { name: "Accounts", exact: true }).click();
+  await openDestination(page, "Accounts");
 
   const region = page.getByRole("region", { name: "Accounts", exact: true });
   const row = region.getByRole("row").filter({ hasText: a.name });
@@ -76,7 +76,7 @@ test("instrument provider disclosure works with the keyboard and preserves confi
     eodhdTicker: "DISC", eodhdExchange: "MI", eodhdQuotationConfirmed: true,
   } })).json();
   await openApp(page);
-  await page.getByRole("button", { name: "Instruments", exact: true }).click();
+  await openDestination(page, "Instruments");
   const row = page.getByRole("row").filter({ hasText: "Disclosure ETF" });
   await expect(row.getByText(instrument.id, { exact: true })).toBeHidden();
   await row.getByText("CSV ID", { exact: true }).click();
@@ -107,7 +107,7 @@ test("empty automatic pricing leads to instrument configuration without irreleva
   await page.route("**/api/instruments", route => route.fulfill({ json: [record] }));
   await page.route("**/api/eodhd/status", route => route.fulfill({ json: { configured: true } }));
   await openApp(page);
-  await page.getByRole("button", { name: "Automatic pricing", exact: true }).click();
+  await openDestination(page, "Fetch quotes");
   await expect(page.getByRole("button", { name: "Select all", exact: true })).toBeHidden();
   await page.getByRole("button", { name: "Configure instruments", exact: true }).press("Enter");
   await expect(page.getByRole("heading", { name: "Instruments", exact: true, level: 1 })).toBeVisible();
@@ -129,7 +129,7 @@ test("pricing distinguishes status loading, unavailable configuration, and recov
     }
   });
   await openApp(page);
-  await page.getByRole("button", { name: "Automatic pricing", exact: true }).click();
+  await openDestination(page, "Fetch quotes");
   await expect(page.getByRole("alert")).toContainText("Temporary provider status failure");
   await page.getByRole("button", { name: "Retry connection check", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("Checking the pricing connection…");
@@ -157,7 +157,7 @@ test("pricing fetch errors retain selection and allow a retry with dated source 
     date: "2026-11-20", quote: "12.5", existing: null, action: "create", quotation: "per-unit",
   }] } }));
   await openApp(page);
-  await page.getByRole("button", { name: "Automatic pricing", exact: true }).click();
+  await openDestination(page, "Fetch quotes");
   const picker = page.getByRole("checkbox", { name: /Retry pricing ETF/ });
   await picker.check();
   await page.getByLabel("Price date", { exact: true }).fill("2026-11-20");

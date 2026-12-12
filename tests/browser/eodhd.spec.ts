@@ -1,10 +1,10 @@
-import { openApp, reloadApp } from "./helpers.ts";
+import { openDestination, openApp, reloadApp } from "./helpers.ts";
 import { test, expect } from "./fixtures.ts";
 
 test("pricing settings mask the key, save zero spacing, and translate validation", async ({ page, request }) => {
   const path = "/api/pricing-settings";
   await openApp(page);
-  await page.getByRole("button", { name: "Automatic pricing", exact: true }).click();
+  await openDestination(page, "Fetch quotes");
   await page.getByRole("button", { name: "Open pricing settings", exact: true }).click();
   const panel = page.locator('section[aria-labelledby="automatic-pricing-settings"]');
   const key = panel.getByLabel("EODHD API key", { exact: true });
@@ -35,7 +35,7 @@ test("automatic pricing starts unselected and asks before replacing an existing 
  await page.route("**/api/eodhd/fetch", route=>route.fulfill({json:[{instrumentId:instrument.id,status:"success",quote:"12"}]}));
  await page.route("**/api/eodhd/review", route=>route.fulfill({json:{token:"token",rows:[{instrumentId:instrument.id,name:"EOD sample",ticker:"SAMPLE",exchange:"MI",date:"2026-11-20",quote:"12",existing:"10",action:"replace",quotation:"per-unit"}]}}));
  await page.route("**/api/eodhd/commit", route=>{ commits++; return route.fulfill({json:{saved:1}}); });
- await openApp(page); await page.getByRole("button",{name:"Automatic pricing"}).click();
+ await openApp(page); await openDestination(page, "Fetch quotes");
  const picker=page.getByRole("checkbox",{name:/EOD sample/}); await expect(picker).not.toBeChecked();
  await page.getByLabel("Price date", { exact: true }).fill("2026-11-20"); await page.getByRole("button",{name:"Select all",exact:true}).click(); await expect(picker).toBeChecked();
  await page.getByRole("button",{name:"Fetch prices",exact:true}).click();
@@ -49,7 +49,7 @@ test("automatic pricing starts unselected and asks before replacing an existing 
 test("automatic pricing defaults to the previous local calendar day", async ({page}) => {
  await page.clock.setFixedTime(new Date(2027, 0, 1, 12));
  await openApp(page);
- await page.getByRole("button",{name:"Automatic pricing"}).click();
+ await openDestination(page, "Fetch quotes");
  await expect(page.getByLabel("Price date", { exact: true })).toHaveValue("2026-12-31");
  await page.getByLabel("Price date", { exact: true }).fill("2027-01-01");
  await expect(page.getByLabel("Price date", { exact: true })).toHaveValue("2027-01-01");
@@ -68,7 +68,7 @@ test("cached quotes remain readable after reopening during a sync conflict witho
  });
  await openApp(page);
  await reloadApp(page);
- await page.getByRole("button",{name:"Automatic pricing",exact:true}).click();
+ await openDestination(page, "Review cached quotes");
  await page.getByLabel("Price date",{exact:true}).fill("2026-11-20");
  await page.getByRole("checkbox",{name:/Cached conflict quote/}).check();
  await expect(page.getByRole("button",{name:"Fetch prices",exact:true})).toBeDisabled();

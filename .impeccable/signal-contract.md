@@ -11,7 +11,7 @@ Make financial records easy to find, compare, and correct. Keep financial facts 
 
 ## OWN-WORLD
 
-Graphite navigation, yellow primary actions, neutral data headings, white working surfaces, and deliberate rounded geometry form Signal. Use the approved palette, platform sans-serif type, and tabular figures. Panels use approximately 16px web or 16dp native corners. Controls use approximately 10px or 10dp corners. Warning and error states stay distinct from brand yellow.
+Graphite navigation, yellow primary actions, neutral data headings, white working surfaces, and rounded geometry form Signal. Desktop bundles Bricolage Grotesque, Commissioner, and Spline Sans Mono. Panels use approximately 16px web or 16dp native corners. Controls use approximately 10px or 10dp corners. Warning and error states stay distinct from brand yellow.
 
 ## STORY
 
@@ -21,7 +21,7 @@ On native mobile, inspect tracked assets, investment and cash values, holdings, 
 
 ## FIRST VIEWPORT
 
-Desktop navigation groups Portfolio, Records, and Manage and shows the full wordmark. Compact headers show the reduced coin and VIT beside Menu. Reports lead with date filters, starting and ending values, and wealth change. Yellow marks the ending value outside the chart.
+Desktop navigation shows Overview, Reports, Records, and Settings beside the full wordmark. Compact headers show the reduced coin and VIT beside Menu. Records has six sections and opens on Transactions. Reports lead with date filters and endpoint comparisons. Yellow marks the ending value outside the chart. The [desktop brief](../apps/web/.impeccable/surfaces/src-app-tsx.md) records the approved workflows.
 
 Native Overview leads with the valuation-date control, tracked financial assets, and the investment/cash breakdown. Holdings and cash by account follow. Keep the Sync shortcut where available. The native transaction editor keeps its primary Save action outside the scrolling fields and above the keyboard.
 

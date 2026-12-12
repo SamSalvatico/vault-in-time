@@ -10,12 +10,9 @@ test('Signal preserves table context, record details, and narrow navigation', as
   }
   await openApp(page);
   const navigation = page.getByRole('navigation', { name: 'Main navigation' });
-  await expect(navigation.locator('.nav-label')).toHaveText(['Portfolio', 'Records', 'Manage']);
-  await expect(navigation.getByRole('button')).toHaveText([
-    'Overview', 'Reports', 'Bond calendar', 'Transactions', 'Investment income', 'Cash snapshots', 'Price history',
-    'Accounts', 'Instruments', 'Import', 'Automatic pricing', 'Sync', 'Settings',
-  ]);
-  const currentDestination = navigation.getByRole('button', { name: 'Transactions', exact: true });
+  const destinations = ['Overview', 'Reports', 'Records', 'Settings'];
+  await expect(navigation.getByRole('button')).toHaveText(destinations);
+  const currentDestination = navigation.getByRole('button', { name: 'Records', exact: true });
   await currentDestination.click();
   await currentDestination.hover();
   await expect(currentDestination).toHaveCSS('background-color', 'rgb(229, 198, 44)');
@@ -43,10 +40,9 @@ test('Signal preserves table context, record details, and narrow navigation', as
   await expect(row).toContainText('signal-2026-11-29');
   await page.setViewportSize({width:390,height:844});
   await page.getByRole('button',{name:'Menu',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Sync',exact:true})).toBeVisible();
-  await expect(page.getByRole('button',{name:'Automatic pricing',exact:true})).toBeVisible();
+  await expect(navigation.getByRole('button')).toHaveText(destinations);
   await page.screenshot({path:test.info().outputPath('signal-narrow-navigation.png'),fullPage:true,animations:"disabled"});
-  await navigation.getByRole('button',{name:'Transactions',exact:true}).click();
+  await currentDestination.click();
   await expect(page.getByRole('heading', { name: 'Transactions', exact: true })).toBeFocused();
   await expect(navigation).toBeHidden();
   await page.getByRole('button',{name:'Fewer columns',exact:true}).click();

@@ -70,6 +70,7 @@ export function Entry({
   revision,
   onSaved,
   onPaste,
+  onOpenQuotes,
   initialState,
   prefill,
   onFinish,
@@ -97,6 +98,7 @@ export function Entry({
   onCreateInstrument?: () => void;
   onStateChange?: (state: EntryState) => void;
   onPaste?: (context: Record<string, string>) => void;
+  onOpenQuotes?: (mode: "fetch" | "cached") => void;
 }) {
  const { language: appLanguage, t: appText } = useAppLanguage();
  const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value);
@@ -132,7 +134,7 @@ export function Entry({
   const tableView = useTableView(definition, records);
   const [loaded, setLoaded] = useState(false);
   const [loadErrors, setLoadErrors] = useState<RowError[]>([]);
-  const editor = useRecordEditor({ ready: loaded, empty: !records.length, initialOpen: prefill ? true : initialState?.editorOpen });
+  const editor = useRecordEditor({ ready: loaded, empty: kind !== "prices" && !records.length, initialOpen: prefill ? true : initialState?.editorOpen });
   const saving = useRef(false),
     priorDraft = useRef(initialState?.priorDraft ?? draft);
   function entryState(): EntryState {
@@ -380,6 +382,7 @@ export function Entry({
   }
   async function remove(row: Saved) {
     if (!confirm(`Delete this ${singular}? This cannot be undone.`)) return;
+    onPendingChange?.(true);
     try {
       await request("/api/" + kind + "/" + keyFor(row), { method: "DELETE" });
       setErrors([]);
@@ -392,6 +395,8 @@ export function Entry({
       showError(
         (e as RequestError).errors ?? [{ message: (e as Error).message }],
       );
+    } finally {
+      onPendingChange?.(false);
     }
   }
   async function move(t: Transaction, offset: number) {
@@ -406,6 +411,7 @@ export function Entry({
       target = i + offset;
     if (target < 0 || target >= day.length) return;
     [day[i], day[target]] = [day[target], day[i]];
+    onPendingChange?.(true);
     try {
       await write(
         "/api/transactions/order",
@@ -421,6 +427,8 @@ export function Entry({
       onSaved();
     } catch (e) {
       showError((e as RequestError).errors);
+    } finally {
+      onPendingChange?.(false);
     }
   }
   function renderField(field: string) {
@@ -523,11 +531,6 @@ export function Entry({
                 : appText("recordBankAndBrokerBalancesIndependentlyOfInvestment")}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => onPaste?.(draft)}
-          disabled={readOnly || !onPaste}
-        >{appText("pasteRows")}</button>
       </div>
       {metadataLoaded && (needsAccount || needsInstrument) && (
         <div className="notice">
@@ -552,6 +555,11 @@ export function Entry({
         >
           {appText(editor.isOpen ? entryMessagesForKind.hide : entryMessagesForKind.add)}
         </button>
+        {onOpenQuotes && <>
+          <button type="button" disabled={readOnly} onClick={() => onOpenQuotes("fetch")}>{appText("fetchQuotes")}</button>
+          <button type="button" onClick={() => onOpenQuotes("cached")}>{appText("reviewCachedQuotes")}</button>
+        </>}
+        <button type="button" onClick={() => onPaste?.(draft)} disabled={readOnly || !onPaste}>{appText("pasteRows")}</button>
       </>} messages={<>
       <p role="status" className="success">{status}</p>
       {savedSale && <div className="saved-sale-tax" ref={saleEstimatePanel}>
@@ -657,11 +665,6 @@ export function Entry({
           </div>
         </form>
       </div>}>
-      <p className="field-help">
-        {kind === "transactions"
-          ? appText("sameDayRecordsFollowTheirExplicitOrderUse")
-          : appText("editAnObservationToCorrectItsDateOr")}
-      </p>
       {kind === "transactions" && <button type="button" className="column-toggle" aria-pressed={moreColumns} onClick={() => setMoreColumns(!moreColumns)}>{moreColumns ? appText("fewerColumns") : appText("moreColumns")}</button>}
       {loaded && <TableControls definition={definition} view={tableView} cardSortLabel={appText(kind === "transactions" ? "sortTransactions" : "sortRecords")} />}
       {kind === "transactions" && tableView.active && <p className="field-help">{appText("resetFiltersAndRestoreDefaultOrderToChange")}</p>}
@@ -776,6 +779,11 @@ export function Entry({
       ) : (
         <p className="empty">{appText(kind === "cash" ? "noSavedCashSnapshots" : kind === "prices" ? "noSavedPrices" : "noSavedTransactions")}</p>
       )}
+      <p className="field-help">
+        {kind === "transactions"
+          ? appText("sameDayRecordsFollowTheirExplicitOrderUse")
+          : appText("editAnObservationToCorrectItsDateOr")}
+      </p>
       </RecordSection>
     </section>
   );

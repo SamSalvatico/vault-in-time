@@ -9,7 +9,7 @@ related_targets: ["src/Entry.tsx","src/Overview.tsx","src/Reports.tsx","src/Sett
 
 Mode: Operate
 
-Status: Scope, navigation, Records structure, tool placement, typography, and narrow layout approved on 2026-12-12. The complete design is ready for confirmation.
+Status: Approved on 2026-12-12 and implemented in the desktop browser app.
 
 ## Release scope
 
@@ -56,3 +56,5 @@ A transaction records an investment trade in an account. A cash snapshot records
 
 - Use a separate test dataset. Check the first-run and populated states, an incomplete valuation, the missing-record return path, manual and reviewed price entry, and the routes to the reporting and data tools.
 - Review the browser at 1440 × 900 and 390 × 844. Check an intermediate width near the sidebar and editor breakpoints. Confirm keyboard focus, readable values, wrapping with long translated labels, and no page-level horizontal overflow.
+
+The finish review approved the 1440 × 900, 1100 × 900, and 390 × 844 captures. The narrow Records and Reports captures show the first saved instrument and first comparison value. The Italian Records selector keeps all six labels visible.

@@ -15,7 +15,7 @@ description: Set up app access and try Vault In Time with fictional records.
 
 1. Open **Vault In Time**. Wait for the app to open your browser.
 2. On first launch, enter and confirm a six-digit app PIN when prompted. Use the same PIN when the app locks.
-3. Open **Accounts** under **Manage** to begin entering records.
+3. On **Welcome**, select **Start with my data**, or open **Records → Accounts** to begin entering records.
 
 ## Automatic pricing
 

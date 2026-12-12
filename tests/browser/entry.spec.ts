@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures.ts";
-import { openApp, seed, pick, fillTransaction } from "./helpers.ts";
+import { openDestination, openApp, seed, pick, fillTransaction } from "./helpers.ts";
 
 test("the transaction ledger shows exact inputs and identifies where the amount came from", async ({ page, request }) => {
   const { a, i } = await seed(request, "settlement-display");
@@ -19,7 +19,7 @@ test("the transaction ledger shows exact inputs and identifies where the amount 
     expect(response.ok()).toBeTruthy();
   }
   await openApp(page);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await page.getByRole("button", { name: "More columns", exact: true }).click();
   const table = page.getByRole("table", { name: "Saved transactions" });
   for (const sample of cases) {
@@ -38,7 +38,7 @@ test("keyboard entry retains IDs and date, searches instruments, and guards pick
 }) => {
   const { a, i } = await seed(request, "keyboard");
   await openApp(page);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await fillTransaction(page, a.name, i.name);
   await page.getByRole("button", { name: "Save and add another", exact: true }).press("Enter");
   await expect(page.getByRole("status")).toContainText("Saved");
@@ -75,7 +75,7 @@ test("validation and server errors preserve draft; repeated Enter saves only onc
 }) => {
   const { a, i } = await seed(request, "errors");
   await openApp(page);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await fillTransaction(page, a.name, i.name);
   await page.getByLabel("Date", { exact: true }).fill("31/02/2024");
   await page.getByLabel("Note", { exact: true }).fill("keep this");
@@ -122,17 +122,17 @@ test("transaction setup opens the page for each missing record", async ({ page }
   await page.route("**/api/accounts", route => route.fulfill({ json: [] }));
   await page.route("**/api/instruments", route => route.fulfill({ json: [] }));
   await openApp(page);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   for (const destination of ["Accounts", "Instruments"]) {
     await page.getByRole("button", { name: `Open ${destination}`, exact: true }).press("Enter");
     await expect(page.getByRole("heading", { name: destination, level: 1 })).toBeFocused();
     await expect(page.getByRole("form", { name: destination === "Accounts" ? "Account form" : "Instrument form" })).toBeVisible();
-    await page.getByRole("button", { name: "Transactions", exact: true }).click();
+    await openDestination(page, "Transactions");
   }
-  await page.getByRole("button", { name: "Cash snapshots", exact: true }).click();
+  await openDestination(page, "Cash snapshots");
   await expect(page.getByRole("button", { name: "Open Accounts", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open Instruments", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Price history", exact: true }).click();
+  await openDestination(page, "Prices");
   await expect(page.getByRole("button", { name: "Open Instruments", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open Accounts", exact: true })).toHaveCount(0);
 });
@@ -142,9 +142,7 @@ test("metadata and corrections work with keyboard, Escape, reorder and delete co
   request,
 }) => {
   await openApp(page);
-  await page
-    .getByRole("button", { name: "Accounts", exact: true })
-    .press("Enter");
+  await openDestination(page, "Accounts", "keyboard");
   await page.getByRole("button", { name: "Add account", exact: true }).press("Enter");
   await page.getByLabel("Account name").fill("Keyboard metadata");
   await page.getByLabel("Institution").fill("Bank");
@@ -152,16 +150,14 @@ test("metadata and corrections work with keyboard, Escape, reorder and delete co
     .getByRole("button", { name: "Save account", exact: true })
     .press("Enter");
   await expect(page.getByRole("status")).toContainText("Saved account");
-  await page.getByRole("button", { name: "Instruments", exact: true }).press("Enter");
+  await openDestination(page, "Instruments", "keyboard");
   await page.getByRole("button", { name: "Add instrument", exact: true }).press("Enter");
   await page.getByLabel("Instrument name").fill("Keyboard fund");
   await page
     .getByRole("button", { name: "Save instrument", exact: true })
     .press("Enter");
   await expect(page.getByRole("status")).toContainText("Saved instrument");
-  await page
-    .getByRole("button", { name: "Transactions", exact: true })
-    .press("Enter");
+  await openDestination(page, "Transactions", "keyboard");
   await fillTransaction(page, "Keyboard metadata", "Keyboard fund");
   await page.getByLabel("Note", { exact: true }).press("Enter");
   const table = page.getByRole("table", { name: "Saved transactions" });
@@ -200,11 +196,11 @@ test("entry drafts survive navigation and instrument search can replace a retain
     })
   ).json();
   await openApp(page);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await fillTransaction(page, a.name, i.isin);
   await page.getByLabel("Note", { exact: true }).fill("unsaved history");
-  await page.getByRole("button", { name: "Price history", exact: true }).click();
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Prices");
+  await openDestination(page, "Transactions");
   await expect(page.getByLabel("Note", { exact: true })).toHaveValue(
     "unsaved history",
   );
@@ -244,7 +240,7 @@ test("keyboard same-day reordering refreshes cost and rejects an overselling ord
       ).id,
     );
   await openApp(page);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   const rows = page
     .getByRole("table", { name: "Saved transactions" })
     .getByRole("row")
@@ -299,7 +295,7 @@ test("keyboard same-day reordering refreshes cost and rejects an overselling ord
 test("transaction reference is editable and clears after saving", async ({ page, request }) => {
   const { a, i } = await seed(request, "reference");
   await openApp(page);
-  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await openDestination(page, "Transactions");
   await fillTransaction(page, a.name, i.name);
   await page.getByLabel("Transaction reference", { exact: true }).fill("000123");
   await page.getByRole("button", { name: "Save and add another", exact: true }).click();

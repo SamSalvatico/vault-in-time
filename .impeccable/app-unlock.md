@@ -6,7 +6,7 @@ Mode: Operate. Extend the existing Signal interface without changing its visual 
 
 THESIS: Give the user one clear PIN task before showing financial records. Keep record navigation behind the lock.
 
-OWN-WORLD: Use the existing canvas, white surface, graphite action, system typography, field labels, feedback, and Vault In Time wordmark.
+OWN-WORLD: Use the existing canvas, white surface, graphite action, [desktop type roles](../apps/web/src/desktop-type.css), field labels, feedback, and Vault In Time wordmark.
 
 STORY: On first use, create a six-digit PIN. On later visits, enter the PIN. Explain delays and recovery without showing financial details.
 
