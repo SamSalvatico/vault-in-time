@@ -146,10 +146,13 @@ test("returning from a cash correction keeps the expanded valuation context", as
   await page.getByRole("button", { name: "Update valuation", exact: true }).click();
   const cash = page.getByRole("region", { name: "Cash", exact: true });
   await cash.getByRole("button", { name: /^Show \d+ more$/ }).click();
-  await cash.getByRole("button", { name: /Z Overview Bank 6/ }).click();
-  await expect(page.getByRole("textbox", { name: "Date", exact: true })).toHaveValue("03/01/2024");
-  await page.getByLabel("Balance", { exact: true }).fill("250");
-  await page.getByRole("button", { name: "Save cash snapshot", exact: true }).click();
+  await page.getByRole("button", { name: "Update values", exact: true }).click();
+  await page.getByRole("button", { name: "Add balance · Z Overview Bank 6", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Observation date · Z Overview Bank 6", exact: true })).toHaveValue("2024-01-03");
+  await page.getByLabel("Balance (EUR) · Z Overview Bank 6", { exact: true }).fill("250");
+  await page.getByRole("button", { name: "Save balances", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Saved this visit" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to Overview", exact: true }).click();
   await expect(cash.getByRole("listitem").filter({ hasText: "Z Overview Bank 6" })).toContainText("250.00 EUR");
   await expect(page.getByRole("textbox", { name: "Valuation date", exact: true })).toHaveValue("03/01/2024");
 });

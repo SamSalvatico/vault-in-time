@@ -1,0 +1,16 @@
+.update-values > [role="status"] { color: var(--muted); }
+.update-value-group { margin-block: 1.5rem; }
+.update-value-group ul { list-style: none; padding: 0; margin: 0; }
+.update-value-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem 1rem;
+  padding-block: .75rem;
+  border-bottom: 1px solid var(--border);
+}
+.update-values small { display: block; font-weight: normal; color: var(--muted); }
+.update-values td { vertical-align: top; }
+.update-values td input { min-width: 7rem; }
+.update-value-correction { max-width: 34rem; margin-block: 1.5rem; }

@@ -154,7 +154,7 @@ test("Overview previews each asset group and reveals missing values on demand", 
     await expect(cash.getByRole("listitem")).toHaveCount(5);
     await expect(investments.getByRole("listitem")).toHaveCount(5);
     await cash.getByRole("button", { name: "Show 1 more" }).click();
-    await expect(cash.getByRole("button", { name: "Add cash snapshot for Bank 6" })).toBeVisible();
+    await expect(cash.getByRole("listitem").filter({ hasText: "Bank 6" })).toContainText("Missing cash snapshot");
     await expect(investments.getByRole("listitem")).toHaveCount(5);
     await investments.getByRole("button", { name: "Show 1 more" }).click();
     await expect(investments.getByText("ETF 6 · Broker")).toBeVisible();

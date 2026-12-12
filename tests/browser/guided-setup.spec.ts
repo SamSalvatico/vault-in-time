@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { openDatabase } from "@financial-life/data/node/db";
-import { createMetadata, listRecords, saveBatch } from "@financial-life/data/node/records";
+import { createMetadata, listRecords, mutateRecord, saveBatch } from "@financial-life/data/node/records";
 import { listenerHosts } from "../../apps/api/src/access-http.ts";
 import { createAuthenticatedApi } from "../helpers/authenticated-api.ts";
 import { openDestination, openApp, reloadApp } from "./helpers.ts";
@@ -101,15 +101,17 @@ for (const holdsCash of [false, true]) {
 
     if (!holdsCash) {
       await expect(page.getByText("Valuation incomplete", { exact: true })).toHaveCount(0);
-      await expect(button(page, "Add cash snapshot for First broker")).toHaveCount(0);
+      await expect(page.getByText("0 missing values", { exact: true })).toBeVisible();
       return;
     }
     await expect(page.getByText("Known subtotal", { exact: true })).toBeVisible();
-    await button(page, "Add cash snapshot for First broker").click();
-    await expect(page.getByRole("combobox", { name: "Account", exact: true })).toHaveValue(broker.name);
-    await expect(page.getByLabel("Date", { exact: true })).toHaveValue("12/05/2024");
-    await page.getByLabel("Balance", { exact: true }).fill("20");
-    await button(page, "Save cash snapshot").click();
+    await button(page, "Update values").click();
+    await button(page, "Add balance · First broker").click();
+    await expect(page.getByRole("textbox", { name: "Observation date · First broker", exact: true })).toHaveValue("2024-05-12");
+    await page.getByLabel("Balance (EUR) · First broker", { exact: true }).fill("20");
+    await button(page, "Save balances").click();
+    await expect(page.getByRole("heading", { name: "Saved this visit" })).toBeVisible();
+    await button(page, "Back to Overview").click();
     await expect(total(page)).toHaveText("70.00 EUR");
     await expect(page.getByText("As of 12/05/2024", { exact: true })).toBeVisible();
     await expect(page.getByText("Snapshot 12/05/2024", { exact: true })).toBeVisible();
@@ -141,11 +143,13 @@ workspace("a missing price repair preserves both the valuation date and the ordi
   await page.getByLabel("Quote", { exact: true }).fill("99");
   await openDestination(page, "Overview");
   await selectDate(page, "12/05/2024");
-  await button(page, "Add price for Unpriced ETF in Price broker").click();
-  await expect(page.getByRole("combobox", { name: "Instrument", exact: true })).toHaveValue(instrument.name);
-  await expect(page.getByLabel("Date", { exact: true })).toHaveValue("12/05/2024");
-  await page.getByLabel("Quote", { exact: true }).fill("12");
-  await button(page, "Save price").click();
+  await button(page, "Update values").click();
+  await button(page, "Add price · Unpriced ETF").click();
+  await expect(page.getByRole("textbox", { name: "Observation date · Unpriced ETF", exact: true })).toHaveValue("2024-05-12");
+  await page.getByLabel("Price (EUR per unit) · Unpriced ETF", { exact: true }).fill("12");
+  await button(page, "Save prices").click();
+  await expect(page.getByRole("heading", { name: "Saved this visit" })).toBeVisible();
+  await button(page, "Back to Overview").click();
   await expect(total(page)).toHaveText("60.00 EUR");
   await expect(page.getByText("As of 12/05/2024", { exact: true })).toBeVisible();
   await expect(page.getByText("Price 12/05/2024", { exact: true })).toBeVisible();
@@ -223,4 +227,119 @@ workspace("setup explains when the selected date falls outside account tracking"
   await expect(button(page, "Record cash balance")).toHaveCount(0);
   await selectDate(page, "10/05/2024");
   await expect(button(page, "Record cash balance")).toBeVisible();
+});
+
+workspace("Update values saves a dated balance and one shared price while retaining a skipped gap", async ({ page, workspace: { origin, db } }) => {
+  const account = (name: string, holdsCash = true) => createMetadata(db, "accounts", { name, institution: name, kind: "broker", holdsCash });
+  const a = account("North Broker"), b = account("South Broker", false);
+  const skipped = account("Unavailable Bank"), older = account("Statement Bank"), other = account("Other Bank");
+  const etf = createMetadata(db, "instruments", { name: "Shared ETF", assetType: "etf", quotation: "per-unit" });
+  saveBatch(db, { kind: "transactions", rows: [a, b].map(({ id: accountId }) => ({
+    accountId, instrumentId: etf.id, date: "2026-11-02", action: "buy", quantity: "1", quote: "10", fee: "0",
+  })) });
+  db.exec("DELETE FROM prices");
+  saveBatch(db, { kind: "cash", rows: [
+    { accountId: older.id, date: "2026-11-20", balance: "8" },
+    { accountId: other.id, date: "2026-11-20", balance: "3" },
+  ] });
+  await openApp(page, origin);
+  await selectDate(page, "30/11/2026");
+  await expect(page.getByText("3 missing values", { exact: true })).toBeVisible();
+  await button(page, "Update values").click();
+  await expect(page.getByRole("heading", { name: "Update values for 30/11/2026" })).toBeFocused();
+  await expect(button(page, "Add price · Shared ETF")).toHaveCount(1);
+  await expect(page.getByText("Held at North Broker, South Broker")).toBeVisible();
+  await button(page, "Skip · Unavailable Bank").click();
+  await expect(page.getByRole("heading", { name: "Skipped this visit" })).toBeVisible();
+  await expect(page.getByText("3 missing values", { exact: true })).toBeVisible();
+  await button(page, "Add transaction").click();
+  await expect(page.getByRole("textbox", { name: "Date", exact: true })).toHaveValue("30/11/2026");
+  await button(page, "Back to Update values").click();
+  await expect(page.getByRole("heading", { name: "Skipped this visit" })).toBeVisible();
+
+  await button(page, "Add balance · North Broker").press("Enter");
+  const balance = (name: string) => page.getByLabel(`Balance (EUR) · ${name}`, { exact: true });
+  const date = (name: string) => page.getByRole("textbox", { name: `Observation date · ${name}`, exact: true });
+  await expect(balance("North Broker")).toBeFocused();
+  await expect(balance("North Broker")).toHaveValue("");
+  await page.keyboard.press("Shift+Tab");
+  await expect(date("North Broker")).toBeFocused();
+  await expect(date("North Broker")).toHaveValue("2026-11-30");
+  await date("North Broker").fill("2026-11-28");
+  await page.keyboard.press("Tab");
+  await expect(balance("North Broker")).toBeFocused();
+  await balance("North Broker").fill("0.00");
+  await balance("Other Bank").fill("5");
+  await date("Statement Bank").fill("2026-11-20");
+  await balance("Statement Bank").fill("15");
+  await button(page, "Save balances").click();
+  await expect(page.getByRole("row", { name: /Statement Bank/ }).getByRole("alert")).toContainText("already exists");
+  expect(listRecords(db, "cash")).toHaveLength(2);
+  await button(page, "Edit existing record").click();
+  const correction = page.locator(".update-value-correction");
+  await expect(correction.getByLabel("Balance (EUR)")).toHaveValue("8");
+  await correction.getByLabel("Balance (EUR)").fill("12");
+  mutateRecord(db, "cash", [older.id, "2026-11-20"], { balance: "9" });
+  await correction.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "The observation changed" })).toBeVisible();
+  await expect(correction.getByLabel("Balance (EUR)")).toHaveValue("12");
+  await expect(correction.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await button(page, "Review current record").click();
+  await expect(correction.getByText("Previous value: 9.00 EUR on 20/11/2026")).toBeVisible();
+  await correction.getByRole("button", { name: "Save changes" }).click();
+  await expect(correction).toBeHidden();
+  await expect(balance("North Broker")).toHaveValue("0.00");
+  await expect(balance("Other Bank")).toHaveValue("5");
+  await button(page, "Save balances").click();
+  await expect(page.getByText("0.00 EUR on 28/11/2026")).toBeVisible();
+
+  await button(page, "Add price · Shared ETF").click();
+  await expect(page.getByLabel("Price (EUR per unit) · Shared ETF")).toHaveValue("");
+  await page.getByLabel("Price (EUR per unit) · Shared ETF").fill("14");
+  await button(page, "Save prices").click();
+  await expect(page.getByText("14.00 EUR per unit on 30/11/2026")).toBeVisible();
+  await button(page, "Back to Overview").click();
+  await expect(total(page)).toHaveText("45.00 EUR");
+  await expect(page.getByText("1 missing value", { exact: true })).toBeVisible();
+  expect(listRecords(db, "prices")).toMatchObject([{ instrumentId: etf.id, date: "2026-11-30", quote: "14" }]);
+  expect(listRecords(db, "cash").some(row => row.accountId === skipped.id)).toBe(false);
+  await expect(page.getByRole("textbox", { name: "Valuation date", exact: true })).toHaveValue("30/11/2026");
+  await button(page, "Update values").click();
+  await expect(button(page, "Add balance · Unavailable Bank")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Skipped this visit" })).toHaveCount(0);
+});
+
+workspace("Update values reuses quote review and retains an unavailable quote for manual entry", async ({ page, workspace: { origin, db } }) => {
+  const broker = createMetadata(db, "accounts", { name: "Quotes Broker", institution: "Broker", kind: "broker", holdsCash: false });
+  const instruments = ["Available ETF", "Unavailable ETF"].map((name, index) => createMetadata(db, "instruments", {
+    name, assetType: "etf", quotation: "per-unit", eodhdTicker: `ETF${index}`, eodhdExchange: "MI", eodhdQuotationConfirmed: true,
+  }));
+  saveBatch(db, { kind: "transactions", rows: instruments.map(({ id: instrumentId }) => ({
+    accountId: broker.id, instrumentId, date: "2026-11-02", action: "buy", quantity: "1", quote: "10", fee: "0",
+  })) });
+  db.exec("DELETE FROM prices");
+  db.prepare("INSERT INTO eodhd_results VALUES(?,?,?,?,?)").run(instruments[0].id, "ETF0", "MI", "2026-11-30", "15");
+  await page.route("**/api/eodhd/status", route => route.fulfill({ json: { configured: true } }));
+  await page.route("**/api/eodhd/fetch", route => {
+    expect(route.request().postDataJSON()).toEqual({ date: "2026-11-30", ids: instruments.map(item => item.id) });
+    return route.fulfill({ json: [
+      { instrumentId: instruments[0].id, status: "reused", quote: "15" },
+      { instrumentId: instruments[1].id, status: "failed", message: "No quote available" },
+    ] });
+  });
+  await openApp(page, origin);
+  await selectDate(page, "30/11/2026");
+  await button(page, "Update values").click();
+  await button(page, "Fetch quotes").click();
+  await expect(page.getByRole("textbox", { name: "Price date" })).toHaveValue("2026-11-30");
+  await button(page, "Select all").click();
+  await button(page, "Fetch prices").click();
+  await expect(page.getByRole("row", { name: /Unavailable ETF/ })).toContainText("No quote available");
+  await expect(page.getByRole("row", { name: /^Available ETF/ })).toContainText("EUR per unit");
+  await expect(button(page, "Save selected prices")).toBeDisabled();
+  await page.getByRole("checkbox", { name: "Save price", exact: true }).check();
+  await button(page, "Save selected prices").click();
+  await expect(page.getByRole("heading", { name: "Saved this visit" })).toBeVisible();
+  await expect(button(page, "Add price · Unavailable ETF")).toBeVisible();
+  expect(listRecords(db, "prices")).toHaveLength(1);
 });
