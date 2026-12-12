@@ -17,7 +17,7 @@ import { Welcome } from './src/screens/Welcome';
 import { Records } from './src/screens/Records';
 import type { EditRequest } from './src/screens/Records';
 import { Editor } from './src/screens/Editor';
-import { Prices } from './src/screens/Prices';
+import { Prices, type PriceRequest, type PriceResult } from './src/screens/Prices';
 import { PricingSettings } from './src/screens/PricingSettings';
 import { Transfer } from './src/screens/Transfer';
 import {
@@ -32,13 +32,12 @@ import { pruneStagedExports } from './src/transfer';
 import { useWalkthrough } from './src/useWalkthrough';
 import { WalkthroughBanner, WalkthroughExit, WalkthroughHighlight } from './src/WalkthroughUI';
 import { guideQuotation, guideScreen, guideSections, guideTab } from './src/walkthrough';
-type Tab = 'overview' | 'records' | 'prices' | 'settings';
+type Tab = 'overview' | 'records' | 'settings';
 type Screen = Tab | SettingsPage;
 const navigationRailWidth = 200;
 const routes = [
   { key: 'overview', title: 'Overview', focusedIcon: 'chart-box-outline' },
   { key: 'records', title: 'Records', focusedIcon: 'format-list-bulleted' },
-  { key: 'prices', title: 'Prices', focusedIcon: 'tag-outline' },
   { key: 'settings', title: 'Settings', focusedIcon: 'cog-outline' },
 ] satisfies { key: Tab; title: string; focusedIcon: string }[];
 
@@ -70,7 +69,9 @@ function Companion(){
   const [overviewDate, setOverviewDate] = useState(today);
   const [savedTransactionId, setSavedTransactionId] = useState<string>();
   const [normalScreen, setScreen] = useState<Screen>('overview');
-  const [priceRequest,setPriceRequest]=useState<{instrumentId:string;date:string}|null>(null);
+  const [priceRequest, setPriceRequest] = useState<PriceRequest | null>(null);
+  const [priceResult, setPriceResult] = useState<PriceResult>();
+  const [priceSettingsOpen, setPriceSettingsOpen] = useState(false);
   const insets=useSafeAreaInsets(),expanded=useWindowDimensions().width>=840;
   const db=startup.db;
   const changed=()=>setRevision(v=>v+1);
@@ -90,9 +91,10 @@ function Companion(){
   const currentEdit = edit ?? guideEdit;
   useEffect(() => { setStartup(openRecords()); }, []);
   useEffect(() => {
-    if (covered || edit || priceRequest) return;
+    if (covered || edit || (priceRequest && !priceSettingsOpen)) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (position) guide.requestExit();
+      if (priceSettingsOpen) setPriceSettingsOpen(false);
+      else if (position) guide.requestExit();
       else if (pickerOpen) setPickerOpen(false);
       else if (startup.welcome) leaveWelcome('overview');
       else if (screen === 'overview') return false;
@@ -100,7 +102,7 @@ function Companion(){
       return true;
     });
     return () => subscription.remove();
-  }, [screen, isSettingsPage, edit, priceRequest, pickerOpen, position, covered, startup.welcome, guide.requestExit]);
+  }, [screen, isSettingsPage, edit, priceRequest, priceSettingsOpen, pickerOpen, position, covered, startup.welcome, guide.requestExit]);
   const available = useRef(false);
   available.current = !covered && !startup.welcome && !currentEdit && !priceRequest;
   const openedAt = useRef(Date.now());
@@ -133,7 +135,7 @@ function Companion(){
     }
     if (next === 'getting-started') { openGuide(); return; }
     clearSavedTransaction();
-    setPriceRequest(null);
+    setPriceResult(undefined);
     setScreen(next);
   };
   function leaveWelcome(next: Screen) {
@@ -147,7 +149,7 @@ function Companion(){
     <Welcome onStart={() => leaveWelcome('getting-started')} onRestoreBackup={() => leaveWelcome('transfer')}
       onOpenSync={() => leaveWelcome('sync')} onExplore={() => leaveWelcome('overview')}/>
   </View>;
-  const editorHidden = !!currentEdit || !!priceRequest;
+  const editorHidden = !!currentEdit || !!priceRequest || priceSettingsOpen;
   const draft = guide.run?.draft;
   const picking = pickerOpen && !position;
   return <>
@@ -174,9 +176,22 @@ function Companion(){
           onChange: guide.recordForm, onSave: guide.saveEditor, onExit: guide.requestExit,
         } : undefined}/>
     </View>}
-    {priceRequest && <View style={[styles.grow,{paddingTop:insets.top,paddingBottom:insets.bottom}]}>
-      <Prices db={db} config={config} onChanged={changed} onPricingSettings={() => navigate('pricing')} initialInstrument={priceRequest.instrumentId}
-        initialDate={priceRequest.date} onReturn={() => setPriceRequest(null)}/>
+    {priceRequest && <View style={[styles.grow, { paddingTop: insets.top, paddingBottom: insets.bottom },
+      priceSettingsOpen && { display: 'none' }]}>
+      <Prices db={db} request={priceRequest} active={!covered && !priceSettingsOpen}
+        onPricingSettings={() => setPriceSettingsOpen(true)} onReturn={() => setPriceRequest(null)}
+        onSaved={result => {
+          if (screen === 'records') setPriceResult(result);
+          setPriceRequest(null);
+          changed();
+        }}/>
+    </View>}
+    {priceSettingsOpen && <View style={[styles.grow, { paddingBottom: insets.bottom }]}>
+      <Appbar.Header mode="small" elevated={false} style={{ backgroundColor: theme.colors.background }}>
+        <Appbar.BackAction accessibilityLabel={appText("mobileBackToPrices")} onPress={() => setPriceSettingsOpen(false)} />
+        <Appbar.Content title={appText(settingsTitles.pricing)} />
+      </Appbar.Header>
+      <PricingSettings db={db} onChanged={changed} />
     </View>}
     <View style={[styles.grow,editorHidden?{display:'none'}:undefined]}>
     {!position && <Appbar.Header mode="small" elevated={false} style={{backgroundColor:theme.colors.background}}>
@@ -201,14 +216,14 @@ function Companion(){
             onOpenGuide={openGuide}
             onRestoreBackup={() => navigate('transfer')} onOpenSync={() => navigate('sync')}
             onAddCash={(accountId,date) => setEdit({ kind: 'cash', prefill: { accountId,date } })}
-            onOpenPrices={(instrumentId,date) => setPriceRequest({ instrumentId,date })}/>
+            onOpenPrices={(instrumentId,date) => setPriceRequest({ kind: 'manual', instrumentId, date, fromValuation: true })}/>
         </View>
         {screen==='records'&&<Records db={db} savedTransactionId={savedTransactionId} onDismissSave={clearSavedTransaction}
           onEdit={request=>{clearSavedTransaction();setEdit(request);}}
+          priceResult={priceResult} onOpenPrice={request => { setPriceResult(undefined); setPriceRequest(request); }}
+          onPricingSettings={() => setPriceSettingsOpen(true)}
           guide={draft && position && { draft, section: position.step === 'preview' ? 'accounts' : guideSections[position.step],
             choosing: position.target === 'record', onOpenSection: guide.openSection, onAdd: guide.openEditor, onSelect: guide.selectRecord }}/>}
-        {screen==='prices'&&<Prices db={db} config={config} onChanged={changed} onPricingSettings={() => navigate('pricing')}
-          onOpenRecords={() => navigate('records')}/>}
         {screen==='settings'&&<Settings syncBlocked={syncBlocked} onOpen={navigate}/>}
         {screen==='app-language'&&<AppLanguageSettings/>}
         {screen==='app-unlock'&&<AppUnlockSettings/>}

@@ -212,8 +212,9 @@ At 850px and below, a labelled Menu controls primary navigation. Wrap the six Re
 
 ### Native Android
 
-Use labelled Overview, Records, Prices, and Settings tabs on compact widths. Add the coin and VIT to top-level headers. Keep the Drive sync shortcut where available.
-At 840px and above, the existing drawer exposes every destination, including Sync. Respect safe areas and platform text scaling.
+Use labelled Overview, Records, and Settings destinations in the compact tab bar and in the navigation rail at 840px and above. Keep the Drive sync shortcut where available.
+In Records, wrap the record type selector to keep all five labels visible. Prices opens newest-first history with an instrument filter and separate Add price and Fetch quotes actions. Follow the [Android Records surface brief](../apps/mobile/.impeccable/surfaces/src-screens-records-tsx.md) for editor and Back behavior.
+Respect safe areas and platform text scaling.
 Pages use 20px padding and 16px gaps. Native record cards use 16px internal padding; the valuation surface uses 22px.
 The editor uses a scrolling form and a separate Save footer. Android uses explicit height-based keyboard avoidance to keep the footer above the keyboard.
 The native app has dark and light themes. The graphite valuation surface keeps its yellow total in both.
