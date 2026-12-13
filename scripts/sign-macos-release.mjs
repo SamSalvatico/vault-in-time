@@ -40,17 +40,20 @@ export function signMacosRelease({ input, output, tag, version, commit, identity
       throw new Error("The candidate is missing the encrypted SQLite binary or its license.");
     }
 
-    const entitlements = join(temporary, "node-entitlements.plist");
-    writeFileSync(entitlements, `<?xml version="1.0" encoding="UTF-8"?>
+    const entitlements = (name, key) => {
+      const path = join(temporary, `${name}-entitlements.plist`);
+      writeFileSync(path, `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><true/></dict></plist>
+<plist version="1.0"><dict><key>${key}</key><true/></dict></plist>
 `);
+      return path;
+    };
     const sign = (path, extra = []) => run("/usr/bin/codesign", ["--force", "--timestamp", "--options", "runtime", "--sign", identity, ...extra, path]);
     for (const entry of readdirSync(resources, { recursive: true, withFileTypes: true })) {
       if (entry.isFile() && /\.(?:node|dylib)$/.test(entry.name)) sign(join(entry.parentPath, entry.name));
     }
-    sign(join(resources, "bin/node"), ["--entitlements", entitlements]);
-    sign(app);
+    sign(join(resources, "bin/node"), ["--entitlements", entitlements("node", "com.apple.security.cs.allow-jit")]);
+    sign(app, ["--entitlements", entitlements("launcher", "com.apple.security.automation.apple-events")]);
     run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app]);
 
     // The pilot archive includes instructions for an unsigned build and for Drive sync.

@@ -5,6 +5,19 @@ import Darwin
 struct ServerProcessTests {
     @MainActor static func main() {
         let arguments = CommandLine.arguments
+        if arguments[1] == "match-tab" {
+            let origin = URL(string: arguments[2])!
+            let selectedIndex = Int(arguments[3])!
+            let tabs = arguments.dropFirst(4).map { $0.split(separator: "|", maxSplits: 1) }
+            let match = BrowserTabs.matchingIndex(
+                urls: tabs.map { String($0[0]) },
+                titles: tabs.map { $0.count == 2 ? String($0[1]) : nil },
+                selectedIndex: selectedIndex,
+                origin: origin
+            )
+            print(match.map(String.init) ?? "none")
+            return
+        }
         if arguments[3] == "language" {
             let language = LauncherLanguage(
                 resourcesDirectory: URL(fileURLWithPath: arguments[1]),

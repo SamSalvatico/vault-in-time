@@ -5,7 +5,10 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     private var server: ServerProcess?
     private var quitting = false
     private let openNotification = NSNotification.Name("app.financiallife.desktop.open")
+    private let reuseBrowserTabPreference = "reuseBrowserTab"
     private var openItem: NSMenuItem?
+    private var reuseBrowserTabItem: NSMenuItem?
+    private var openingBrowser = false
     private var setupItem: NSMenuItem?
     private var resetItem: NSMenuItem?
     private var quitItem: NSMenuItem?
@@ -39,6 +42,17 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         }
     }
 
+    private var reusesBrowserTab: Bool {
+        UserDefaults.standard.bool(forKey: reuseBrowserTabPreference)
+    }
+
+    private func tabBrowser(for url: URL) -> (BrowserTabs, URL)? {
+        guard let app = NSWorkspace.shared.urlForApplication(toOpen: url),
+              let id = Bundle(url: app)?.bundleIdentifier,
+              let browser = BrowserTabs(rawValue: id) else { return nil }
+        return (browser, app)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu(), appItem = NSMenuItem(), appMenu = NSMenu()
         let open = NSMenuItem(title: language.text("openVault"), action: #selector(openBrowser), keyEquivalent: "o")
@@ -47,6 +61,11 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         appMenu.autoenablesItems = false
         appMenu.delegate = self
         appMenu.addItem(open)
+        let reuseTab = NSMenuItem(title: language.text("reuseBrowserTab"), action: #selector(toggleBrowserTabReuse), keyEquivalent: "")
+        reuseTab.target = self
+        reuseTab.isEnabled = false
+        reuseBrowserTabItem = reuseTab
+        appMenu.addItem(reuseTab)
         let setup = NSMenuItem(title: language.text("setUpAppPin"), action: #selector(setUpPIN), keyEquivalent: "")
         setup.target = self
         setup.isHidden = true
@@ -100,6 +119,9 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         openItem?.title = language.text(quitting ? "stoppingVault" : "openVault")
+        reuseBrowserTabItem?.title = language.text("reuseBrowserTab")
+        reuseBrowserTabItem?.state = reusesBrowserTab ? .on : .off
+        reuseBrowserTabItem?.isEnabled = !quitting && (reusesBrowserTab || server?.serverURL.flatMap { tabBrowser(for: $0) } != nil)
         setupItem?.title = language.text("setUpAppPin")
         resetItem?.title = language.text("resetAppPin")
         quitItem?.title = language.text("quitVault")
@@ -138,7 +160,50 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     }
 
     @objc private func openBrowser() {
-        guard !quitting, let url = server?.serverURL else { return }
+        guard !quitting, !openingBrowser, let url = server?.serverURL else { return }
+        guard reusesBrowserTab, let (browser, _) = tabBrowser(for: url),
+              let running = NSRunningApplication.runningApplications(withBundleIdentifier: browser.rawValue).first else {
+            openBrowserURL(url)
+            return
+        }
+        openingBrowser = true
+        let pid = running.processIdentifier
+        Task {
+            let focused = await Task.detached { browser.focus(origin: url, pid: pid) }.value
+            openingBrowser = false
+            guard !quitting, server?.serverURL == url else { return }
+            if focused {
+                if running.isActive { return }
+                if #available(macOS 14.0, *) {
+                    NSApp.yieldActivation(to: running)
+                    if running.activate(from: .current, options: []) { return }
+                } else if running.activate(options: .activateIgnoringOtherApps) { return }
+            }
+            openBrowserURL(url)
+        }
+    }
+
+    @objc private func toggleBrowserTabReuse() {
+        guard !quitting else { return }
+        if reusesBrowserTab {
+            UserDefaults.standard.set(false, forKey: reuseBrowserTabPreference)
+            return
+        }
+        guard let url = server?.serverURL, let (browser, application) = tabBrowser(for: url) else { return }
+        UserDefaults.standard.set(true, forKey: reuseBrowserTabPreference)
+        Task {
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = false
+            let running = NSRunningApplication.runningApplications(withBundleIdentifier: browser.rawValue).first
+            let target = if let running { running } else {
+                try? await NSWorkspace.shared.openApplication(at: application, configuration: config)
+            }
+            guard !quitting, reusesBrowserTab, let pid = target?.processIdentifier else { return }
+            await Task.detached { BrowserTabs.requestPermission(for: pid) }.value
+        }
+    }
+
+    private func openBrowserURL(_ url: URL) {
         if !NSWorkspace.shared.open(url) {
             let alert = NSAlert()
             alert.messageText = language.text("browserFailed")

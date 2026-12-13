@@ -17,10 +17,25 @@ before(() => {
   if (!supported) return;
   temporaryRoot = mkdtempSync(join(tmpdir(), "financial-life-launcher-"));
   executable = join(temporaryRoot, "launcher-tests");
-  const compiled = spawnSync("/usr/bin/xcrun", ["swiftc", "-swift-version", "6", "-module-cache-path", join(temporaryRoot, "modules"), "-target", "arm64-apple-macosx13.5", join(root, "apps/desktop/ServerProcess.swift"), join(root, "tests/macos/ServerProcessTests.swift"), "-o", executable], { encoding: "utf8" });
+  const compiled = spawnSync("/usr/bin/xcrun", ["swiftc", "-swift-version", "6", "-module-cache-path", join(temporaryRoot, "modules"), "-target", "arm64-apple-macosx13.5", join(root, "apps/desktop/ServerProcess.swift"), join(root, "apps/desktop/BrowserTabs.swift"), join(root, "tests/macos/ServerProcessTests.swift"), "-o", executable], { encoding: "utf8" });
   assert.equal(compiled.status, 0, compiled.stderr);
 });
 after(() => { if (temporaryRoot) rmSync(temporaryRoot, { recursive: true, force: true }); });
+
+test("tab reuse prefers the selected Vault tab and matches the current server address", { skip: !supported }, () => {
+  const match = (origin: string, selected: number, ...tabs: string[]) => {
+    const result = spawnSync(executable, ["match-tab", origin, String(selected), ...tabs], { encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  const vault = "http://vault-in-time.localhost:3000";
+  assert.equal(match(vault, 3, `${vault}/accounts`, "https://example.com", `${vault}/reports`), "3");
+  assert.equal(match(vault, 2, `${vault}/accounts`, "https://example.com", `${vault}/reports`), "1");
+  assert.equal(match(vault, 1, "http://vault-in-time.localhost:3001", "https://vault-in-time.localhost:3000", "http://vault-in-time.localhost.example.com:3000"), "none");
+  const loopback = "http://127.0.0.1:3000";
+  assert.equal(match(loopback, 1, `${loopback}/|Other app`, `${loopback}/reports|Vault In Time`), "2");
+  assert.equal(match(loopback, 1, `${loopback}/|Other app`), "none");
+});
 
 const fixture = `
 import {createServer} from 'node:http';
@@ -229,6 +244,9 @@ test("the delivered ZIP runs after relocation with bundled Node, persistent data
   assert.ok(existsSync(join(resource, "../MacOS/vault-in-time")));
   assert.ok(existsSync(join(resource, "bin/node")));
   assert.ok(existsSync(join(resource, "Node-LICENSE.txt")));
+  const usage = spawnSync("/usr/bin/plutil", ["-extract", "NSAppleEventsUsageDescription", "raw", join(resource, "../Info.plist")], { encoding: "utf8" });
+  assert.equal(usage.status, 0, usage.stderr || usage.stdout);
+  assert.match(usage.stdout, /existing Vault In Time tab/);
   for (const language of ["en", "it"]) {
     assert.ok(existsSync(join(resource, language + ".lproj", "Localizable.strings")));
   }

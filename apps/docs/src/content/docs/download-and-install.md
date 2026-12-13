@@ -36,6 +36,8 @@ Reports and estimates are for information only. Check important figures against 
 
 Existing macOS pilot participants can request the ZIP from their pilot contact. Open the ZIP, move **Vault In Time.app** to **Applications**, and open the app. It starts the local server and opens your browser.
 
+To return to the same tab from the Dock, turn on **Reuse browser tab** in the **Vault In Time** menu and allow macOS Automation access. This works when Safari or Chrome is your default browser. If the tab is closed or tab reuse is unavailable, the app opens Vault normally.
+
 Before a macOS update, [download a backup](../backup-and-restore/#desktop). Quit Vault In Time, replace the app in **Applications**, and open it again. The app keeps its records in your user directory.
 
 ## Google Drive sync
