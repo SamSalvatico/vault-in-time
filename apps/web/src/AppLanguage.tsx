@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { appLanguages, createTranslator, isAppLanguage, languageNames, resolveAppLanguage, type AppLanguage, type Translator } from "@financial-life/i18n";
 
 type Preference = { mode: "browser" } | { mode: "installation"; language: AppLanguage };
@@ -116,17 +116,23 @@ export function useAppLanguage(): LanguageContext {
   return context;
 }
 
-export function AppLanguageControl({ compact = false }: { compact?: boolean }) {
+export function AppLanguageControl({ inSettings = false }: { inSettings?: boolean }) {
   const { language, setLanguage, t, saving, saveFailed } = useAppLanguage();
-  return <div data-app-language-control>
-    <label className={compact ? "field field-short" : "field"}>{t("appLanguage")}
-      <select value={language} disabled={saving} onChange={event => {
-        if (isAppLanguage(event.target.value)) void setLanguage(event.target.value);
-      }}>
-        {appLanguages.map(option => <option key={option} value={option} lang={option}>{languageNames[option]}</option>)}
-      </select>
-    </label>
-    {saveFailed && <><p role="alert">{t("languageSaveFailed")}</p>
+  const headingId = useId();
+  const labelledBy = inSettings ? headingId : undefined;
+  const Container = inSettings ? "section" : "div";
+  const dropdown = <select aria-labelledby={labelledBy} value={language} disabled={saving} onChange={event => {
+    if (isAppLanguage(event.target.value)) void setLanguage(event.target.value);
+  }}>
+    {appLanguages.map(option => <option key={option} value={option} lang={option}>{languageNames[option]}</option>)}
+  </select>;
+
+  return <Container aria-labelledby={labelledBy} data-app-language-control>
+    {inSettings ? <>
+      <h2 id={headingId}>{t("appLanguage")}</h2>
+      <div className="field field-short">{dropdown}</div>
+    </> : <label className="field">{t("appLanguage")}{dropdown}</label>}
+    {saveFailed && <><p className={inSettings ? "error-list" : undefined} role="alert">{t("languageSaveFailed")}</p>
       <button type="button" disabled={saving} onClick={() => void setLanguage(language)}>{t("retry")}</button></>}
-  </div>;
+  </Container>;
 }

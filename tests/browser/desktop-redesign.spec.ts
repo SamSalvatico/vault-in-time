@@ -43,7 +43,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await unlockApp(page);
     if (narrow) await menu.press("Enter");
     await expect(settings).toHaveAttribute("aria-current", "page");
-    await page.getByLabel("App language").selectOption("it");
+    await page.getByRole("combobox", { name: "App language" }).selectOption("it");
     await expect(page.getByRole("button", { name: "Blocca Vault", exact: true })).toBeVisible();
   });
 }

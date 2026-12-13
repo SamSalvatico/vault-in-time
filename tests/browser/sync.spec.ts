@@ -201,7 +201,7 @@ test("Sync shows the current Drive account and clears it on sign-out", async ({ 
   await expect(page.getByRole("button", { name: "Switch Google account", exact: true })).toBeVisible();
   await expect(work).toHaveCount(0);
   await openDestination(page, "Settings");
-  await page.getByLabel("App language").selectOption("it");
+  await page.getByRole("combobox", { name: "App language" }).selectOption("it");
   await page.getByRole("button", { name: "Sincronizzazione", exact: true }).click();
   await expect(page.getByRole("button", { name: "Cambia l’account Google", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Disconnetti l’account Google", exact: true }).click();

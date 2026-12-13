@@ -24,17 +24,26 @@ test("can switch while locked and keeps the choice on reload", async ({ page }) 
   await expect(page.locator("html")).toHaveAttribute("lang", "it");
 });
 
-test("the Settings language dropdown matches the tax residence dropdown width", async ({ page }) => {
+test("the language panel matches nearby Settings panels", async ({ page }) => {
   await openApp(page);
   await openDestination(page, "Settings");
-  const language = page.getByRole("combobox", { name: "App language", exact: true });
+  const languagePanel = page.getByRole("region", { name: "App language", exact: true });
+  const samplePanel = page.getByRole("region", { name: "Sample portfolio", exact: true });
+  const heading = languagePanel.getByRole("heading", { name: "App language", level: 2 });
+  const language = languagePanel.getByRole("combobox", { name: "App language", exact: true });
   const residence = page.getByRole("combobox", { name: "Country of tax residence", exact: true });
+  await expect(heading).toBeVisible();
+  await expect(language).toBeVisible();
 
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 1000 });
-    const languageWidth = await language.evaluate(select => select.getBoundingClientRect().width);
-    const residenceWidth = await residence.evaluate(select => select.getBoundingClientRect().width);
-    expect(languageWidth, `Dropdown width at ${width}px`).toBe(residenceWidth);
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1100, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    const [panelBounds, sampleBounds, headingBounds, dropdownBounds, residenceBounds] = await Promise.all([
+      languagePanel.boundingBox(), samplePanel.boundingBox(), heading.boundingBox(), language.boundingBox(), residence.boundingBox(),
+    ]);
+    expect(panelBounds!.x).toBe(sampleBounds!.x);
+    expect(panelBounds!.width).toBe(sampleBounds!.width);
+    expect(dropdownBounds!.x).toBe(headingBounds!.x);
+    expect(dropdownBounds!.width, `Dropdown width at ${viewport.width}px`).toBe(residenceBounds!.width);
   }
 });
 
@@ -56,7 +65,7 @@ test("localizes navigation, transaction validation, displayed values and CSV gui
   await page.getByRole("button", { name: "Save transaction", exact: true }).click();
   await expect(page.getByRole("row").filter({ hasText: i.name })).toContainText("1,234.56");
   await openDestination(page, "Settings");
-  await page.getByLabel("App language").selectOption("it");
+  await page.getByRole("combobox", { name: "App language" }).selectOption("it");
   const navigation = page.getByRole("navigation", { name: "Navigazione principale" });
   await navigation.getByRole("button", { name: "Registri", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Sezioni dei registri" }).getByRole("button", { name: "Operazioni", exact: true })).toHaveAttribute("aria-current", "page");
@@ -92,7 +101,7 @@ test("live review warnings change language and keep completed review evidence", 
   await expect(page.getByText("Missing statement balance date", { exact: true })).toBeVisible();
   await expect(page.getByTestId("selected-review-status")).toHaveText("Completed with exceptions");
   await openDestination(page, "Settings");
-  await page.getByLabel("App language").selectOption("it");
+  await page.getByRole("combobox", { name: "App language" }).selectOption("it");
   await page.goto("/?view=review");
   await page.getByLabel("Conto da revisionare").selectOption(a.id);
   await expect(page.getByText("Manca la data del saldo dell’estratto conto", { exact: true })).toBeVisible();
@@ -109,7 +118,7 @@ test("localizes shared reference text and table controls at a narrow width", asy
   expect(saved.ok()).toBe(true);
   await openApp(page);
   await openDestination(page, "Settings");
-  await page.getByLabel("App language").selectOption("it");
+  await page.getByRole("combobox", { name: "App language" }).selectOption("it");
   await page.getByRole("button", { name: "Guida agli strumenti", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Certificato", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Scheda Fidelity" })).toBeVisible();
@@ -139,7 +148,7 @@ test("installation preference failures allow unlock and an explicit save retry",
   await openApp(page);
   readable = true;
   await openDestination(page, "Settings");
-  await page.getByLabel("App language").selectOption("it");
+  await page.getByRole("combobox", { name: "App language" }).selectOption("it");
   await expect(page.getByRole("alert")).toContainText("Impossibile salvare la lingua dell’app. Riprova.");
   await expect(page.getByRole("heading", { name: "Impostazioni", exact: true })).toBeVisible();
   writable = true;
@@ -157,7 +166,7 @@ test("separate browser profiles keep their languages when shared data updates", 
     await openApp(page);
     await openApp(other);
     await openDestination(page, "Settings");
-    await page.getByLabel("App language").selectOption("it");
+    await page.getByRole("combobox", { name: "App language" }).selectOption("it");
     const db = openDatabase(process.env.FINANCIAL_LIFE_TEST_DB!);
     try {
       const generation = randomUUID();
@@ -171,7 +180,7 @@ test("separate browser profiles keep their languages when shared data updates", 
     }
     await expect(page.getByText("I dati di Google Drive sono stati caricati.")).toBeVisible();
     await expect(other.getByText("Data from Google Drive has been loaded.")).toBeVisible();
-    await expect(page.getByLabel("Lingua dell’app")).toHaveValue("it");
+    await expect(page.getByRole("combobox", { name: "Lingua dell’app" })).toHaveValue("it");
     await expect(other.locator("html")).toHaveAttribute("lang", "en");
   } finally { await otherContext.close(); }
 });
@@ -185,7 +194,7 @@ test("previews and restores a backup in Italian while preserving local language"
   const backup = await response.json();
   await openApp(page);
   await openDestination(page, "Settings");
-  await page.getByLabel("App language").selectOption("it");
+  await page.getByRole("combobox", { name: "App language" }).selectOption("it");
   await page.getByLabel("Seleziona backup", { exact: true }).setInputFiles({
     name: "localized-backup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)),
   });
@@ -198,7 +207,7 @@ test("previews and restores a backup in Italian while preserving local language"
   await dialog.getByRole("button", { name: "Conferma azione", exact: true }).click();
   await expect(page.getByText("Set di dati sostituito. I dati precedenti sono disponibili come copia di recupero.")).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("Lingua dell’app")).toHaveValue("it");
+  await expect(page.getByRole("combobox", { name: "Lingua dell’app" })).toHaveValue("it");
   const accounts = await (await request.get("/api/accounts")).json();
   expect(accounts).toContainEqual(expect.objectContaining({ id: a.id, name: a.name }));
 });
