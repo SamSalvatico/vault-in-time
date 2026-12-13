@@ -58,7 +58,7 @@ try {
   execFileSync("/usr/bin/plutil", ["-replace", "CFBundleShortVersionString", "-string", version, join(contents, "Info.plist")]);
   copyFileSync(join(root, "apps/desktop/Read Me.txt"), join(payload, "Read Me.txt"));
   console.log("Compiling the native launcher…");
-  execFileSync("/usr/bin/xcrun", ["swiftc", "-swift-version", "6", "-O", "-module-cache-path", join(temporary, "swift-modules"), "-target", "arm64-apple-macosx13.5", join(root, "apps/desktop/ServerProcess.swift"), join(root, "apps/desktop/main.swift"), "-o", join(contents, "MacOS/vault-in-time")], { stdio: "inherit" });
+  execFileSync("/usr/bin/xcrun", ["swiftc", "-swift-version", "6", "-O", "-module-cache-path", join(temporary, "swift-modules"), "-target", "arm64-apple-macosx13.5", join(root, "apps/desktop/ServerProcess.swift"), join(root, "apps/desktop/BrowserTabs.swift"), join(root, "apps/desktop/main.swift"), "-o", join(contents, "MacOS/vault-in-time")], { stdio: "inherit" });
   // Exercise native SQLite and autoload from the staged tree, using only the bundled runtime.
   execFileSync(join(resources, "bin/node"), ["--input-type=module", "-e", `
     import {openDatabase} from '@financial-life/data/node/db';

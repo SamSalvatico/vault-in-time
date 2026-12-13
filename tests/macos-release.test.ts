@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -63,6 +63,7 @@ test("rejected notarization never reaches stapling or export", { skip: process.p
       sha256: createHash("sha256").update(data).digest("hex"),
     }));
     const commands: string[][] = [];
+    let appEntitlements: string | undefined;
     assert.throws(() => signMacosRelease({
       input, output, tag: "v0.1.0", version: "0.1.0", commit: "a".repeat(40),
       identity: "Developer ID Application: Example", profile: "notary",
@@ -76,11 +77,16 @@ test("rejected notarization never reaches stapling or export", { skip: process.p
         writeFileSync(join(sqlite, "LICENSE"), "license fixture");
         writeFileSync(join(packaged, "package.json"), '{"version":"0.1.0"}');
       }
+      if (command.endsWith("codesign") && args.includes("--sign") && args.at(-1)?.endsWith(".app")) {
+        const index = args.indexOf("--entitlements");
+        if (index >= 0) appEntitlements = readFileSync(args[index + 1]!, "utf8");
+      }
       if (args[0] === "notarytool") return '{"status":"Invalid","id":"example-id"}';
       return "";
     }), /Notarization.*Invalid/);
     assert.ok(commands.some(command => command.includes("notarytool")));
     assert.ok(commands.some(command => command[0].endsWith("codesign") && command.at(-1)?.endsWith("darwin-arm64.node")));
+    assert.match(appEntitlements ?? "", /<key>com\.apple\.security\.automation\.apple-events<\/key><true\/>/);
     assert.ok(!commands.some(command => command.includes("stapler")));
     assert.equal(existsSync(output), false);
   } finally {

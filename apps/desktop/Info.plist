@@ -12,6 +12,7 @@
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>13.5</string>
   <key>LSMultipleInstancesProhibited</key><true/>
+  <key>NSAppleEventsUsageDescription</key><string>Vault In Time uses browser access to bring your existing Vault In Time tab to the front.</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>
