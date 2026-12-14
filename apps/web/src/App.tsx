@@ -374,6 +374,11 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
     observer.observe(container, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [navigationOpen, view]);
+  const transactionsHeader = view === "transactions" && (!pastes.transactions || !!guidedEntry);
+  const sectionNavigation = sectionNav && <nav className="workspace-sections" aria-label={appText(sectionNav[0])}>
+    {sectionNav[1].map(([key, label]) => <button type="button" key={key} aria-current={currentSection === key ? "page" : undefined}
+      onClick={() => openWorkspaceView(key)}>{appText(label)}</button>)}
+  </nav>;
   return (
     <FinancialAccess.Provider value={syncStatus?.blocked??false}><TableStateProvider>
       <a className="skip-link" href="#main">{appText("skipToContent")}</a>
@@ -403,10 +408,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
             <div className="sidebar-footer"><LockVaultButton label={appText("lockVault")} /></div>
           </aside>
           <main id="main" ref={main}>
-            {sectionNav && <nav className="workspace-sections" aria-label={appText(sectionNav[0])}>
-              {sectionNav[1].map(([key, label]) => <button type="button" key={key} aria-current={currentSection === key ? "page" : undefined}
-                onClick={() => openWorkspaceView(key)}>{appText(label)}</button>)}
-            </nav>}
+            {!transactionsHeader && sectionNavigation}
             {syncStatus?.blocked&&<p className="notice" role="status">{appText("syncNeedsADecisionFinancialViewsAndExport")} {view!=="sync"&&<button onClick={()=>openWorkspaceView("sync")}>{appText("openSync")}</button>}</p>}
             {error && (
               <p role="alert" className="error-list">
@@ -525,6 +527,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
               <Entry
                 key={draftKey ?? view}
                 kind={view}
+                sectionNavigation={transactionsHeader ? sectionNavigation : undefined}
                 onOpenQuotes={view === "prices" && !guidedEntry ? openQuotes : undefined}
                 prefill={guidedEntry ? {
                   date: displayDate(guidedEntry.date),

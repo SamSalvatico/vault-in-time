@@ -459,6 +459,7 @@ export const itWorkflows = {
   fetched: "· Recuperata:",
   fetchedPrice: "Prezzo scaricato",
   fetchingAndCheckingClosingPrices: "Download e verifica dei prezzi di chiusura…",
+  columns: "Colonne",
   fewerColumns: "Meno colonne",
   field: "{field}: ",
   filters: "Filtri",

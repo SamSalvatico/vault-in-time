@@ -459,6 +459,7 @@ export const enWorkflows = {
   fetched: "· Fetched:",
   fetchedPrice: "Fetched price",
   fetchingAndCheckingClosingPrices: "Fetching and checking closing prices…",
+  columns: "Columns",
   fewerColumns: "Fewer columns",
   field: "{field}: ",
   filters: "Filters",

@@ -3,7 +3,7 @@ import { formatDecimal, formatExactDecimal, formatMoney } from "@financial-life/
 import { useAppLanguage } from "./AppLanguage.tsx";
 import { useFinancialReadOnly } from "./financial-access.tsx";
 import { DateInput } from "./DateInput.tsx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   Account,
   Instrument,
@@ -65,6 +65,7 @@ const blank = (context: Record<string, string> = {}) => ({
 });
 export function Entry({
   kind,
+  sectionNavigation,
   accounts,
   instruments,
   revision,
@@ -83,6 +84,7 @@ export function Entry({
   locked = false,
 }: {
   kind: EntryKind;
+  sectionNavigation?: ReactNode;
   accounts: Account[];
   instruments: Instrument[];
   revision: number;
@@ -512,26 +514,37 @@ export function Entry({
   }
   const needsAccount = kind !== "prices" && !accounts.length;
   const needsInstrument = kind !== "cash" && !instruments.length;
+  const transactions = kind === "transactions";
+  const pasteAction = <button type="button" onClick={() => onPaste?.(draft)} disabled={readOnly || !onPaste}>{appText("pasteRows")}</button>;
+  const editorActions = <>
+    {(pausedTransactionEdit || (editedTransaction && !editor.isOpen)) && (
+      <button type="button" disabled={readOnly || busy} aria-controls={kind + "-editor"} onClick={() => resumeTransactionEdit()}>{appText("resumeEdit")}</button>
+    )}
+    <button className="primary" disabled={readOnly}
+      ref={editor.toggleRef}
+      type="button"
+      aria-expanded={editor.isOpen}
+      aria-controls={kind + "-editor"}
+      onClick={(e) => editor.isOpen ? editor.close() : openAdd(e.currentTarget)}
+    >
+      {appText(editor.isOpen ? entryMessagesForKind.hide : entryMessagesForKind.add)}
+    </button>
+  </>;
+  const columnToggle = transactions ? <button type="button" className="column-toggle" aria-pressed={moreColumns}
+    aria-label={appText(moreColumns ? "fewerColumns" : "moreColumns")}
+    onClick={() => setMoreColumns(expanded => !expanded)}>{appText("columns")}</button> : undefined;
   return (
-    <section className={"record-workspace " + (kind === "transactions" ? "transaction-workspace " : "") + (moreColumns ? "expanded-columns" : "compact-columns")}>
+    <section className={"record-workspace " + (transactions ? "transaction-workspace " : "") + (moreColumns ? "expanded-columns" : "compact-columns")}>
       <div className="section-heading">
         <div>
-          <h1>
-            {kind === "cash"
-              ? appText("cashSnapshots")
-              : kind === "prices"
-                ? appText("priceHistory")
-                : appText("transactions")}
-          </h1>
-          <p>
-            {kind === "transactions"
-              ? appText("yourInvestmentPurchasesAndDisposalsSavedQuotesFill")
-              : kind === "prices"
-                ? appText("recordOrEditDatedPricesNewTransactionsFill")
-                : appText("recordBankAndBrokerBalancesIndependentlyOfInvestment")}
-          </p>
+          <h1>{appText(kind === "cash" ? "cashSnapshots" : kind === "prices" ? "priceHistory" : "transactions")}</h1>
+          {!transactions && <p>{appText(kind === "prices"
+            ? "recordOrEditDatedPricesNewTransactionsFill"
+            : "recordBankAndBrokerBalancesIndependentlyOfInvestment")}</p>}
         </div>
+        {transactions && <div className="record-heading-actions">{pasteAction}{editorActions}</div>}
       </div>
+      {sectionNavigation}
       {metadataLoaded && (needsAccount || needsInstrument) && (
         <div className="notice">
           <p>{needsAccount && needsInstrument ? appText("addAnAccountAndAnInstrumentToBegin")
@@ -542,24 +555,13 @@ export function Entry({
           </div>
         </div>
       )}
-      <RecordSection heading={<h2>{appText(entryMessagesForKind.saved)}</h2>} actions={<>
-        {(pausedTransactionEdit || (editedTransaction && !editor.isOpen)) && (
-          <button type="button" disabled={readOnly || busy} aria-controls={kind + "-editor"} onClick={() => resumeTransactionEdit()}>{appText("resumeEdit")}</button>
-        )}
-        <button className="primary" disabled={readOnly}
-          ref={editor.toggleRef}
-          type="button"
-          aria-expanded={editor.isOpen}
-          aria-controls={kind + "-editor"}
-          onClick={(e) => editor.isOpen ? editor.close() : openAdd(e.currentTarget)}
-        >
-          {appText(editor.isOpen ? entryMessagesForKind.hide : entryMessagesForKind.add)}
-        </button>
+      <RecordSection heading={transactions ? undefined : <h2>{appText(entryMessagesForKind.saved)}</h2>} actions={transactions ? undefined : <>
+        {editorActions}
         {onOpenQuotes && <>
           <button type="button" disabled={readOnly} onClick={() => onOpenQuotes("fetch")}>{appText("fetchQuotes")}</button>
           <button type="button" onClick={() => onOpenQuotes("cached")}>{appText("reviewCachedQuotes")}</button>
         </>}
-        <button type="button" onClick={() => onPaste?.(draft)} disabled={readOnly || !onPaste}>{appText("pasteRows")}</button>
+        {pasteAction}
       </>} messages={<>
       <p role="status" className="success">{status}</p>
       {savedSale && <div className="saved-sale-tax" ref={saleEstimatePanel}>
@@ -665,8 +667,8 @@ export function Entry({
           </div>
         </form>
       </div>}>
-      {kind === "transactions" && <button type="button" className="column-toggle" aria-pressed={moreColumns} onClick={() => setMoreColumns(!moreColumns)}>{moreColumns ? appText("fewerColumns") : appText("moreColumns")}</button>}
-      {loaded && <TableControls definition={definition} view={tableView} cardSortLabel={appText(kind === "transactions" ? "sortTransactions" : "sortRecords")} />}
+      {loaded && <TableControls definition={definition} view={tableView} columnToggle={columnToggle}
+        cardSortLabel={appText(transactions ? "sortTransactions" : "sortRecords")} />}
       {kind === "transactions" && tableView.active && <p className="field-help">{appText("resetFiltersAndRestoreDefaultOrderToChange")}</p>}
       {loadErrors.length > 0 && <div role="alert" className="error-list">
         {loadErrors.map((error, index) => <p key={index}>{errorText(appLanguage, appText, error)}</p>)}
@@ -678,11 +680,11 @@ export function Entry({
             <thead>
               <tr>
                 <SortHeader field={definition.fields.find(field => field.id === "date")!} view={tableView}>{appText("date")}</SortHeader>
-                {kind !== "prices" && <SortHeader field={definition.fields.find(field => field.id === "accountId")!} view={tableView}>{appText("account")}</SortHeader>}
+                {kind !== "prices" && <SortHeader field={definition.fields.find(field => field.id === "accountId")!} view={tableView} className={transactions ? "transaction-extra" : undefined}>{appText("account")}</SortHeader>}
                 {kind !== "cash" && <SortHeader field={definition.fields.find(field => field.id === "instrumentId")!} view={tableView}>{appText("instrument")}</SortHeader>}
                 {kind === "transactions" && (
                   <>
-                    <SortHeader field={definition.fields.find(field => field.id === "withinDayOrder")!} view={tableView}>{appText("order_1d75774")}</SortHeader>
+                    <SortHeader field={definition.fields.find(field => field.id === "withinDayOrder")!} view={tableView} className="transaction-extra">{appText("order_1d75774")}</SortHeader>
                     <SortHeader field={definition.fields.find(field => field.id === "action")!} view={tableView}>{appText("action")}</SortHeader>
                     <SortHeader field={definition.fields.find(field => field.id === "quantity")!} view={tableView}>{appText("quantityNominal")}</SortHeader>
                   </>
@@ -690,12 +692,12 @@ export function Entry({
                 <SortHeader field={definition.fields.find(field => field.id === (kind === "cash" ? "balance" : "quote"))!} view={tableView}>{kind === "cash" ? appText("balance") : appText("quote")}</SortHeader>
                 {kind === "transactions" && (
                   <>
-                    <SortHeader field={definition.fields.find(field => field.id === "fee")!} view={tableView}>{appText("fee")}</SortHeader>
+                    <SortHeader field={definition.fields.find(field => field.id === "fee")!} view={tableView} className="transaction-extra">{appText("fee")}</SortHeader>
                     <SortHeader field={definition.fields.find(field => field.id === "actualTotal")!} view={tableView}>{appText("amount")}</SortHeader>
-                    <SortHeader field={definition.fields.find(field => field.id === "transactionRef")!} view={tableView}>{appText("transactionReference")}</SortHeader>
+                    <SortHeader field={definition.fields.find(field => field.id === "transactionRef")!} view={tableView} className="transaction-extra">{appText("transactionReference")}</SortHeader>
                   </>
                 )}
-                {kind === "transactions" && <th>{appText("cashAdjustment")}</th>}
+                {kind === "transactions" && <th scope="col" className="transaction-extra">{appText("cashAdjustment")}</th>}
                 <th scope="col" className="row-action-cell">{appText("actions")}</th>
               </tr>
             </thead>
@@ -708,9 +710,11 @@ export function Entry({
                 const context = [instrument?.name, instrumentIdentifier, account?.name, displayDate(row.date), "withinDayOrder" in row ? appText("order") + " " + row.withinDayOrder : undefined].filter(Boolean).join(" · ");
                 return (
                 <tr role="row" key={keyFor(row)} className={editing && keyFor(editing) === keyFor(row) ? "selected-record" : undefined}>
-                  <td role="cell" data-label={appLabel(appText, "Date")}>{displayDate(row.date)}</td>
+                  <td role="cell" data-label={appLabel(appText, "Date")}>
+                    {transactions ? <time dateTime={row.date}>{displayDate(row.date)}</time> : displayDate(row.date)}
+                  </td>
                   {"accountId" in row && (
-                    <td role="cell" className="record-name" data-label={appLabel(appText, "Account")}>
+                    <td role="cell" className={transactions ? "record-name transaction-extra" : "record-name"} data-label={appLabel(appText, "Account")}>
                       <strong>{account?.name}</strong>
                       {kind === "cash" && <span hidden id={contextId}>{context}</span>}
                     </td>
@@ -719,12 +723,12 @@ export function Entry({
                     <td role="cell" className="record-name" data-label={appLabel(appText, "Instrument")}>
                       <strong>{instrument?.name}</strong>
                       <span hidden id={contextId}>{context}</span>
-                      {"accountId" in row && <small className="transaction-context">{displayDate(row.date)} · {account?.name}</small>}
+                      {"accountId" in row && <small className="transaction-context">{account?.name}</small>}
                     </td>
                   )}
                   {"action" in row && (
                     <>
-                      <td role="cell" className="desktop-numeric" data-label={appLabel(appText, "Order")}>{row.withinDayOrder}</td>
+                      <td role="cell" className="desktop-numeric transaction-extra" data-label={appLabel(appText, "Order")}>{row.withinDayOrder}</td>
                       <td role="cell" data-label={appLabel(appText, "Action")}><span className={"trade-kind trade-" + row.action}>{appLanguage === "it" ? appText(({buy:"tradeBuy",sell:"tradeSell",redemption:"tradeRedemption"} as const)[row.action]) : row.action}</span></td>
                       <td role="cell" className="numeric" data-label={appLabel(appText, "Quantity / nominal")}>{formatExactNumber(row.quantity)}</td>
                     </>
@@ -736,15 +740,15 @@ export function Entry({
                   </td>
                   {"fee" in row && (
                     <>
-                      <td role="cell" className="numeric" data-label={appLabel(appText, "Fee")}>{formatNumber(row.fee)}</td>
+                      <td role="cell" className="numeric transaction-extra" data-label={appLabel(appText, "Fee")}>{formatNumber(row.fee)}</td>
                       <td role="cell" className="numeric transaction-amount" data-label={appLabel(appText, "Amount")}>
                         <span>{formatNumber(effectiveSettlement(row, instruments))}</span>
                         <small>{row.actualTotal == null ? appText("tradeValueBeforeFees") : appText("actualSettlementTotal")}</small>
                       </td>
-                      <td role="cell" data-label={appLabel(appText, "Reference")}>{row.transactionRef ?? ""}</td>
+                      <td role="cell" className="transaction-extra" data-label={appLabel(appText, "Reference")}>{row.transactionRef ?? ""}</td>
                     </>
                   )}
-                  {"action" in row && <td role="cell" data-label={appLabel(appText, "Cash adjustment")}>{row.cashAdjustment ? appText("enabled") : appText("none")}</td>}
+                  {"action" in row && <td role="cell" className="transaction-extra" data-label={appLabel(appText, "Cash adjustment")}>{row.cashAdjustment ? appText("enabled") : appText("none")}</td>}
                   <td role="cell" className="row-action-cell">
                     <div className="row-actions">
                       <button disabled={readOnly} aria-describedby={contextId} onClick={(e) => edit(row, e.currentTarget)}>{appText("edit")}</button>

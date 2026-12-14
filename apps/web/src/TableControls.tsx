@@ -95,25 +95,40 @@ function FilterInput<Row>({ definition, field, view }: { definition: TableDefini
   </fieldset>;
 }
 
-export function TableControls<Row>({ definition, view, reportOnly = false, cardSortLabel }: {
+export function TableControls<Row>({ definition, view, reportOnly = false, cardSortLabel, columnToggle }: {
   definition: TableDefinition<Row>;
   view: TableView<Row>;
   reportOnly?: boolean;
   cardSortLabel?: string;
+  columnToggle?: ReactNode;
 }) {
   const { language, t: appText } = useAppLanguage();
   const [filterReset, setFilterReset] = useState(0);
   const table = appLabel(appText, definition.label);
   const tableName = language === "en" ? table : table.toLocaleLowerCase(language);
   const active = definition.fields.filter(field => view.state.filters[field.id]);
-  return <fieldset className="table-controls" aria-label={appText("tableControlsFor", { table: tableName })}>
+  const filters = <details className="table-filter-disclosure">
+    <summary>{appText("filters")}</summary>
+    <div className="table-filter-grid">{definition.fields.filter(field => field.filterable !== false && (field.type !== "text" || field.nullable)).map(field => <FilterInput key={field.id + "-" + filterReset} definition={definition} field={field} view={view} />)}</div>
+  </details>;
+  const queryActions = <>
+    <button type="button" onClick={() => { view.resetFilters(); setFilterReset(value => value + 1); }}>{appText("resetFilters")}</button>
+    {view.state.sort && <button type="button" onClick={view.resetSort}>{appText("restoreDefaultOrder")}</button>}
+  </>;
+  const count = <p className="table-match-count" aria-live="polite" aria-atomic="true">{appText("lengthOfTotalValue3", { length: view.rows.length, total: view.total, value3: table.toLocaleLowerCase(language) })}</p>;
+  return <fieldset className={columnToggle ? "table-controls ledger-controls" : "table-controls"} aria-label={appText("tableControlsFor", { table: tableName })}>
     <div className="table-controls-top">
-      <label className="field table-search">{appText("search")}<input type="search" aria-label={appText("tableSearch", { table: table.toLocaleLowerCase(language) })} placeholder={appText("searchNamesOrIdentifiers")} value={view.state.search} onChange={event => view.setSearch(event.target.value)} />
+      <label className="field table-search"><span className={columnToggle ? "sr-only" : undefined}>{appText("search")}</span>
+        <input type="search" aria-label={appText("tableSearch", { table: table.toLocaleLowerCase(language) })}
+          placeholder={columnToggle ? appText("tableSearch", { table: appText("transactions").toLocaleLowerCase(language) }) : appText("searchNamesOrIdentifiers")}
+          value={view.state.search} onChange={event => view.setSearch(event.target.value)} />
       </label>
-      <button type="button" onClick={() => { view.resetFilters(); setFilterReset(value => value + 1); }}>{appText("resetFilters")}</button>
-      {view.state.sort && <button type="button" onClick={view.resetSort}>{appText("restoreDefaultOrder")}</button>}
-      <p className="table-match-count" aria-live="polite" aria-atomic="true">{appText("lengthOfTotalValue3", { length: (view.rows.length ?? ""), total: view.total, value3: table.toLocaleLowerCase(language) })}</p>
+      {columnToggle ? <>{filters}{columnToggle}</> : <>{queryActions}{count}</>}
     </div>
+    {columnToggle && <div className="ledger-query-status" data-default={!view.active && active.length === 0 ? true : undefined}>
+      {count}
+      {queryActions}
+    </div>}
     {cardSortLabel && <div className="record-sort-controls">
       <label className="field">{appText("sortRecords")}
         <select aria-label={cardSortLabel} value={view.state.sort?.field ?? ""} onChange={event => event.target.value ? view.toggleSort(event.target.value) : view.resetSort()}>
@@ -125,10 +140,7 @@ export function TableControls<Row>({ definition, view, reportOnly = false, cardS
         {appText("order")} {view.state.sort.direction === "asc" ? appText("ascending") : appText("descending")}
       </button>}
     </div>}
-    <details className="table-filter-disclosure">
-      <summary>{appText("filters")}</summary>
-      <div className="table-filter-grid">{definition.fields.filter(field => field.filterable !== false && (field.type !== "text" || field.nullable)).map(field => <FilterInput key={field.id + "-" + filterReset} definition={definition} field={field} view={view} />)}</div>
-    </details>
+    {!columnToggle && filters}
     {(view.state.search || active.length > 0) && <ul className="table-active-filters" aria-label={appText("tableActiveFilters", { table: tableName })}>
       {view.state.search && <li><span>{appText("searchSearch", { search: view.state.search })}</span><button type="button" aria-label={appText("tableRemoveSearch", { table: tableName })} onClick={() => view.setSearch("")}>{appText("remove")}</button></li>}
       {active.map(field => <li key={field.id}><span>{appLabel(appText, field.label)}: {filterSummary(appText, language, field, view.state.filters[field.id])}</span><button type="button" aria-label={appText("tableRemoveFilter", { field: appLabel(appText, field.label) })} onClick={() => view.setFilter(field.id, { mode: "any" })}>{appText("remove")}</button></li>)}

@@ -32,6 +32,62 @@ test("the transaction ledger shows exact inputs and identifies where the amount 
   await expect(fractional.getByText("12.125", { exact: true })).toBeVisible();
   await expect(fractional.getByText("10.1234", { exact: true })).toBeVisible();
 });
+test("Transactions puts its actions above the record sections and keeps the main columns together", async ({ page, request }) => {
+  const { a, i } = await seed(request, "transactions-layout");
+  const saved = await request.post("/api/transactions", { data: {
+    accountId: a.id, instrumentId: i.id, date: "2024-01-03", action: "buy",
+    quantity: "1.125", quote: "5", fee: "0",
+  } });
+  expect(saved.ok()).toBeTruthy();
+  await openApp(page);
+  await openDestination(page, "Transactions", "keyboard");
+
+  const title = page.getByRole("heading", { name: "Transactions", exact: true });
+  const add = page.getByRole("button", { name: "Add transaction", exact: true });
+  const paste = page.getByRole("button", { name: "Paste rows", exact: true });
+  const tabs = page.getByRole("navigation", { name: "Record sections" });
+  const controls = page.getByRole("group", { name: "Saved transactions table controls" });
+  const search = controls.getByRole("searchbox");
+  const filters = controls.getByText("Filters", { exact: true });
+  const columns = controls.getByRole("button", { name: "More columns", exact: true });
+  const table = page.getByRole("table", { name: "Saved transactions" });
+  await expect(table.getByRole("columnheader")).toHaveText([
+    /^Date/, "Instrument", "Action", "Quantity / nominal", "Quote", "Amount", "Actions",
+  ]);
+  const row = table.getByRole("row").filter({ hasText: i.name });
+  await expect(row.getByRole("cell").nth(1)).toContainText(a.name);
+  const [titleBox, addBox, pasteBox, tabsBox, searchBox, filtersBox, columnsBox] = await Promise.all(
+    [title, add, paste, tabs, search, filters, columns].map(locator => locator.boundingBox()),
+  );
+  expect(addBox!.x).toBeGreaterThan(titleBox!.x);
+  expect(pasteBox!.y).toBe(addBox!.y);
+  expect(tabsBox!.y).toBeGreaterThan(addBox!.y + addBox!.height);
+  expect(filtersBox!.y).toBe(searchBox!.y);
+  expect(columnsBox!.y).toBe(searchBox!.y);
+
+  await search.focus();
+  await page.keyboard.press("Tab");
+  await expect(filters).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(controls.getByLabel("Saved transactions Date minimum", { exact: true })).toBeVisible();
+  await filters.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(columns).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(table.getByRole("columnheader", { name: "Order", exact: true })).toBeVisible();
+  await controls.getByRole("button", { name: "Fewer columns", exact: true }).press("Enter");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(row.getByText("03/01/2024", { exact: true })).toBeVisible();
+  await expect(row.getByRole("cell", { name: new RegExp(i.name) }).getByText(a.name, { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  const edit = row.getByRole("button", { name: "Edit", exact: true });
+  await edit.press("Enter");
+  await expect(page.getByLabel("Date", { exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(edit).toBeFocused();
+});
+
 test("keyboard entry retains IDs and date, searches instruments, and guards picker Enter", async ({
   page,
   request,
