@@ -21,7 +21,7 @@ const { act, create } = mobileRequire('react-test-renderer');
 const { transformSync } = expoRequire('@babel/core');
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-function loadEditor(onBack?: (handler: () => boolean) => void, fontScale = 1, file = editorFile) {
+function loadEditor(onBack?: (handler: () => boolean) => void, fontScale = 1, file = editorFile, copy = async (_value: string) => true) {
   const modules: Record<string, unknown> = {
     '../AppLanguage': { useAppLanguage: () => ({ language: 'en', t: createTranslator('en') }) },
     'react-native': {
@@ -29,6 +29,7 @@ function loadEditor(onBack?: (handler: () => boolean) => void, fontScale = 1, fi
         onBack?.(handler);
         return { remove() {} };
       } },
+      AccessibilityInfo: { announceForAccessibility() {} },
       Keyboard: { dismiss() {} },
       StyleSheet: { hairlineWidth: 1, create: (rules: object) => rules },
       View: 'View', KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: { OS: 'android' }, ScrollView: 'ScrollView',
@@ -41,6 +42,7 @@ function loadEditor(onBack?: (handler: () => boolean) => void, fontScale = 1, fi
       useTheme: () => ({ colors: {} }),
     },
     'expo-crypto': { randomUUID },
+    'expo-clipboard': { setStringAsync: copy },
     '../components': {
       Field: 'Field', Choice: 'Choice', SearchChoice: 'SearchChoice', Notice: 'Notice', styles: {}, ErrorMessage: String,
       Action: 'Action', PrimaryAction: 'Button', Page: 'Page', Row: 'Row', EmptyState: 'EmptyState',
@@ -91,7 +93,8 @@ test('the transaction list confirms a saved correction excluded by search', asyn
   saveManualTransaction(db, { ...trade, date: '2026-10-25', quantity: '1' });
   const row = saveManualTransaction(db, { ...trade, date: '2026-11-02', quantity: '2.3456' });
   saveManualTransaction(db, { ...trade, date: '2026-11-02', quantity: '3' });
-  const Records = loadEditor(undefined, 1, recordsFile);
+  let copied: string | undefined;
+  const Records = loadEditor(undefined, 1, recordsFile, async value => { copied = value; return true; });
   let editedId: string | undefined;
   const view = (savedTransactionId?: string) => React.createElement(Records, {
     db, savedTransactionId, onDismissSave() {}, onEdit(request: { row: { id: string } }) { editedId = request.row.id; },
@@ -109,6 +112,14 @@ test('the transaction list confirms a saved correction excluded by search', asyn
   assert.deepEqual(dates(), ['02/11/2026', '25/10/2026']);
   assert.match(trades()[0].props.accessibilityLabel, /, 3 units$/);
   assert.match(trades()[1].props.accessibilityLabel, /, 2\.3456 units$/);
+  const quantity = tree.root.findAllByType('Text').find((node: any) => node.props.children === '2.3456');
+  assert.equal(quantity?.props.selectable, true);
+  await act(async () => trades()[1].props.onLongPress());
+  assert.equal(copied, row.quantity);
+  assert.equal(editedId, undefined);
+  copied = undefined;
+  await act(async () => trades()[1].props.onAccessibilityAction({ nativeEvent: { actionName: 'copyQuantity' } }));
+  assert.equal(copied, row.quantity);
   await act(async () => tree.root.findByType('Searchbar').props.onChangeText('2.3456'));
   assert.deepEqual(dates(), ['02/11/2026']);
   assert.equal(trades().length, 1);

@@ -77,6 +77,10 @@ test("Transactions puts its actions above the record sections and keeps the main
   await expect(table.getByRole("columnheader", { name: "Order", exact: true })).toBeVisible();
   await controls.getByRole("button", { name: "Fewer columns", exact: true }).press("Enter");
 
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await expect(table.getByRole("button", { name: "Action", exact: true })).toHaveCSS("overflow-wrap", "normal");
+  expect(await table.evaluate(element => element.parentElement!.scrollWidth - element.parentElement!.clientWidth)).toBe(0);
+
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(row.getByText("03/01/2024", { exact: true })).toBeVisible();
   await expect(row.getByRole("cell", { name: new RegExp(i.name) }).getByText(a.name, { exact: true })).toBeVisible();

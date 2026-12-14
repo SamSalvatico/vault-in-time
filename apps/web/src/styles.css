@@ -1449,7 +1449,7 @@ main { padding: 32px 36px 48px; }
 .ledger-query-status .table-match-count { padding: 0; }
 .ledger-controls:not(:has(.table-filter-disclosure[open])) .ledger-query-status[data-default]:not(:focus-within) button { display: none; }
 .record-workspace .saved-transactions { table-layout: auto; }
-.record-workspace .saved-transactions th { width: auto; }
+.record-workspace .saved-transactions th { width: auto; overflow-wrap: normal; }
 .record-workspace .saved-transactions .record-name { min-width: 8.5rem; overflow-wrap: anywhere; }
 .saved-transactions :is(th, td):first-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .saved-transactions .record-name .transaction-context { margin-top: var(--space-1); }

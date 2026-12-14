@@ -54,6 +54,7 @@ function load(screen: string, modules: Record<string, unknown> = {}, cache = new
     '@expo/vector-icons/MaterialCommunityIcons': 'Icon',
     '@financial-life/sync/automatic': { scheduleAutomaticSync: () => () => {} },
     'expo-crypto': { randomUUID: () => 'guide-id' },
+    'expo-clipboard': { setStringAsync: async () => true },
     '@financial-life/i18n': localization,
     AppLanguage: { AppLanguageProvider: React.Fragment, AppLanguageControl: 'AppLanguageControl',
       useAppLanguage: () => ({ language: 'en', t: localization.createTranslator('en') }) },

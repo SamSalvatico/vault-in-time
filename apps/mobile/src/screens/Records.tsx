@@ -2,8 +2,9 @@ import { appLabel, formatDate, formatExactDecimal } from "@financial-life/i18n";
 import { useAppLanguage } from "../AppLanguage";
 import {replicaStatus} from '@financial-life/sync/local';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { BackHandler, StyleSheet, View, useWindowDimensions, type ScrollView } from 'react-native';
+import { AccessibilityInfo, BackHandler, StyleSheet, View, useWindowDimensions, type ScrollView } from 'react-native';
 import { Icon, Text, Searchbar, TouchableRipple, useTheme } from 'react-native-paper';
+import { setStringAsync } from 'expo-clipboard';
 import type { Database } from '@financial-life/data/database';
 import { listRecords } from '@financial-life/data/portable/records';
 import type { RecordMap } from '@financial-life/data/portable/records';
@@ -138,10 +139,15 @@ export function Records({ db, onEdit, savedTransactionId, onDismissSave, guide, 
           {appText('lengthOfTotalValue3', { length: rows.length, total: records.length, value3: kindLabel.toLocaleLowerCase(appLanguage) })}
         </Text>
         <View style={[recordStyles.ledger, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outlineVariant }]}>
-          {rows.slice(0, limit).map(({ row, title, trade }, index) => trade && 'action' in row && (
-            <View key={row.id}>
+          {rows.slice(0, limit).map(({ row, title, trade }, index) => {
+            if (!trade || !('action' in row)) return null;
+            const copyQuantity = async () => {
+              const copied = await setStringAsync(row.quantity, { android: { isSensitive: true } }).catch(() => false);
+              AccessibilityInfo.announceForAccessibility(appText(copied ? 'transactionQuantityCopied' : 'transactionQuantityCopyFailed'));
+            };
+            return <View key={row.id}>
               {rows[index - 1]?.trade?.day !== trade.day && (
-                <Text accessibilityRole="header" style={[styles.amountSmall, recordStyles.date, {
+                <Text selectable accessibilityRole="header" style={[styles.amountSmall, recordStyles.date, {
                   color: theme.colors.onSurfaceVariant, backgroundColor: theme.colors.surfaceVariant,
                   borderTopColor: theme.colors.outlineVariant, borderTopWidth: index ? StyleSheet.hairlineWidth : 0,
                 }]}>{trade.date}</Text>
@@ -149,26 +155,31 @@ export function Records({ db, onEdit, savedTransactionId, onDismissSave, guide, 
               <TouchableRipple accessibilityRole="button"
                 accessibilityLabel={[title, trade.account, trade.date, trade.action, `${trade.quantity} ${trade.unit}`].join(', ')}
                 accessibilityHint={appText('viewAndEdit')} onPress={() => onEdit({ kind: 'transactions', row })}
+                onLongPress={copyQuantity}
+                accessibilityActions={[{ name: 'copyQuantity', label: appText('copyTransactionQuantity') }]}
+                onAccessibilityAction={event => {
+                  if (event.nativeEvent.actionName === 'copyQuantity') void copyQuantity();
+                }}
                 style={[styles.touchTarget, recordStyles.trade, { borderTopColor: theme.colors.outlineVariant }]}>
                 <View style={recordStyles.tradeContents}>
                   <View style={recordStyles.tradeDetails}>
                     <View style={recordStyles.tradeIdentity}>
-                      <Text variant="labelLarge">{title}</Text>
-                      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{trade.account}</Text>
+                      <Text selectable variant="labelLarge">{title}</Text>
+                      <Text selectable variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{trade.account}</Text>
                     </View>
                     <View style={[recordStyles.tradeValues, compact && recordStyles.tradeValuesWrapped]}>
                       <View style={recordStyles.tradeQuantity}>
-                        <Text style={styles.amount}>{trade.quantity}</Text>
-                        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{trade.unit}</Text>
+                        <Text selectable style={styles.amount}>{trade.quantity}</Text>
+                        <Text selectable variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{trade.unit}</Text>
                       </View>
-                      <Text variant="labelSmall" style={[recordStyles.tradeAction, { backgroundColor: theme.colors.surfaceVariant }]}>{trade.action}</Text>
+                      <Text selectable variant="labelSmall" style={[recordStyles.tradeAction, { backgroundColor: theme.colors.surfaceVariant }]}>{trade.action}</Text>
                     </View>
                   </View>
                   <Icon source="chevron-right" size={18} color={theme.colors.onSurfaceVariant} />
                 </View>
               </TouchableRipple>
-            </View>
-          ))}
+            </View>;
+          })}
         </View>
       </> : <Text variant="titleLarge" accessibilityRole="header">{kindLabel} · {rows.length}</Text>)}
       {!showTransactions && rows.slice(0,limit).map(({row,title,detail,trade}) => {
@@ -177,7 +188,7 @@ export function Records({ db, onEdit, savedTransactionId, onDismissSave, guide, 
           detailStyle={kind === 'cash' ? styles.amountSmall : undefined} selectable={!guide}>
           {trade && <Text selectable={!guide}>
             <Text style={styles.amountSmall}>{trade.date}</Text>{' · '}{trade.action}{' '}
-            <Text style={styles.amount}>{trade.quantity}</Text>{' · '}{trade.account}
+            <Text selectable style={styles.amount}>{trade.quantity}</Text>{' · '}{trade.account}
           </Text>}
           {candidate && guide ? <WalkthroughHighlight><Action onPress={() => guide.onSelect(candidate)}
             label={appText('guideUseNamed', { name: title })}>{appText('guideUseRecord')}</Action></WalkthroughHighlight>
