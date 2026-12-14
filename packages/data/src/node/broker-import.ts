@@ -41,8 +41,11 @@ function withRowError(row: BrokerReviewRow, error: unknown, errors: RowError[]) 
 }
 
 function instrumentKey(row: BrokerCsvRow) {
-  return row.isin ? `isin:${isinKey(row.isin)}` : row.ticker
-    ? `ticker:${normalizeBrokerCsvLabel(row.ticker)}` : `name:${normalizeBrokerCsvLabel(row.name ?? "")}`;
+  if (row.isin) return `isin:${isinKey(row.isin)}`;
+  const name = normalizeBrokerCsvLabel(row.name ?? "");
+  if (!row.ticker) return `name:${name}`;
+  const ticker = normalizeBrokerCsvLabel(row.ticker);
+  return name ? `ticker-name:${JSON.stringify([ticker, name])}` : `ticker:${ticker}`;
 }
 
 function resolveInstrument(
@@ -108,7 +111,7 @@ function reviewQuote(group: HoldingRow[], prices: Price[], request: BrokerImport
   if (!options.length) return;
   const instrumentId = first.value.instrumentId;
   const saved = prices.find(price => price.instrumentId === instrumentId && price.date === date)?.quote;
-  const key = digest([first.row.instrumentKey, date, options, saved]);
+  const key = digest([first.row.instrumentKey, instrumentId, first.instrument.quotation, first.instrument.name, date, options, saved]);
   const selection = request.quotes?.[key] ?? (saved === undefined ? "skip" : "keep");
   first.row.quoteReview = { key, date, options, saved, selection };
   if (selection === "skip" || selection === "keep") return;
@@ -195,6 +198,8 @@ function reviewTrade(row: BrokerReviewRow, trade: TransactionInput, pool: TradeM
 
 export function prepareBrokerImport(db: Database.Database, request: BrokerImportRequest) {
   const parsed = parseBrokerCsv(request.csv, request.format);
+  const sourceName = request.fileName?.replace(/[\u0000-\u001f\u007f]/g, " ").trim() ||
+    (request.format === "directa" ? "Directa portfolio CSV" : "Custom broker CSV");
   const accounts = listRecords(db, "accounts");
   const instruments = listRecords(db, "instruments");
   const openings = listRecords(db, "openingPositions");
@@ -261,7 +266,7 @@ export function prepareBrokerImport(db: Database.Database, request: BrokerImport
         if (new Decimal(remainingCost).lt(0)) issue("Enter a nonnegative remaining cost.", "remainingCost");
         const position = {
           accountId, instrumentId, date: parseDate(inputDate, true), quantity: values.quantity!,
-          remainingCost, sourceReference: request.format === "directa" ? "Directa portfolio CSV" : "Custom broker CSV",
+          remainingCost, sourceReference: `${sourceName} · row ${row.row}`,
         };
         const group = holdings.get(instrumentId) ?? [];
         group.push({ row, value: position, instrument });

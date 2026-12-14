@@ -54,11 +54,12 @@ export function InvestmentReturnReport({ report, instrumentLink }: {
   if (report.empty) return <p className="empty">{appText("noInvestmentActivityOrHoldingsInThisPeriod")}</p>;
 
   return <>
+    {!report.total.complete && report.total.reason && <p>{appLabel(appText, report.total.reason)}</p>}
     <TableControls definition={instruments} view={instrumentView} reportOnly />
     <DataTable aria-label={appLabel(appText, instruments.label)}>
       <thead><tr>{instruments.fields.map(field => <SortHeader key={field.id} field={field} view={instrumentView}>{field.label}</SortHeader>)}</tr></thead>
       <tbody>{instrumentView.rows.map(row => <tr key={row.id}>
-        <td>{instrumentLink(row.id, row.name)}</td>
+        <td>{instrumentLink(row.id, row.name)}{row.firstTrackedDate && <small>{appText("firstTrackedDate", { date: displayDate(row.firstTrackedDate) })}</small>}</td>
         {amounts.map(([field]) => <td key={field} className={field === "disposals" && new Decimal(row.disposals).gt(0) ? "numeric positive-proceeds" : "numeric"}>
           {money(row[field])}
         </td>)}
@@ -69,12 +70,16 @@ export function InvestmentReturnReport({ report, instrumentLink }: {
       <TableControls definition={audit} view={auditView} reportOnly />
       <DataTable aria-label={appLabel(appText, audit.label)}>
         <thead><tr>{audit.fields.map(field => <SortHeader key={field.id} field={field} view={auditView}>{field.label}</SortHeader>)}</tr></thead>
-        <tbody>{auditView.rows.map((row, index) => <tr key={index}>
-          <td><time dateTime={row.date}>{displayDate(row.date)}</time>{row.sourceId && <details className="record-details"><summary>{appText("recordDetails")}</summary><p>{appText("sourceIdSourceid", { sourceId: row.sourceId })}</p></details>}</td>
-          <td>{row.accountName}</td><td>{row.instrumentName}</td><td>{row.source}</td>
-          <td className="numeric">{row.amount === null ? appText("missingPrice") : money(row.amount)}</td>
-          <td>{row.priceDate ? <time dateTime={row.priceDate}>{displayDate(row.priceDate)}</time> : row.amount === null ? appText("missing") : "—"}</td>
-        </tr>)}</tbody>
+        <tbody>{auditView.rows.map((row, index) => {
+          const firstTrackedDate = row.firstTrackedDate;
+          const beforeHistory = firstTrackedDate && row.date < firstTrackedDate;
+          return <tr key={index}>
+            <td><time dateTime={row.date}>{displayDate(row.date)}</time>{row.sourceId && <details className="record-details"><summary>{appText("recordDetails")}</summary><p>{appText("sourceIdSourceid", { sourceId: row.sourceId })}</p></details>}</td>
+            <td>{row.accountName}</td><td>{row.instrumentName}</td><td>{row.source}</td>
+            <td className="numeric">{beforeHistory ? appText("beforeFirstTrackedDate", { date: displayDate(firstTrackedDate) }) : row.amount === null ? appText("missingPrice") : money(row.amount)}</td>
+            <td>{row.priceDate ? <time dateTime={row.priceDate}>{displayDate(row.priceDate)}</time> : row.amount === null && !beforeHistory ? appText("missing") : "—"}</td>
+          </tr>;
+        })}</tbody>
       </DataTable>
     </details>
   </>;

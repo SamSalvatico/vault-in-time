@@ -302,7 +302,10 @@ export function parseBrokerCsv(csv: string, format: BrokerImportFormat): ParsedB
         coerceCell(result, field, field === "note" ? raw : value, mapping);
       } catch (error) {
         if (!(error instanceof DomainError)) throw error;
-        if (field === "quote" && mapping.kind === "openingPositions") continue;
+        if (field === "quote" && mapping.kind === "openingPositions") {
+          result.quoteOmitted = true;
+          continue;
+        }
         result.errors.push({ row, field, message: error.message });
       }
     }
@@ -312,6 +315,7 @@ export function parseBrokerCsv(csv: string, format: BrokerImportFormat): ParsedB
     if (direct) {
       const quotation = directaQuotation(result, cells[marketValueIndex]?.trim());
       if (quotation) result.quotation = quotation;
+      else if (result.quote !== undefined) result.quoteOmitted = true;
     }
     return result;
   });

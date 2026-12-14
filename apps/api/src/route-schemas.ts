@@ -129,6 +129,7 @@ const brokerImportSchema = (commit: boolean) => ({
   properties: {
     kind: { const: "broker" },
     csv: { type: "string" },
+    fileName: { type: "string", maxLength: 255 },
     format: { anyOf: [{ const: "directa" }, { type: "object" }] },
     accountId: text,
     openingDate: day,

@@ -1,0 +1,98 @@
+import { test, expect, type Page } from "./fixtures.ts";
+import { openApp, openDestination, seed } from "./helpers.ts";
+
+async function openBrokerImport(page: Page) {
+  await openDestination(page, "CSV import");
+  await page.getByRole("button", { name: "Broker CSV", exact: true }).click();
+}
+
+async function upload(page: Page, name: string, csv: string) {
+  const input = page.getByRole("button", { name: "CSV file", exact: true });
+  await expect(input).toBeEnabled();
+  await input.setInputFiles({
+    name,
+    mimeType: "text/csv",
+    buffer: Buffer.from(csv),
+  });
+}
+
+test("Directa preview leaves records intact until a snapshot is saved", async ({ page, request }) => {
+  const { a } = await seed(request, "opening-directa");
+  await openApp(page);
+  await openBrokerImport(page);
+  await upload(page, "portfolio.csv", [
+    "Data estrazione : 2024/12/12 16:55:14;;;;;;",
+    "",
+    "Strumento;Ticker;Isin;Prezzo;Quantita;Valore di carico;Valore attuale;Divisa",
+    "New World ETF;TNEW;IE00B4L5Y983;43,25;3;120,45;129,75;EUR",
+    "New World ETF;TNEW2;IE00B4L5Y983;45,50;2;40,12;91,00;EUR",
+  ].join("\n"));
+  await expect(page.getByRole("combobox", { name: "Import format", exact: true })).toHaveValue("directa");
+  await page.getByRole("combobox", { name: "Broker account", exact: true }).selectOption(a.id);
+  await expect(page.getByLabel("Opening date", { exact: true })).toHaveValue("12/12/2024");
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Save reviewed import" })).toBeDisabled();
+  await page.getByRole("button", { name: "Create instrument", exact: true }).click();
+  await page.getByRole("combobox", { name: "Asset type", exact: true }).selectOption("etf");
+  await page.getByRole("combobox", { name: "Quotation", exact: true }).selectOption("per-unit");
+  await page.getByRole("button", { name: "Apply instrument decision" }).click();
+  await page.getByRole("combobox", { name: "Price observation on 12/12/2024", exact: true }).selectOption("5");
+  await page.getByRole("button", { name: "Apply price choice" }).click();
+  await expect(page.getByRole("button", { name: "Save reviewed import" })).toBeEnabled();
+
+  const before = await request.get("/api/opening-positions");
+  expect(before.ok()).toBe(true);
+  expect((await before.json()).some((position: { accountId: string }) => position.accountId === a.id)).toBe(false);
+
+  await page.getByRole("button", { name: "Save reviewed import" }).click();
+  await page.getByRole("button", { name: "View opening positions" }).click();
+  const row = page.getByRole("row").filter({ hasText: a.name });
+  await expect(row).toContainText("New World ETF");
+  await expect(row).toContainText("160.57");
+  await expect(row).toContainText("portfolio.csv");
+  await row.getByRole("button", { name: "Edit opening position" }).click();
+  await page.getByLabel("Remaining cost (EUR)").fill("121.25");
+  await page.getByLabel("Source reference", { exact: true }).fill("Directa archive, December 2024");
+  await page.getByRole("button", { name: "Save opening position" }).click();
+  await expect(row).toContainText("121.25");
+  await expect(row).toContainText("Directa archive, December 2024");
+
+  await openDestination(page, "Overview");
+  const holding = page.getByRole("listitem").filter({ hasText: "New World ETF" });
+  await expect(holding).toContainText("227.50 EUR");
+});
+
+test("custom opening mappings survive Back and can be saved for another file", async ({ page, request }) => {
+  const { a, i } = await seed(request, "opening-custom");
+  await openApp(page);
+  await openBrokerImport(page);
+  const csv = `Security;Units;Book Cost;Source price\n${i.isin};5,5;12,34;\n${i.isin};1;;n/a`;
+  await upload(page, "custom.csv", csv);
+  await page.getByRole("combobox", { name: "Record type", exact: true }).selectOption("openingPositions");
+  await page.getByRole("combobox", { name: "Decimal separator", exact: true }).selectOption(",");
+  await page.getByRole("combobox", { name: "ISIN", exact: true }).selectOption("Security");
+  await page.getByRole("combobox", { name: "Quantity or nominal amount", exact: true }).selectOption("Units");
+  await page.getByRole("combobox", { name: "Remaining cost", exact: true }).selectOption("Book Cost");
+  await page.getByRole("combobox", { name: "Quote", exact: true }).selectOption("Source price");
+  await page.getByRole("combobox", { name: "Broker account", exact: true }).selectOption(a.id);
+  await page.getByLabel("Opening date", { exact: true }).fill("12/12/2024");
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(page.getByRole("alert")).toBeFocused();
+  await expect(page.getByText("This row has no usable source quote.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save reviewed import" })).toBeDisabled();
+  await page.getByLabel("Remaining cost for row 3 (EUR)").fill("0");
+  await page.getByRole("button", { name: "Confirm cost" }).click();
+  await page.getByRole("button", { name: "All rows" }).click();
+  await expect(page.getByRole("table", { name: "Broker import preview" })).toContainText("12.34");
+  await page.getByRole("button", { name: "Back to format" }).click();
+  await expect(page.getByRole("combobox", { name: "Remaining cost", exact: true })).toHaveValue("Book Cost");
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await page.getByRole("button", { name: "Save reviewed import" }).click();
+  await page.getByLabel("Format name", { exact: true }).fill("Custom browser holdings");
+  await page.getByRole("button", { name: "Save import format", exact: true }).click();
+  await page.getByRole("button", { name: "Start another import" }).click();
+  await upload(page, "next.csv", csv);
+  const selected = page.getByRole("combobox", { name: "Import format", exact: true }).locator("option:checked");
+  await expect(selected).toHaveText("Custom browser holdings");
+  await expect(page.getByRole("combobox", { name: "Broker account", exact: true })).toHaveValue("");
+});

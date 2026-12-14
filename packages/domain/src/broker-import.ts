@@ -58,6 +58,7 @@ export type BrokerCsvRow = {
   quantity?: string;
   remainingCost?: string;
   quote?: string;
+  quoteOmitted?: boolean;
   action?: Action;
   actionLabel?: string;
   fee?: string;
@@ -150,6 +151,7 @@ export type BrokerInstrumentDecision =
 export type BrokerImportRequest = {
   kind: "broker";
   csv: string;
+  fileName?: string;
   format: BrokerImportFormat;
   accountId?: string;
   openingDate?: string;

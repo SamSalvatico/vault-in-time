@@ -42,8 +42,10 @@ test("Directa infers a quotation only when the reported value identifies one con
   const result = parseBrokerCsv(csv, "directa");
   assert.equal(result.rows[1].quotation, "per-unit");
   assert.equal(result.rows[2].quotation, undefined);
+  assert.equal(result.rows[2].quoteOmitted, true);
   assert.equal(result.rows[3].quotation, undefined);
   assert.equal(result.rows[7].quote, undefined);
+  assert.equal(result.rows[7].quoteOmitted, true);
   assert.equal(result.rows[7].errors.length, 0);
   assert.equal(result.rows[8].quotation, undefined);
 });

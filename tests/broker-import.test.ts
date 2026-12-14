@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { openDatabase } from "@financial-life/data/node/db";
 import { previewImport, commitImport } from "@financial-life/data/node/imports";
 import { createMetadata, listRecords, saveBatch } from "@financial-life/data/node/records";
+import { Decimal } from "@financial-life/domain/finance";
 import { createBackup } from "@financial-life/data/node/backups";
 import { createAuthenticatedApi } from "./helpers/authenticated-api.ts";
 import type { BrokerImportRequest, CustomBrokerFormat } from "@financial-life/domain/broker-import";
@@ -19,7 +20,7 @@ function setup(t: TestContext) {
 
 test("Directa combines repeated rows, reviews quotes, and commits atomically with a retry receipt", t => {
   const { db, account } = setup(t);
-  const request: BrokerImportRequest = { kind: "broker", csv, format: "directa", accountId: account.id, openingDate: "2026-12-12" };
+  const request: BrokerImportRequest = { kind: "broker", csv, fileName: "portfolio.csv", format: "directa", accountId: account.id, openingDate: "2026-12-12" };
   const draft = previewImport(db, request);
   assert.equal(draft.rows.length, 11);
   assert.equal(new Set(draft.rows.map(row => row.instrumentKey)).size, 10);
@@ -46,6 +47,8 @@ test("Directa combines repeated rows, reviews quotes, and commits atomically wit
   const sourceRows = draft.rows.filter(row => row.values.isin === repeated.isin);
   const opening = listRecords(db, "openingPositions").find(row => row.instrumentId === repeated.id)!;
   assert.equal(Number(opening.quantity), sourceRows.reduce((total, row) => total + Number(row.values.quantity), 0));
+  assert.equal(opening.remainingCost, sourceRows.reduce((total, row) => total.plus(row.values.remainingCost!), new Decimal(0)).toString());
+  assert.match(opening.sourceReference, /portfolio\.csv.*row/i);
   const laterSnapshot = previewImport(db, { ...request, openingDate: "2026-12-13", quotes: undefined });
   assert.equal(laterSnapshot.counts.openingPositions, 0);
   assert.equal(laterSnapshot.rows.filter(row => row.status === "matches-holding").length, 10);
@@ -234,4 +237,48 @@ test("two source ISINs cannot be combined into one instrument without an ISIN", 
   const corrected = previewImport(db, { ...request, excludedRows: [2] });
   assert.equal(corrected.canSave, true);
   assert.equal(corrected.counts.openingPositions, 1);
+});
+
+test("quote approval belongs to the reviewed instrument when matching a ticker", t => {
+  const { db, account } = setup(t);
+  const first = createMetadata(db, "instruments", { name: "First ETF", assetType: "etf", quotation: "per-unit" });
+  const second = createMetadata(db, "instruments", { name: "Second ETF", assetType: "etf", quotation: "per-unit" });
+  const request: BrokerImportRequest = {
+    kind: "broker", csv: "Symbol;Quantity;Cost;Quote\nITEM;1;100;115",
+    format: {
+      kind: "openingPositions", delimiter: ";", headerRow: 1, headerSignature: ["symbol", "quantity", "cost", "quote"],
+      dateFormat: "YYYY-MM-DD", decimalSeparator: ".",
+      columns: { ticker: "Symbol", quantity: "Quantity", remainingCost: "Cost", quote: "Quote" },
+    },
+    accountId: account.id, openingDate: "2026-12-12",
+    instruments: { "ticker:item": { matchId: first.id } },
+  };
+  const reviewed = previewImport(db, request).rows[0].quoteReview;
+  assert.ok(reviewed);
+  request.quotes = { [reviewed.key]: "2" };
+  assert.equal(previewImport(db, request).counts.prices, 1);
+  request.instruments = { "ticker:item": { matchId: second.id } };
+  const changed = previewImport(db, request);
+  assert.notEqual(changed.rows[0].quoteReview?.key, reviewed.key);
+  assert.equal(changed.counts.prices, 0);
+});
+
+test("rows with the same ticker and different names do not share a pending instrument", t => {
+  const { db, account } = setup(t);
+  const request: BrokerImportRequest = {
+    kind: "broker", csv: "Ticker;Name;Type;Quotation;Quantity;Cost\nABC;Alpha;stock;per-unit;1;10\nABC;Beta;stock;per-unit;2;30",
+    format: {
+      kind: "openingPositions", delimiter: ";", headerRow: 1,
+      headerSignature: ["ticker", "name", "type", "quotation", "quantity", "cost"],
+      dateFormat: "YYYY-MM-DD", decimalSeparator: ".",
+      columns: { ticker: "Ticker", name: "Name", assetType: "Type", quotation: "Quotation", quantity: "Quantity", remainingCost: "Cost" },
+    },
+    accountId: account.id, openingDate: "2026-12-12",
+  };
+  const reviewed = previewImport(db, request);
+  assert.equal(reviewed.counts.instruments, 2);
+  assert.equal(reviewed.counts.openingPositions, 2);
+  assert.notEqual(reviewed.rows[0].instrumentKey, reviewed.rows[1].instrumentKey);
+  commitImport(db, { ...request, importId: "shared-ticker", reviewToken: reviewed.reviewToken });
+  assert.deepEqual(listRecords(db, "instruments").map(instrument => instrument.name), ["Alpha", "Beta"]);
 });

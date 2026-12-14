@@ -17,6 +17,7 @@ const Reports = lazy(() =>
 );
 import { Paste } from "./Paste.tsx";
 import { Import } from "./Import.tsx";
+import { OpeningPositions } from "./OpeningPositions.tsx";
 import { Eodhd } from "./Eodhd.tsx";
 import { TableStateProvider } from "./TableControls.tsx";
 import "./styles.css";
@@ -31,7 +32,7 @@ import { SharedTaxRules } from "./SharedTaxRules.tsx";
 import { appUnlock } from './app-unlock.ts';
 type ReferenceView = "instrument-guide" | "shared-tax-rules";
 type ReferenceOrigin = "instruments" | "settings";
-type View = EntryKind | ReferenceView | 'overview' | 'review' | 'calendar' | 'income' | 'reports' | 'accounts' | 'instruments' | 'import' | 'eodhd' | 'planning' | 'settings' | 'sync';
+type View = EntryKind | ReferenceView | 'overview' | 'review' | 'calendar' | 'income' | 'reports' | 'accounts' | 'instruments' | 'import' | 'eodhd' | 'openingPositions' | 'planning' | 'settings' | 'sync';
 const navigation = [
   { view: "overview", label: "overview", icon: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM4 9h16M10 9v11" },
   { view: "reports", label: "reports", icon: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM8 16v-3m4 3v-6m4 6V7" },
@@ -40,7 +41,7 @@ const navigation = [
 ] as const;
 const recordSections = [
   ["transactions", "transactions"], ["cash", "cashSnapshots"], ["prices", "prices"],
-  ["income", "investmentIncome"], ["accounts", "accounts"], ["instruments", "instruments"],
+  ["openingPositions", "openingPositions"], ["income", "investmentIncome"], ["accounts", "accounts"], ["instruments", "instruments"],
 ] as const;
 const reportSections = [["reports", "reportAnalysis"], ["calendar", "bondCalendar"], ["planning", "planning"], ["review", "monthlyReview"]] as const;
 const settingsSections = [["settings", "settingsHome"], ["sync", "sync"]] as const;
@@ -487,7 +488,13 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
                 onOpenTaxRules={() => openReference("shared-tax-rules", "instruments")}
               />
             </div>
-            <div hidden={view !== "import"}><Import onSaved={changed} onPendingChange={setPending} /></div>
+            <div hidden={view !== "import"}>
+              <Import accounts={accounts} instruments={instruments} onSaved={changed} onPendingChange={setPending} onOpen={openWorkspaceView} />
+            </div>
+            <div hidden={view !== "openingPositions"}>
+              <OpeningPositions active={view === "openingPositions"} revision={revision} accounts={accounts} instruments={instruments}
+                onSaved={changed} onPendingChange={setPending} onImport={() => openWorkspaceView("import")} />
+            </div>
             <div hidden={view !== "eodhd"}><Eodhd active={view === "eodhd"} mode={quoteMode} instruments={instruments} onSaved={changed}
               onBack={() => openWorkspaceView("prices")} onPendingChange={setPending} onPricingSettings={() => {
               setView("settings");
@@ -508,7 +515,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
               }} />
               : view === "instrument-guide" ? <InstrumentGuide fromForm={referenceOrigin === "instruments"} onBack={closeReference} />
               : view === "shared-tax-rules" ? <SharedTaxRules fromForm={referenceOrigin === "instruments"} onBack={closeReference} />
-              : view === "review" || view === "calendar" ? null : view === "income" ? <Income accounts={accounts} instruments={instruments} revision={revision} onSaved={changed} onPendingChange={setPending}/> : view === "accounts" || view === "instruments" || view === "import" || view === "eodhd" ? null : view === "reports" ? (
+              : view === "review" || view === "calendar" ? null : view === "income" ? <Income accounts={accounts} instruments={instruments} revision={revision} onSaved={changed} onPendingChange={setPending}/> : view === "accounts" || view === "instruments" || view === "openingPositions" || view === "import" || view === "eodhd" ? null : view === "reports" ? (
               <Suspense fallback={<p role="status" className="loading">{appText("loadingReports")}</p>}>
                 <Reports accounts={accounts} revision={revision} />
               </Suspense>
