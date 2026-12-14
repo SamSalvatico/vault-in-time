@@ -8,6 +8,7 @@ Vault In Time tracks financial records on your device. On desktop, the app opens
 - [Download and install](./download-and-install/)
 - [Get started](./get-started/)
 - [Record a transaction](./record-a-transaction/)
+- [Import a broker CSV](./import-broker-csv/)
 - [Read a report](./read-a-report/)
 - [Back up and restore](./backup-and-restore/)
 

@@ -167,7 +167,7 @@ a:focus-visible {
 .promise .tile img {
   height: clamp(11rem, 24vw, 21rem);
   object-fit: cover;
-  object-position: center 32%;
+  object-position: center top;
 }
 
 .android-tile {
