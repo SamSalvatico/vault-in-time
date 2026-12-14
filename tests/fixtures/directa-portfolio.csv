@@ -1,0 +1,20 @@
+﻿Portafoglio : TOTALE;;;;;;;;;;;;;;
+Conto : TEST BROKER;;;;;;;;;;;;;;
+Data estrazione : 2026/12/12 16:55:14;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;
+Valore portafoglio : 5000€;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;
+Strumento;Ticker;Isin;Prezzo;Trend %;Quantita;Valore di carico;Valore attuale;Gain/Loss €;Gain/Loss %;Gain/Loss € Intraday;Prezzo medio;Bid;Ask;Divisa
+"Example ""Global""; ETF";GLOBAL;IT0000000014;15,03;0,2;50;700,15;751,50;51,35;7,33;0;14,003;-;-;EUR
+Example Commodities ETF;COMM;IT0000000022;22,14;0;7;120,43;154,98;34,55;28,69;0;17,204;-;-;EUR
+Example Emerging Markets ETF;EM;IT0000000030;45,87;0;10;404,02;458,70;54,68;13,53;0;40,402;-;-;EUR
+Example Bonds ETF;EBOND;IT0000000048;5,14;0;90;415,38;462,60;47,22;11,37;0;4,615;-;-;EUR
+Example Treasury Bond;TBOND;IT0000000055;98,52;0;1000;975,12;985,20;10,08;1,03;0;97,512;-;-;EUR
+Example World ETF;WORLD;IT0000000063;12,55;0;400;4300,15;5020;719,85;16,74;0;10,75;-;-;EUR
+Example Health PLC;X.HEALTH;IT0000000071;18,51;0;2;31,81;37,02;5,21;16,38;0;15,905;-;-;EUR
+Example Biotech ETF;X.BIOTECH;IT0000000089;75,75;0;7;491,66;530,25;38,59;7,85;0;70,237;-;-;EUR
+Example Overnight ETF;X.CASH;IT0000000097;140,162;0;5;677,99;700,81;22,82;3,37;0;135,598;-;-;EUR
+Example World ETF;X.WORLD;IT0000000063;12,60;0;53;613,28;667,80;54,52;8,89;0;11,571;-;-;EUR
+Example Energy PLC;ENERGY;IT0000000105;30,45;0;20;540,06;609;68,94;12,77;0;27,003;-;-;EUR
+;;;;;;5500,99;5600,10;99,11;1,6;0;;;;

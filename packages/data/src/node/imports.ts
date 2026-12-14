@@ -1,3 +1,5 @@
+import type { BrokerCommitRequest, BrokerImportPreview, BrokerImportRequest } from "@financial-life/domain/broker-import";
+import { brokerRequestFingerprint, prepareBrokerImport, saveBrokerPlan } from "./broker-import.ts";
 import { datasetGeneration } from './backups.ts';
 import type { IncomeInput } from "@financial-life/domain/income";
 import { listIncome, normalizeIncome, saveIncome } from "./income.ts";
@@ -119,18 +121,34 @@ export function prepareImport(db: Database.Database, request: ImportReviewReques
   preview.instrumentTaxMode = taxSetting.mode;
   preview.instrumentTaxEffectiveDate = taxSetting.effectiveDate;
  }
- preview.reviewToken = hash([datasetGeneration(db), request.kind, request.csv, Object.entries(request.choices ?? {}).sort(), rows, errors, accounts, instruments, transactions, cash, prices, incomes, ...(taxSetting ? [taxSetting] : [])]);
+ preview.reviewToken = hash([datasetGeneration(db), request.kind, request.csv, Object.entries(request.choices ?? {}).sort(), rows, errors, accounts, instruments, transactions, cash, prices, incomes, listRecords(db, "openingPositions"), ...(taxSetting ? [taxSetting] : [])]);
  return { preview, createRows, updateRows };
 }
-export function previewImport(db: Database.Database, request: ImportReviewRequest): ImportPreview { return prepareImport(db, request).preview; }
+export function previewImport(db: Database.Database, request: BrokerImportRequest): BrokerImportPreview;
+export function previewImport(db: Database.Database, request: ImportReviewRequest): ImportPreview;
+export function previewImport(db: Database.Database, request: ImportReviewRequest | BrokerImportRequest): ImportPreview | BrokerImportPreview;
+export function previewImport(db: Database.Database, request: ImportReviewRequest | BrokerImportRequest): ImportPreview | BrokerImportPreview {
+ return request.kind === "broker" ? prepareBrokerImport(db, request).preview : prepareImport(db, request).preview;
+}
 
-export function commitImport(db: Database.Database, request: ImportCommitRequest): ImportResult {
- const fingerprint = hash([request.kind, request.csv, Object.entries(request.choices ?? {}).sort(([a], [b]) => a.localeCompare(b)), ...(request.instrumentTaxMode === undefined ? [] : [request.instrumentTaxMode])]);
+export function commitImport(db: Database.Database, request: ImportCommitRequest | BrokerCommitRequest): ImportResult {
+ const { importId, reviewToken, ...review } = request;
+ const fingerprint = request.kind === "broker" ? brokerRequestFingerprint(review as BrokerImportRequest) : hash([request.kind, request.csv, Object.entries(request.choices ?? {}).sort(([a], [b]) => a.localeCompare(b)), ...(request.instrumentTaxMode === undefined ? [] : [request.instrumentTaxMode])]);
  return db.transaction(() => {
   const receipt = db.prepare("SELECT fingerprint, result FROM import_receipts WHERE id=?").get(request.importId) as { fingerprint: string; result: string } | undefined;
   if (receipt) {
    if (receipt.fingerprint !== fingerprint) throw new DomainError("Import ID already belongs to different content", 409, undefined, "import_identity_conflict");
    return JSON.parse(receipt.result) as ImportResult;
+  }
+  if (request.kind === "broker") {
+   const plan = prepareBrokerImport(db, review as BrokerImportRequest);
+   const preview = plan.preview;
+   if (preview.reviewToken !== reviewToken) throw new DomainError("Review the updated import before saving", 409, undefined, "review_required");
+   if (!preview.canSave) throw new DomainError("Import requires correction or review decisions", 422, preview.errors);
+   saveBrokerPlan(db, plan);
+   const result = { importId, created: preview.created, skipped: preview.skipped, counts: preview.counts };
+   db.prepare("INSERT INTO import_receipts(id,fingerprint,result) VALUES(?,?,?)").run(importId, fingerprint, JSON.stringify(result));
+   return result;
   }
   const { preview, createRows, updateRows } = prepareImport(db, request);
   if (preview.reviewToken !== request.reviewToken) throw new DomainError("Review the updated import before saving", 409, undefined, "review_required");

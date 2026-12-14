@@ -1,12 +1,13 @@
 import { assetTypes, exposureLabels } from "./contracts.ts";
 import type { EntryKind, RowError } from "./contracts.ts";
+import type { BrokerImportCounts } from "./broker-import.ts";
 import type { InstrumentTaxSetting } from "./sale-tax.ts";
 export type ImportKind = EntryKind | "accounts" | "instruments" | "income";
 export type ImportSource = { kind: ImportKind; csv: string; instrumentTaxMode?: InstrumentTaxSetting["mode"] };
 export type ImportChoices = Record<string, "keep" | "skip">;
 export type ImportReviewRequest = ImportSource & { choices?: ImportChoices };
 export type ImportCommitRequest = ImportReviewRequest & { reviewToken: string; importId: string };
-export type ImportResult = { importId: string; created: number; skipped: number; updated?: number };
+export type ImportResult = { importId: string; created: number; skipped: number; updated?: number; counts?: BrokerImportCounts };
 export type ImportPreviewRow = { row: number; values: Record<string, string | null>; disposition: "create" | "update" | "skip" | "duplicate" | "error"; duplicateKey?: string; resolved?: { account?: { id: string; name: string }; instrument?: { id: string; name: string } } };
 export type ImportPreview = { kind: ImportKind; rows: ImportPreviewRow[]; errors: RowError[]; reviewToken: string; created: number; skipped: number; updated?: number; canSave: boolean; instrumentTaxMode?: InstrumentTaxSetting["mode"]; instrumentTaxEffectiveDate?: string };
 export type ImportColumn = { header: string; description: string; required: boolean; format: string; blank: string; example: string; type: "text" | "date" | "decimal" | "enum" | "currency"; values?: readonly string[]; maxLength?: number };

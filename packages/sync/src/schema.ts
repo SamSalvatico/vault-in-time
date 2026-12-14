@@ -49,6 +49,16 @@ export const recordSchema = {
     keys: ["id"],
     collection: false,
   },
+  opening_positions: {
+    columns: ["account_id", "instrument_id", "date", "quantity", "remaining_cost", "source_reference"],
+    keys: ["account_id", "instrument_id"],
+    collection: false,
+  },
+  broker_import_formats: {
+    columns: ["id", "name", "format"],
+    keys: ["id"],
+    collection: false,
+  },
   prices: {
     columns: ["instrument_id", "date", "quote"],
     keys: ["instrument_id", "date"],

@@ -392,7 +392,7 @@ test("daily timeline reads source collections once and preserves boundary-day va
       ["2024-01-05", "2024-01-04"],
     );
     assert.ok(
-      reads <= 6,
+      reads <= 7,
       `Read ${reads} collections; expected at most one read of each source collection per series`,
     );
     db.prepare = prepare;

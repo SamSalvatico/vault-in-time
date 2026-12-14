@@ -71,6 +71,14 @@ export type Transaction = TransactionInput & {
   id: string;
   withinDayOrder: number;
 };
+export type OpeningPosition = {
+  accountId: string;
+  instrumentId: string;
+  date: ISODate;
+  quantity: DecimalString;
+  remainingCost: DecimalString;
+  sourceReference: string;
+};
 export type Price = {
   instrumentId: string;
   date: ISODate;
@@ -125,6 +133,7 @@ export type ReportFilter = {
   includeCash: boolean;
 };
 export type Holding = {
+  firstTrackedDate?: ISODate;
   accountId: string;
   accountName: string;
   instrumentId: string;

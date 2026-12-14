@@ -1,6 +1,7 @@
 import { Decimal as BaseDecimal } from "decimal.js";
 import { DomainError } from "./contracts.ts";
 import type {
+  OpeningPosition,
   Transaction,
   TransactionInput,
   Quotation,
@@ -45,6 +46,13 @@ export const emptyHolding = (): HoldingState => ({
   remainingCost: "0",
   averageCost: null,
 });
+export function openingHolding(opening?: Pick<OpeningPosition, "quantity" | "remainingCost">): HoldingState {
+  return opening ? {
+    quantity: opening.quantity,
+    remainingCost: opening.remainingCost,
+    averageCost: new Decimal(opening.remainingCost).div(opening.quantity).toString(),
+  } : emptyHolding();
+}
 export function advanceHolding(
   state: HoldingState,
   t: Transaction,
@@ -87,6 +95,7 @@ export function replayHolding(
   transactions: Transaction[],
   quotation: Quotation,
   asOf: string,
+  opening?: OpeningPosition,
 ): HoldingState {
   return transactions
     .filter((t) => t.date <= asOf)
@@ -96,5 +105,5 @@ export function replayHolding(
         a.withinDayOrder - b.withinDayOrder ||
         a.id.localeCompare(b.id),
     )
-    .reduce((state, t) => advanceHolding(state, t, quotation), emptyHolding());
+    .reduce((state, t) => advanceHolding(state, t, quotation), openingHolding(opening && opening.date <= asOf ? opening : undefined));
 }

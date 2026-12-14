@@ -1,8 +1,8 @@
 import { DomainError, type AssetType, type Instrument, type Transaction } from "@financial-life/domain/contracts";
-import { advanceHolding, Decimal, disposalAmounts, emptyHolding, settlementTotal, type HoldingState } from "@financial-life/domain/finance";
+import { advanceHolding, Decimal, disposalAmounts, openingHolding, settlementTotal, type HoldingState } from "@financial-life/domain/finance";
 import { estimateSaleTaxForGain, italianDisposalTaxRules, type InstrumentTaxSetting, type SaleTaxEstimate } from "@financial-life/domain/sale-tax";
 import type { Database } from "../database.ts";
-import { transactionHistoryThroughSale } from "./records.ts";
+import { listRecords, transactionHistoryThroughSale } from "./records.ts";
 import { instrumentTaxSettingAt, taxResidence } from "./sale-tax.ts";
 
 type InstrumentTaxIdentity = Pick<Instrument, "id" | "assetType" | "quotation">;
@@ -72,12 +72,19 @@ export function disposalTaxEstimates(
   }
 
   type Basis = { tracked: HoldingState; feeExcluded: HoldingState };
-  const empty = { tracked: emptyHolding(), feeExcluded: emptyHolding() };
-  const byAccount = new Map<string, Basis>();
+  const empty = openingHolding();
+  const byAccount = new Map<string, Basis>(listRecords(db, "openingPositions")
+    .filter(position => position.instrumentId === instrument.id)
+    .map(position => {
+      const state = openingHolding(position);
+      return [position.accountId, { tracked: state, feeExcluded: state }];
+    }));
   const usesFundBasis = declared && (assetType === "etf" || assetType === "fund");
   // History is in transaction order. Replay each account once for all selected disposals.
   for (const trade of history) {
-    const before = byAccount.get(trade.accountId) ?? empty;
+    const before = byAccount.get(trade.accountId) ?? {
+      tracked: empty, feeExcluded: empty,
+    };
     const tracked = advanceHolding(before.tracked, trade, quotation);
     const feeExcluded = usesFundBasis ? advanceHolding(before.feeExcluded, {
       ...trade,

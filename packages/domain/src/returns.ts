@@ -1,4 +1,4 @@
-export type ReturnFlow = { date:string; amount:string|null; source:'opening'|'closing'|'buy'|'sell'|'redemption'|'dividend'|'coupon'; sourceId:string|null; accountId:string;accountName:string;instrumentId:string;instrumentName:string;priceDate:string|null };
-export type ReturnAmounts = { opening:string|null;closing:string|null;purchases:string;disposals:string;income:string;gain:string|null;knownOpening:string;knownClosing:string;complete:boolean;xirr:string|null;reason:string|null;spanDays:number;shortDuration:boolean };
+export type ReturnFlow = { date:string; amount:string|null; source:'opening'|'closing'|'buy'|'sell'|'redemption'|'dividend'|'coupon'; sourceId:string|null; accountId:string;accountName:string;instrumentId:string;instrumentName:string;priceDate:string|null;firstTrackedDate?:string };
+export type ReturnAmounts = { opening:string|null;closing:string|null;purchases:string;disposals:string;income:string;gain:string|null;knownOpening:string;knownClosing:string;complete:boolean;xirr:string|null;reason:string|null;spanDays:number;shortDuration:boolean;firstTrackedDate?:string };
 export type ReturnGroup = ReturnAmounts & { id:string;name:string };
 export type ReturnReport = { from:string;to:string;openingDate:string;total:ReturnAmounts;byInstrument:ReturnGroup[];byAccount:ReturnGroup[];flows:ReturnFlow[];empty:boolean };

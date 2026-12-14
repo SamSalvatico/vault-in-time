@@ -1,4 +1,5 @@
 import { assetTypes as supportedAssetTypes, exposureLabels } from "@financial-life/domain/contracts";
+import { brokerCsvDelimiters } from "@financial-life/domain/broker-import";
 import type { Collection } from "@financial-life/data/node/records";
 export const text = { type: "string", minLength: 1, maxLength: 1000 };
 const decimal = {
@@ -77,7 +78,7 @@ const required = {
   prices: ["date", "instrumentId", "quote"],
   cash: ["date", "accountId", "balance"],
 };
-export function rowSchema(kind: Collection, patch = false) {
+export function rowSchema(kind: Exclude<Collection, "openingPositions">, patch = false) {
   return {
     type: "object",
     properties: patch && (kind === "cash" || kind === "prices")
@@ -107,9 +108,53 @@ const importProperties = {
   instrumentTaxMode: { type: "string", enum: ["default", "manual"] },
   choices: { type: "object", maxProperties: 300, additionalProperties: { type: "string", enum: ["keep", "skip"] } },
 };
-export const importSchema = (commit: boolean) => ({
+const standardImportSchema = (commit: boolean) => ({
   type: "object", properties: { ...importProperties, ...(commit ? { importId: text, reviewToken: text } : {}) },
   required: commit ? ["kind", "csv", "importId", "reviewToken"] : ["kind", "csv"], additionalProperties: false,
+});
+
+const brokerRowLimit = 300;
+const brokerChoiceMap = (choice: object) => ({ type: "object", maxProperties: brokerRowLimit, additionalProperties: choice });
+const brokerInstrumentChoice = { anyOf: [
+  { type: "object", properties: { matchId: text }, required: ["matchId"], additionalProperties: false },
+  {
+    type: "object",
+    properties: { name: text, assetType: fields.instruments.assetType, quotation: fields.instruments.quotation },
+    required: ["name", "assetType", "quotation"],
+    additionalProperties: false,
+  },
+] };
+const brokerImportSchema = (commit: boolean) => ({
+  type: "object",
+  properties: {
+    kind: { const: "broker" },
+    csv: { type: "string" },
+    format: { anyOf: [{ const: "directa" }, { type: "object" }] },
+    accountId: text,
+    openingDate: day,
+    quoteDate: day,
+    excludedRows: { type: "array", maxItems: brokerRowLimit, uniqueItems: true, items: { type: "integer", minimum: 1 } },
+    instruments: brokerChoiceMap(brokerInstrumentChoice),
+    duplicates: brokerChoiceMap({ enum: ["keep", "skip"] }),
+    quotes: brokerChoiceMap({ type: "string", pattern: "^(?:keep|skip|[1-9][0-9]*)$" }),
+    remainingCosts: brokerChoiceMap(decimal),
+    ...(commit ? { importId: text, reviewToken: text } : {}),
+  },
+  required: commit ? ["kind", "csv", "format", "importId", "reviewToken"] : ["kind", "csv", "format"],
+  additionalProperties: false,
+});
+export const importSchema = (commit: boolean) => ({ anyOf: [standardImportSchema(commit), brokerImportSchema(commit)] });
+export const brokerInspectSchema = {
+  type: "object", required: ["csv"], additionalProperties: false,
+  properties: {
+    csv: { type: "string" },
+    delimiter: { enum: brokerCsvDelimiters },
+    headerRow: { type: "integer", minimum: 1 },
+  },
+};
+export const brokerFormatSchema = (patch: boolean) => ({
+  type: "object", properties: { name: { type: "string", maxLength: 100 }, format: { type: "object" } },
+  required: patch ? [] : ["name", "format"], additionalProperties: false, minProperties: 1,
 });
 
 export const selectedBody = { type: "object", properties: { date: day, ids: { type: "array", minItems: 1, maxItems: 300, uniqueItems: true, items: text } }, required: ["date", "ids"], additionalProperties: false };
