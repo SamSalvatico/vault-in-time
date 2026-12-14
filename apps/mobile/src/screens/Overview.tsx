@@ -167,6 +167,7 @@ export function Overview({
   const periodLabel = (option: typeof historyPeriods[number], unitDisplay: 'short' | 'long') => option.value === 'All'
     ? appText(unitDisplay === 'short' ? 'allHistory' : 'allRecordedHistory')
     : new Intl.NumberFormat(appLanguage === 'it' ? 'it-IT' : 'en-GB', { style: 'unit', unit: option.unit, unitDisplay }).format(option.count);
+  const selectedPeriodLabel = periodLabel(historyPeriods.find(option => option.value === period)!, 'long');
   return <Page>
     {dateControls}
     {continueGuide}
@@ -199,9 +200,9 @@ export function Overview({
       <View style={[styles.row, { justifyContent: 'space-between' }]}>
         <Text variant="titleLarge" accessibilityRole="header">{appText('assetsOverTime')}</Text>
         <Button mode="text" icon={historyDetailsOpen ? 'chevron-up' : 'chevron-down'} compact onPress={() => setHistoryDetailsOpen(open => !open)}
-          accessibilityLabel={appText(historyDetailsOpen ? 'hideHistoryDetails' : 'showHistoryDetails')}
+          accessibilityLabel={appText(historyDetailsOpen ? 'hideHistoryDetails' : 'showHistoryDetails', { period: selectedPeriodLabel })}
           accessibilityState={{ expanded: historyDetailsOpen }} contentStyle={styles.touchTarget}>
-          {appText('historyPeriodDetails', { period: periodLabel(historyPeriods.find(option => option.value === period)!, 'long') })}
+          {appText('historyPeriodDetails', { period: selectedPeriodLabel })}
         </Button>
       </View>
       {historyDetailsOpen && <View style={styles.row}>

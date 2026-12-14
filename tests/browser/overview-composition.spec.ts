@@ -87,6 +87,36 @@ test("Overview shows the first recorded day when it is also the valuation date",
   await expect(history.getByRole("group", { name: /^Financial assets over time/ }).locator("circle")).toBeVisible();
 });
 
+test("Overview keeps a long history source and its date inside the compact tooltip", async ({ page, vault: { db, origin } }) => {
+  const name = "Fictional Cooperative Savings " + "LongAccountReference".repeat(7);
+  const bank = createMetadata(db, "accounts", { name, institution: "Example Bank", kind: "bank" });
+  saveBatch(db, { kind: "cash", rows: [{ accountId: bank.id, date: "2024-05-10", balance: "100" }] });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openApp(page, origin);
+  await page.getByRole("textbox", { name: "Valuation date", exact: true }).fill("11/05/2024");
+  await page.getByRole("button", { name: "Update valuation", exact: true }).click();
+
+  const chart = page.getByRole("group", { name: /^Financial assets over time/ });
+  const plot = chart.locator(".recharts-surface");
+  await plot.focus();
+  await plot.press("ArrowRight");
+  const tooltip = chart.getByRole("status");
+  const source = tooltip.getByText(`${name} · Cash:`, { exact: false });
+  await expect(source).toBeVisible();
+  await expect(tooltip.locator("strong time")).toHaveText("11/05/2024");
+  await expect(source.locator("time")).toHaveText("10/05/2024");
+
+  const chartBox = (await chart.boundingBox())!;
+  await expect.poll(async () => {
+    const box = (await tooltip.boundingBox())!;
+    return box.x >= chartBox.x - 1 && box.x + box.width <= chartBox.x + chartBox.width + 1 && box.width < chartBox.width;
+  }).toBe(true);
+  const { scrollWidth, clientWidth } = await source.evaluate(element => ({ scrollWidth: element.scrollWidth, clientWidth: element.clientWidth }));
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+  expect(await source.locator("time").evaluate(element => element.getClientRects().length)).toBe(1);
+});
+
 for (const state of [
   { name: "incomplete", balance: "100", missing: true },
   { name: "negative", balance: "-25", missing: false },
