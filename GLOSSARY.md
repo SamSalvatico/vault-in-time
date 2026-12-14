@@ -130,11 +130,20 @@ _Avoid_: Net worth, heritage
 **Holding**:
 An amount of a particular investment owned in a particular broker account.
 
+**Broker portfolio snapshot**:
+A broker report of the **Holdings** in one **Account** on a particular date.
+
+**Opening position**:
+The recorded quantity of an **Instrument** already held in an **Account** when tracking starts, with its remaining cost when known.
+
 **Investment transaction**:
-A dated purchase, sale, or redemption of an investment in a broker account. Historical holdings are reconstructed from these transactions.
+A dated purchase, sale, or redemption of an **Instrument** in a broker **Account**.
 
 **Transaction reference**:
 An optional user-supplied identifier for one investment transaction within an account, such as a broker execution reference. Distinct transactions may have identical financial details.
+
+**Import format**:
+A reusable description of how the fields and values in a broker export correspond to Vault In Time records.
 
 **Unit purchase price**:
 The purchase price for one unit of an investment, before the separately recorded transaction fee.
