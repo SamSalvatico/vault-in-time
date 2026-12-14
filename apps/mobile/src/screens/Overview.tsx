@@ -179,6 +179,14 @@ export function Overview({
         </Text>
         {incomplete && <Text accessibilityRole="alert" style={{ color: signal.warningOnGraphite }}>{appText("valuationIncomplete")}</Text>}
       </View>
+      <View style={[styles.row, { alignItems: 'flex-start', justifyContent: 'space-between' }]}>
+        {([['cash', report.cashValue], ['investments', report.investmentValue]] as const).map(([label, value]) => (
+          <View key={label} style={{ gap: space('1'), flexGrow: 1 }}>
+            <Text variant="labelMedium" style={{ color: signal.navigationText }}>{appText(label)}</Text>
+            <Text selectable style={[styles.amount, { color: signal.onGraphite }]}>{money(value)}</Text>
+          </View>
+        ))}
+      </View>
       {groups.length > 0 && <AllocationMix groups={groups} complete={report.complete} />}
       <Divider style={{ backgroundColor: signal.onGraphite, opacity: 0.15 }} />
       <View style={[styles.row, { justifyContent: 'space-between' }]}>
@@ -214,14 +222,6 @@ export function Overview({
     </View>
     <Button mode="outlined" icon="format-list-bulleted" onPress={() => setDetails({})} contentStyle={{ minHeight: 48 }}>{appText("portfolioDetails")}</Button>
     <Notice>{appText("valuesUseObservationsDatedOnOrBeforeDate", { date: formatDate(appLanguage, date) })}</Notice>
-    <View style={[styles.row, { justifyContent: 'space-between' }]}>
-      {([['cash', report.cashValue], ['investments', report.investmentValue]] as const).map(([label, value]) => (
-        <View key={label} style={{ gap: space('1') }}>
-          <Text variant="labelLarge">{appText(label)}</Text>
-          <Text selectable style={styles.amount}>{money(value)}</Text>
-        </View>
-      ))}
-    </View>
     {groups.length > 0 && <Section title={appText("allocationByExposure")}>
       <AllocationRows groups={groups} onSelect={exposure => setDetails({ exposure })} />
     </Section>}

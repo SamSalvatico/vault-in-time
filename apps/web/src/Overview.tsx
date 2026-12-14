@@ -326,7 +326,7 @@ function OverviewHistory({ date, firstRecordedDate }: { date: string; firstRecor
   const [series, setSeries] = useState<WealthPoint[]>();
   const [error, setError] = useState("");
   useEffect(() => {
-    if (!firstRecordedDate || firstRecordedDate >= date) return;
+    if (!firstRecordedDate || firstRecordedDate > date) return;
     const controller = new AbortController();
     const recent = new Date(date + "T00:00:00Z");
     recent.setUTCDate(recent.getUTCDate() - 90);
@@ -344,10 +344,12 @@ function OverviewHistory({ date, firstRecordedDate }: { date: string; firstRecor
   return <section className="overview-history" aria-labelledby="overview-history">
     <div className="overview-history-heading">
       <h2 id="overview-history">{appText("assetsOverTime")}</h2>
-      {from && to && <p className="exact-value"><time dateTime={from}>{displayDate(from)}</time> – <time dateTime={to}>{displayDate(to)}</time></p>}
+      {from && to && <p className="exact-value">
+        <time dateTime={from}>{displayDate(from)}</time>{from !== to && <> – <time dateTime={to}>{displayDate(to)}</time></>}
+      </p>}
     </div>
     {error ? <p role="alert" className="error-list">{error}</p>
-      : !firstRecordedDate || firstRecordedDate >= date || series?.length === 0
+      : !firstRecordedDate || firstRecordedDate > date || series?.length === 0
         ? <p className="empty">{appText("noRecordedHistoryOnOrBeforeThisValuation")}</p>
       : series ? <Suspense fallback={<p role="status">{appText("loadingAssetHistory")}</p>}>
         <HistoryChart series={series} presentation="overview" />

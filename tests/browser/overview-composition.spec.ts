@@ -74,6 +74,19 @@ test("Overview puts valuation and allocation before the underlying records at ev
   expect(wide[1]!.y + wide[1]!.height).toBeLessThan(wide[2]!.y);
 });
 
+test("Overview shows the first recorded day when it is also the valuation date", async ({ page, vault: { db, origin } }) => {
+  const bank = createMetadata(db, "accounts", { name: "Savings bank", institution: "Bank", kind: "bank" });
+  saveBatch(db, { kind: "cash", rows: [{ accountId: bank.id, date: "2024-05-10", balance: "100" }] });
+  await openApp(page, origin);
+  await page.getByRole("textbox", { name: "Valuation date", exact: true }).fill("10/05/2024");
+  await page.getByRole("button", { name: "Update valuation", exact: true }).click();
+
+  const history = page.getByRole("region", { name: "Assets over time" });
+  await expect(history.locator("time")).toHaveCount(1);
+  await expect(history.locator("time")).toHaveAttribute("datetime", "2024-05-10");
+  await expect(history.getByRole("group", { name: /^Financial assets over time/ }).locator("circle")).toBeVisible();
+});
+
 for (const state of [
   { name: "incomplete", balance: "100", missing: true },
   { name: "negative", balance: "-25", missing: false },
