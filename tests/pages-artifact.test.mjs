@@ -8,7 +8,7 @@ const base = '/vault-in-time/';
 const guideRoutes = [
   'docs/', 'docs/download-and-install/', 'docs/get-started/',
   'docs/record-a-transaction/', 'docs/read-a-report/', 'docs/backup-and-restore/',
-  'docs/privacy/', 'docs/terms/',
+  'docs/import-broker-csv/', 'docs/privacy/', 'docs/terms/',
 ];
 
 test('the Pages artifact serves the showcase and guide under the project base', () => {

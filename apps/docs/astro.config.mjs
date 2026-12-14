@@ -15,6 +15,7 @@ export default defineConfig({
         { slug: 'download-and-install' },
         { slug: 'get-started' },
         { slug: 'record-a-transaction' },
+        { slug: 'import-broker-csv' },
         { slug: 'read-a-report' },
         { slug: 'backup-and-restore' },
         { label: 'Legal', items: [{ slug: 'privacy' }, { slug: 'terms' }] },
