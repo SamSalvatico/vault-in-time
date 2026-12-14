@@ -846,35 +846,37 @@ function ReviewRows({ preview, instruments, attentionOnly, disabled, decisions, 
             </dl>}
           </td>
           <td>
-            {duplicateKey && !manuallyExcluded && <label className="field">
-              {t("brokerRowDecision", { row: row.row })}
-              <select value={decisions.duplicates?.[duplicateKey] ?? ""} disabled={disabled} onChange={event => {
-                const duplicates = { ...decisions.duplicates };
-                if (event.target.value) duplicates[duplicateKey] = event.target.value as "keep" | "skip";
-                else delete duplicates[duplicateKey];
-                onChange({ ...decisions, duplicates });
-              }}>
-                <option value="">{t("choose")}</option>
-                <option value="keep">{t("keep")}</option>
-                <option value="skip">{t("skip")}</option>
-              </select>
-            </label>}
-            {quoteReview && !excluded && <PriceDecision key={JSON.stringify([quoteReview.key, quoteReview.selection, quoteReview.saved, quoteReview.options])}
-              quote={quoteReview} choice={decisions.quotes?.[quoteReview.key]} disabled={disabled}
-              onChange={value => onChange({ ...decisions, quotes: { ...decisions.quotes, [quoteReview.key]: value } })} />}
-            {missingCost && <CostDecision row={row.row} disabled={disabled}
-              onChange={value => onChange({ ...decisions, remainingCosts: { ...decisions.remainingCosts, [row.row]: value } })} />}
-            {canReselect && <button type="button" disabled={disabled} onClick={() => {
-              const instruments = { ...decisions.instruments };
-              delete instruments[instrumentKey];
-              onChange({ ...decisions, instruments });
-            }}>{t("brokerChangeInstrument")}</button>}
-            <button type="button" disabled={disabled} onClick={() => {
-              const rows = new Set(decisions.excludedRows ?? []);
-              if (manuallyExcluded) rows.delete(row.row);
-              else rows.add(row.row);
-              onChange({ ...decisions, excludedRows: [...rows] });
-            }}>{t(manuallyExcluded ? "brokerRestoreRow" : "brokerExcludeRow")}</button>
+            <div className="broker-row-actions">
+              {duplicateKey && !manuallyExcluded && <label className="field">
+                {t("brokerRowDecision", { row: row.row })}
+                <select value={decisions.duplicates?.[duplicateKey] ?? ""} disabled={disabled} onChange={event => {
+                  const duplicates = { ...decisions.duplicates };
+                  if (event.target.value) duplicates[duplicateKey] = event.target.value as "keep" | "skip";
+                  else delete duplicates[duplicateKey];
+                  onChange({ ...decisions, duplicates });
+                }}>
+                  <option value="">{t("choose")}</option>
+                  <option value="keep">{t("keep")}</option>
+                  <option value="skip">{t("skip")}</option>
+                </select>
+              </label>}
+              {quoteReview && !excluded && <PriceDecision key={JSON.stringify([quoteReview.key, quoteReview.selection, quoteReview.saved, quoteReview.options])}
+                quote={quoteReview} choice={decisions.quotes?.[quoteReview.key]} disabled={disabled}
+                onChange={value => onChange({ ...decisions, quotes: { ...decisions.quotes, [quoteReview.key]: value } })} />}
+              {missingCost && <CostDecision row={row.row} disabled={disabled}
+                onChange={value => onChange({ ...decisions, remainingCosts: { ...decisions.remainingCosts, [row.row]: value } })} />}
+              {canReselect && <button type="button" disabled={disabled} onClick={() => {
+                const instruments = { ...decisions.instruments };
+                delete instruments[instrumentKey];
+                onChange({ ...decisions, instruments });
+              }}>{t("brokerChangeInstrument")}</button>}
+              <button type="button" disabled={disabled} onClick={() => {
+                const rows = new Set(decisions.excludedRows ?? []);
+                if (manuallyExcluded) rows.delete(row.row);
+                else rows.add(row.row);
+                onChange({ ...decisions, excludedRows: [...rows] });
+              }}>{t(manuallyExcluded ? "brokerRestoreRow" : "brokerExcludeRow")}</button>
+            </div>
           </td>
         </tr>;
       })}</tbody>

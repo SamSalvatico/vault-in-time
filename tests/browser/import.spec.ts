@@ -41,6 +41,39 @@ test("column guide describes each import and supplies a template", async ({ page
  const download = await downloadPromise; expect(download.suggestedFilename()).toContain("instruments");
 });
 
+test("instrument import separates fields and aligns file controls across viewport sizes", async ({ page }, testInfo) => {
+ await openApp(page);
+ await openDestination(page, "CSV import");
+ const csvType = page.getByLabel("CSV type", { exact: true });
+ const tax = page.getByLabel("Tax treatment for new instruments");
+ const file = page.getByLabel("CSV file");
+ const download = page.getByRole("button", { name: "Download template" });
+ const preview = page.getByRole("button", { name: "Preview", exact: true });
+ const save = page.getByRole("button", { name: "Save import" });
+ await csvType.selectOption("instruments");
+
+ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  await page.setViewportSize(viewport);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: testInfo.outputPath(`import-layout-${viewport.width}.png`) });
+  const typeBox = (await csvType.boundingBox())!;
+  const taxLabel = (await page.locator("label").filter({ has: tax }).boundingBox())!;
+  const fileBox = (await file.boundingBox())!;
+  const downloadBox = (await download.boundingBox())!;
+  const previewBox = (await preview.boundingBox())!;
+  const saveBox = (await save.boundingBox())!;
+
+  expect(taxLabel.y - (typeBox.y + typeBox.height)).toBeGreaterThanOrEqual(12);
+  expect(taxLabel.x).toBeCloseTo(typeBox.x);
+  expect(fileBox.x).toBeCloseTo(typeBox.x);
+  expect(fileBox.width).toBeCloseTo(typeBox.width);
+  expect(saveBox.x).toBeCloseTo(typeBox.x);
+  expect(downloadBox.y + downloadBox.height).toBeCloseTo(previewBox.y + previewBox.height);
+  await expect(file).toBeInViewport({ ratio: 1 });
+  await expect(preview).toBeInViewport({ ratio: 1 });
+ }
+});
+
 test("mobile import keeps file controls in view and starts with the column guide closed", async ({ page }) => {
  await page.setViewportSize({ width: 390, height: 844 });
  await openApp(page);
