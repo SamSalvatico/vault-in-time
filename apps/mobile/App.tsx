@@ -211,8 +211,8 @@ function Companion(){
         onTransaction={() => setEdit({ kind: 'transactions', prefill: { date: updateDate } })} />
     </View>}
     <View style={[styles.grow,editorHidden?{display:'none'}:undefined]}>
-    {!position && screen === 'overview' && <View style={{ height: insets.top }} />}
-    {!position && screen !== 'overview' && <Appbar.Header mode="small" elevated={false} style={{backgroundColor:theme.colors.background}}>
+    {!position && (screen === 'overview' || screen === 'records') && <View style={{ height: insets.top }} />}
+    {!position && screen !== 'overview' && screen !== 'records' && <Appbar.Header mode="small" elevated={false} style={{backgroundColor:theme.colors.background}}>
       {isSettingsPage && <Appbar.BackAction accessibilityLabel={appText("backToSettings")} onPress={() => navigate('settings')} />}
       <Appbar.Content title={isSettingsPage ? appText(settingsTitles[screen as SettingsPage]) : appLabel(appText, routes[index].title)} />
     </Appbar.Header>}

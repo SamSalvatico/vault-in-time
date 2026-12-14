@@ -36,7 +36,7 @@ function load(screen: string, modules: Record<string, unknown> = {}, cache = new
     react: React,
     'react/jsx-runtime': mobileRequire('react/jsx-runtime'),
     'react-native': { View: 'View', Image: 'Image', ScrollView: 'ScrollView', StatusBar: 'StatusBar', KeyboardAvoidingView: 'KeyboardAvoidingView',
-      StyleSheet: { hairlineWidth: 1 },
+      StyleSheet: { hairlineWidth: 1, create: (rules: object) => rules },
       Modal: ({ visible, children }: any) => visible ? children : null, Platform: { OS: 'android' }, AppState: { currentState: 'active' },
       AccessibilityInfo: { announceForAccessibility() {} }, Keyboard: { dismiss() {} }, useColorScheme: () => 'light', useWindowDimensions: () => ({ width: 360, fontScale: 1 }),
       BackHandler: { addEventListener: (_name: string, listener: () => boolean) => {
@@ -108,6 +108,18 @@ function press(tree: any, label: string) {
   const action = findAction(tree, label);
   assert.equal(action.props.disabled === true, false, `${label} is disabled`);
   act(() => { action.props.onPress(); });
+}
+
+function openRecordTypeSelector(tree: any) {
+  const selector = tree.root.findAllByType('TouchableRipple').find((node: any) =>
+    node.props.accessibilityLabel?.startsWith('Record type: '));
+  assert.ok(selector, 'Expected the active record type selector');
+  act(() => selector.props.onPress());
+}
+
+function selectRecordType(tree: any, label: string) {
+  openRecordTypeSelector(tree);
+  press(tree, label);
 }
 
 function field(tree: any, label: string, value: string) {
@@ -202,7 +214,7 @@ test('a fresh install opens Welcome once and an empty Overview guides users afte
   assert.doesNotMatch(output(tree), /Welcome to Vault In Time/);
   assert.match(output(tree), /No portfolio records yet/);
   tab(tree, 'Records');
-  assert.equal(tree.root.findByType('HeaderContent').props.title, 'Records');
+  assert.ok(tree.root.findAllByType('Text').some((node: any) => node.props.accessibilityRole === 'header' && node.props.children === 'Records'));
 });
 
 test('a saved guide draft opens Overview with an action to continue', t => {
@@ -229,10 +241,10 @@ test('Prices with no instruments takes the user directly to Instruments', t => {
   const tree = mobileFixture(t).mount();
   press(tree, 'Explore the app');
   tab(tree, 'Records');
-  press(tree, 'Prices');
+  selectRecordType(tree, 'Prices');
   assert.ok(findAction(tree, 'Open pricing settings'));
   press(tree, 'Open Instruments');
-  assert.equal(findAction(tree, 'Instruments').props.accessibilityState.selected, true);
+  assert.equal(findAction(tree, 'Record type: Instruments').props.accessibilityState.expanded, false);
   assert.ok(findAction(tree, 'Add instrument'));
 });
 
@@ -247,7 +259,7 @@ test('Records opens price history newest first and filters by instrument', t => 
   ] });
   const tree = mount();
   tab(tree, 'Records');
-  press(tree, 'Prices');
+  selectRecordType(tree, 'Prices');
   const prices = () => tree.root.findAllByType('Row').map((row: any) => row.findByType('Text').props.children);
   assert.equal(prices().length, 3);
   assert.match(prices()[0], /99\.75.*%/);
@@ -272,7 +284,7 @@ test('Android Back protects an unfinished manual price', t => {
   createMetadata(db, 'instruments', { name: 'Shares', assetType: 'stock', quotation: 'per-unit' });
   const tree = mount();
   tab(tree, 'Records');
-  press(tree, 'Prices');
+  selectRecordType(tree, 'Prices');
   press(tree, 'Add price');
   field(tree, 'Quote (instrument quotation convention)', '123.45');
   back();
@@ -288,7 +300,7 @@ test('Saving a manual observation returns to the same filtered history', async t
   const instrument = createMetadata(db, 'instruments', { name: 'Shares', assetType: 'stock', quotation: 'per-unit' });
   const tree = mount();
   tab(tree, 'Records');
-  press(tree, 'Prices');
+  selectRecordType(tree, 'Prices');
   act(() => tree.root.findByType('SearchChoice').props.onChange(instrument.id));
   press(tree, 'Add price');
   field(tree, 'Quote (instrument quotation convention)', '123.45');
@@ -306,7 +318,7 @@ test('editing a saved price keeps the observation on its instrument and date', a
   saveBatch(db, { kind: 'prices', rows: [{ instrumentId: instrument.id, date: '2026-10-25', quote: '105.25' }] });
   const tree = mount();
   tab(tree, 'Records');
-  press(tree, 'Prices');
+  selectRecordType(tree, 'Prices');
   press(tree, 'View and edit');
   const quoteField = tree.root.findByType('Field');
   assert.equal(quoteField.props.value, '105.25');
@@ -330,7 +342,7 @@ test('Pricing Settings preserves a cached quote review without saving it', async
   await fetchPrices(db, [instrument.id], '2026-11-01', 0, async () => ({ date: '2026-11-01', quote: '123.45' }));
   const tree = mount();
   tab(tree, 'Records');
-  press(tree, 'Prices');
+  selectRecordType(tree, 'Prices');
   press(tree, 'Fetch quotes');
   act(() => tree.root.findByType('Checkbox').props.onPress());
   await act(async () => findAction(tree, 'Review cached quotes offline').props.onPress());
@@ -364,7 +376,7 @@ test('a running quote fetch keeps the price date fixed through review and save',
   });
   const tree = mount();
   tab(tree, 'Records');
-  press(tree, 'Prices');
+  selectRecordType(tree, 'Prices');
   press(tree, 'Fetch quotes');
   act(() => tree.root.findByType('Checkbox').props.onPress());
   press(tree, 'Fetch and review quotes');
@@ -423,19 +435,24 @@ test('empty record types use the shared empty state with their own add action', 
     ['Cash', 'No cash balances yet', 'Add cash snapshot'],
     ['Transactions', 'No transactions yet', 'Add transaction'],
   ]) {
-    press(tree, type);
+    selectRecordType(tree, type);
+    assert.equal(findAction(tree, `Record type: ${type}`).props.accessibilityState.expanded, false);
+    openRecordTypeSelector(tree);
     const tabs = tree.root.findAllByType('TouchableRipple').filter((node: any) => node.props.accessibilityRole === 'tab');
     assert.equal(tabs.length, 5);
     assert.deepEqual(tabs.filter((node: any) => node.props.accessibilityState.selected).map((node: any) => node.props.accessibilityLabel), [type]);
     const empty = tree.root.findAllByType('EmptyState').find((node: any) => node.props.title === title);
     assert.ok(empty, `Expected empty state for ${type}`);
-    assert.equal(empty.findByType('PrimaryAction').props.children, action);
+    assert.equal(findAction(tree, action).type, 'PrimaryAction');
     assert.equal(tree.root.findAllByType('Searchbar').length, 0);
+    back();
+    assert.equal(findAction(tree, `Record type: ${type}`).props.accessibilityState.expanded, false);
   }
+  openRecordTypeSelector(tree);
   const selector = tree.root.findByProps({ accessibilityRole: 'tablist' });
   const tabsPerRow = () => selector.children.map((row: any) => row.findAllByType('TouchableRipple').length);
   assert.deepEqual(tabsPerRow(), [2, 2, 1]);
-  act(() => selector.props.onLayout({ nativeEvent: { layout: { width: 672 } } }));
+  act(() => selector.parent.props.onLayout({ nativeEvent: { layout: { width: 672 } } }));
   assert.deepEqual(tabsPerRow(), [5]);
   assert.equal(findAction(tree, 'Transactions').props.accessibilityState.selected, true);
 });

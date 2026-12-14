@@ -1,8 +1,8 @@
 import { appLabel, formatDate, formatExactDecimal } from "@financial-life/i18n";
 import { useAppLanguage } from "../AppLanguage";
 import {replicaStatus} from '@financial-life/sync/local';
-import { useRef, useState, type ComponentRef } from 'react';
-import { View, useWindowDimensions, type ScrollView } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { BackHandler, StyleSheet, View, useWindowDimensions, type ScrollView } from 'react-native';
 import { Icon, Text, Searchbar, TouchableRipple, useTheme } from 'react-native-paper';
 import type { Database } from '@financial-life/data/database';
 import { listRecords } from '@financial-life/data/portable/records';
@@ -55,24 +55,37 @@ export function Records({ db, onEdit, savedTransactionId, onDismissSave, guide, 
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [selected,setKind]=useState<RecordTab>('accounts'),[search,setSearch]=useState(''),[limit,setLimit]=useState(30);
   const [selectorWidth, setSelectorWidth] = useState(0);
+  const [selectorOpen, setSelectorOpen] = useState(false);
   const { fontScale } = useWindowDimensions();
   const gap = space('2');
   const columns = selectorWidth ? Math.max(1, Math.floor((selectorWidth + gap) / (120 * fontScale + gap))) : 2;
   const typeRows = Array.from({ length: Math.ceil(typeKeys.length / columns) },
     (_, row) => typeKeys.slice(row * columns, (row + 1) * columns));
   const kind = guide?.choosing ? guide.section : selected;
+  const kindLabel = appLabel(appText, recordTypes[kind].label);
+  const compact = selectorWidth / fontScale < 280;
+  const showTransactions = kind === 'transactions' && !guide;
+  useEffect(() => {
+    if (!selectorOpen || guide) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      setSelectorOpen(false);
+      return true;
+    });
+    return () => back.remove();
+  }, [selectorOpen, guide]);
+
   function changeSearch(value: string) {
     setSearch(value);
     onDismissSave();
   }
   function changeSection(section: RecordTab) {
     setKind(section);
+    setSelectorOpen(false);
     setLimit(30);
     changeSearch('');
     scroll.current?.scrollTo({ y: 0, animated: false });
   }
   function recordContents(kind: Editable) {
-    const kindLabel = appLabel(appText, recordTypes[kind].label);
     const canChoose = !!guide?.choosing && (kind === 'accounts' || kind === 'instruments');
     const accounts=listRecords(db,'accounts'),instruments=listRecords(db,'instruments');
     const name=(id:string)=>accounts.find(a=>a.id===id)?.name??instruments.find(i=>i.id===id)?.name??id;
@@ -83,12 +96,14 @@ export function Records({ db, onEdit, savedTransactionId, onDismissSave, guide, 
       if('assetType' in row)return {row,title:row.name,detail:`${appLanguage === "en" ? row.assetType : appText(({ stock: "assetStock", bond: "assetBond", etf: "assetEtf", fund: "assetFund", certificate: "assetCertificate", etc: "assetEtc", etn: "assetEtn" } as const)[row.assetType])} · ${appLanguage === "en" ? row.quotation : appText(row.quotation === "percentage" ? "quotationPercent" : "quotationPerUnit")}${row.isin?' · '+row.isin:''}`};
       if('balance' in row)return {row,title:name(row.accountId),detail:`${formatDate(appLanguage, row.date)} · ${formatExactDecimal(appLanguage, row.balance)} EUR`};
       const trade = {
+        day: row.date,
         date: formatDate(appLanguage, row.date),
         action: appLanguage === "en" ? row.action : appText(({ buy:"tradeBuy", sell:"tradeSell", redemption:"tradeRedemption" } as const)[row.action]),
         quantity: formatExactDecimal(appLanguage, row.quantity),
-        account: name(row.accountId),
+        account: accounts.find(account => account.id === row.accountId)?.name ?? row.accountId,
+        unit: appText(instruments.find(instrument => instrument.id === row.instrumentId)?.quotation === 'percentage' ? 'eurNominal' : 'units').trim(),
       };
-      return {row,title:name(row.instrumentId),detail:`${trade.date} · ${trade.action} ${trade.quantity} · ${trade.account}`,trade};
+      return {row,title:instruments.find(instrument => instrument.id === row.instrumentId)?.name ?? row.instrumentId,detail:`${trade.date} · ${trade.action} ${trade.quantity} · ${trade.account}`,trade};
     }).filter(({row,title,detail}) => JSON.stringify({row,title,detail}).toLowerCase().includes(search.toLowerCase()));
     const saved = kind === 'transactions' && !!savedTransactionId;
     const hiddenBySearch = saved && !!search && !rows.some(({row}) => 'id' in row && row.id === savedTransactionId);
@@ -107,19 +122,56 @@ export function Records({ db, onEdit, savedTransactionId, onDismissSave, guide, 
     const [emptyTitle, emptyDescription] = emptyCopy[kind];
     return <>
       {(!guide || canChoose) && (!empty || !!search) && <Searchbar style={{backgroundColor:theme.colors.surfaceVariant}} placeholder={appText("searchValue1", { value1: kindLabel.toLowerCase() })} accessibilityLabel={appText("searchRecords")} clearAccessibilityLabel={appText("clearSearch")} value={search} onChangeText={changeSearch}/>}
-      {!empty && addControl}
+      {!empty && !showTransactions && addControl}
       {saved && <View onLayout={hiddenBySearch ? ({nativeEvent}) => {
         scroll.current?.scrollTo({ y: Math.max(0, nativeEvent.layout.y - 16), animated: false });
       } : undefined}>
         <Notice tone="success" live>{hiddenBySearch ? appText("savedThisTransactionIsHiddenByTheSearch") : appText("savedTransaction")}</Notice>
         {hiddenBySearch && <View style={styles.actions}><Action onPress={()=>changeSearch('')}>{appText("clearSearch")}</Action></View>}
       </View>}
-      {empty && <EmptyState title={appText(emptyTitle)} description={appText(emptyDescription)}>{addControl}</EmptyState>}
+      {empty && <EmptyState title={appText(emptyTitle)} description={appText(emptyDescription)}>{!showTransactions && addControl}</EmptyState>}
       {!empty && rows.length === 0 && <EmptyState title={appText("noRecordsMatchThisSearch")} description={appText("mobileRecordsSearchHelp")}>
         {!hiddenBySearch && <Action onPress={() => changeSearch('')}>{appText("clearSearch")}</Action>}
       </EmptyState>}
-      {rows.length > 0 && <Text variant="titleLarge" accessibilityRole="header">{kindLabel} · {rows.length}</Text>}
-      {rows.slice(0,limit).map(({row,title,detail,trade}) => {
+      {rows.length > 0 && (showTransactions ? <>
+        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }} accessibilityLiveRegion="polite">
+          {appText('lengthOfTotalValue3', { length: rows.length, total: records.length, value3: kindLabel.toLocaleLowerCase(appLanguage) })}
+        </Text>
+        <View style={[recordStyles.ledger, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outlineVariant }]}>
+          {rows.slice(0, limit).map(({ row, title, trade }, index) => trade && 'action' in row && (
+            <View key={row.id}>
+              {rows[index - 1]?.trade?.day !== trade.day && (
+                <Text accessibilityRole="header" style={[styles.amountSmall, recordStyles.date, {
+                  color: theme.colors.onSurfaceVariant, backgroundColor: theme.colors.surfaceVariant,
+                  borderTopColor: theme.colors.outlineVariant, borderTopWidth: index ? StyleSheet.hairlineWidth : 0,
+                }]}>{trade.date}</Text>
+              )}
+              <TouchableRipple accessibilityRole="button"
+                accessibilityLabel={[title, trade.account, trade.date, trade.action, `${trade.quantity} ${trade.unit}`].join(', ')}
+                accessibilityHint={appText('viewAndEdit')} onPress={() => onEdit({ kind: 'transactions', row })}
+                style={[styles.touchTarget, recordStyles.trade, { borderTopColor: theme.colors.outlineVariant }]}>
+                <View style={recordStyles.tradeContents}>
+                  <View style={recordStyles.tradeDetails}>
+                    <View style={recordStyles.tradeIdentity}>
+                      <Text variant="labelLarge">{title}</Text>
+                      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{trade.account}</Text>
+                    </View>
+                    <View style={[recordStyles.tradeValues, compact && recordStyles.tradeValuesWrapped]}>
+                      <View style={recordStyles.tradeQuantity}>
+                        <Text style={styles.amount}>{trade.quantity}</Text>
+                        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{trade.unit}</Text>
+                      </View>
+                      <Text variant="labelSmall" style={[recordStyles.tradeAction, { backgroundColor: theme.colors.surfaceVariant }]}>{trade.action}</Text>
+                    </View>
+                  </View>
+                  <Icon source="chevron-right" size={18} color={theme.colors.onSurfaceVariant} />
+                </View>
+              </TouchableRipple>
+            </View>
+          ))}
+        </View>
+      </> : <Text variant="titleLarge" accessibilityRole="header">{kindLabel} · {rows.length}</Text>)}
+      {!showTransactions && rows.slice(0,limit).map(({row,title,detail,trade}) => {
         const candidate = selection(row);
         return <Row key={'id' in row?row.id:row.accountId+row.date} title={title} detail={trade ? undefined : detail}
           detailStyle={kind === 'cash' ? styles.amountSmall : undefined} selectable={!guide}>
@@ -136,9 +188,25 @@ export function Records({ db, onEdit, savedTransactionId, onDismissSave, guide, 
     </>;
   }
   return <Page scrollRef={scroll}>
-    <View accessibilityRole="tablist" accessibilityLabel={appText("recordType")}
-      onLayout={({ nativeEvent }) => setSelectorWidth(nativeEvent.layout.width)}
-      style={{ gap }}>
+    <View onLayout={({ nativeEvent }) => setSelectorWidth(nativeEvent.layout.width)} style={{ gap }}>
+      {!guide && <>
+        <View style={recordStyles.header}>
+          <Text variant="headlineLarge" accessibilityRole="header">{appText('records')}</Text>
+          {showTransactions && <PrimaryAction icon="plus" disabled={readOnly}
+            onPress={() => onEdit({ kind: 'transactions' })}>{appText('entryAddTransaction')}</PrimaryAction>}
+        </View>
+        <TouchableRipple accessibilityRole="button"
+          accessibilityLabel={appText('labelValue2', { label: appText('recordType'), value2: kindLabel })}
+          accessibilityState={{ expanded: selectorOpen }} onPress={() => setSelectorOpen(open => !open)}
+          style={[styles.touchTarget, recordStyles.selector, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outline }]}>
+          <View style={recordStyles.selectorContents}>
+            <Icon source={recordTypes[kind].icon} size={20} color={theme.colors.onSurface} />
+            <Text variant="labelLarge" style={styles.grow}>{kindLabel}</Text>
+            <Icon source={selectorOpen ? 'chevron-up' : 'chevron-down'} size={20} color={theme.colors.onSurfaceVariant} />
+          </View>
+        </TouchableRipple>
+      </>}
+      {(guide || selectorOpen) && <View accessibilityRole="tablist" accessibilityLabel={appText('recordType')} style={{ gap }}>
       {typeRows.map(row => <View key={row[0]} style={{ flexDirection: 'row', gap }}>
         {row.map(key => {
           const target = guide?.section === key && !guide.choosing;
@@ -166,8 +234,25 @@ export function Records({ db, onEdit, savedTransactionId, onDismissSave, guide, 
           </TouchableRipple>;
         })}
       </View>)}
+      </View>}
     </View>
     {kind === 'prices' ? <PriceHistory db={db} result={priceResult} onOpen={onOpenPrice}
       onPricingSettings={onPricingSettings} onOpenInstruments={() => changeSection('instruments')} /> : recordContents(kind)}
   </Page>;
 }
+
+const recordStyles = StyleSheet.create({
+  header: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: space('2') },
+  selector: { borderWidth: 1, borderRadius: signal.controlRadius, justifyContent: 'center' },
+  selectorContents: { flexDirection: 'row', alignItems: 'center', padding: space('3'), gap: space('2') },
+  ledger: { borderWidth: 1, borderRadius: signal.panelRadius, overflow: 'hidden' },
+  date: { paddingHorizontal: space('3'), paddingVertical: space('2') },
+  trade: { borderTopWidth: StyleSheet.hairlineWidth, justifyContent: 'center' },
+  tradeContents: { flexDirection: 'row', alignItems: 'center', gap: space('1'), padding: space('3') },
+  tradeDetails: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space('2') },
+  tradeIdentity: { flexGrow: 1, flexBasis: '45%' },
+  tradeValues: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexShrink: 1, gap: space('2') },
+  tradeValuesWrapped: { flexBasis: '100%', justifyContent: 'flex-start' },
+  tradeQuantity: { flexShrink: 1, alignItems: 'flex-end' },
+  tradeAction: { paddingHorizontal: space('2'), paddingVertical: space('1'), borderRadius: signal.controlRadius, textTransform: 'capitalize' },
+});
