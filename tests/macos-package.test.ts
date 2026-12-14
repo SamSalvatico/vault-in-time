@@ -42,6 +42,7 @@ test("staged production resources run the real API without checkout links or mob
     import {tmpdir} from 'node:os';
     import {join} from 'node:path';
     import {openDatabase} from '@financial-life/data/node/db';
+    import {migrations} from '@financial-life/data/migrations';
     import {createBackup} from '@financial-life/data/node/backups';
     const db = openDatabase(':memory:');
     const directory=mkdtempSync(join(tmpdir(),"packaged-access-"));
@@ -51,7 +52,7 @@ test("staged production resources run the real API without checkout links or mob
       const response = await app.inject('/api/health');
       assert.equal(response.statusCode, 200);
       assert.deepEqual(response.json(), {status:'ok'});
-      assert.equal(db.pragma('user_version', {simple:true}), 15);
+      assert.equal(db.pragma('user_version', {simple:true}), migrations.at(-1).version);
       assert.equal(createBackup(db, {staleDays:7, priceDateGapDays:7}).formatVersion, 1);
     } finally {await app.close(); db.close();rmSync(directory,{recursive:true,force:true});}
   `], { cwd: join(destination, "apps/api"), env: { PATH: "/usr/bin:/bin", NODE_ENV: "production" }, encoding: "utf8" });

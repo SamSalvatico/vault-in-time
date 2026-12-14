@@ -33,10 +33,11 @@ function issue(message: string, field?: string): never {
   throw new DomainError(message, 422, [{ field, message }]);
 }
 
-function withRowError(row: BrokerReviewRow, error: unknown) {
+function withRowError(row: BrokerReviewRow, error: unknown, errors: RowError[]) {
   if (!(error instanceof DomainError)) throw error;
   row.status = "error";
   row.message = error.errors.map(item => item.message).join(" ");
+  errors.push(...error.errors.map(item => ({ ...item, row: row.row })));
 }
 
 function instrumentKey(row: BrokerCsvRow) {
@@ -99,9 +100,11 @@ type QuoteRow = { value: Price; replacement: boolean };
 function reviewQuote(group: HoldingRow[], prices: Price[], request: BrokerImportRequest): QuoteRow | undefined {
   const first = group[0];
   const date = request.quoteDate ? parseDate(request.quoteDate, true) : first.value.date;
-  const options = group.flatMap(({ row }) => row.values.quote === undefined ? [] : [{
-    row: row.row, quote: row.values.quote, label: row.values.ticker ?? row.values.name ?? String(row.row),
-  }]);
+  const options = group.flatMap(({ row }) => {
+    const { values } = row;
+    if (values.quote === undefined || (request.format === "directa" && !values.quotation)) return [];
+    return [{ row: row.row, quote: values.quote, label: values.ticker ?? values.name ?? String(row.row) }];
+  });
   if (!options.length) return;
   const instrumentId = first.value.instrumentId;
   const saved = prices.find(price => price.instrumentId === instrumentId && price.date === date)?.quote;
@@ -121,6 +124,7 @@ function groupOpenings(
   history: ReturnType<typeof listRecords<"transactions">>,
   request: BrokerImportRequest,
   prices: Price[],
+  errors: RowError[],
 ) {
   const first = group[0];
   const combined = { ...first.value };
@@ -128,6 +132,7 @@ function groupOpenings(
     if (other.value.date !== combined.date) {
       other.row.status = "error";
       other.row.message = "Select one opening date for this instrument and account.";
+      errors.push({ row: other.row.row, field: "date", message: other.row.message });
       continue;
     }
     combined.quantity = new Decimal(combined.quantity).plus(other.value.quantity).toString();
@@ -201,6 +206,7 @@ export function prepareBrokerImport(db: Database.Database, request: BrokerImport
   const excluded = new Set(request.excludedRows ?? []);
   const pending = new Map<string, Instrument>();
   const instrumentOnly = new Set<string>();
+  const claimedIsins = new Map<string, string>();
   const holdings = new Map<string, HoldingRow[]>();
   const pool: TradeMatch[] = transactions.map(value => ({ id: value.id, value }));
   const trades: TradeRow[] = [];
@@ -217,6 +223,7 @@ export function prepareBrokerImport(db: Database.Database, request: BrokerImport
     if (values.errors.length) {
       row.status = "error";
       row.message = values.errors.map(error => error.message).join(" ");
+      errors.push(...values.errors);
       continue;
     }
     if (!account && parsed.kind !== "instruments") continue;
@@ -225,6 +232,13 @@ export function prepareBrokerImport(db: Database.Database, request: BrokerImport
       const instrument = resolveInstrument(db, row, key, request, instruments, pending);
       if (!instrument) continue;
       row.instrumentName = instrument.name;
+      const sourceIsin = isinKey(values.isin);
+      if (sourceIsin) {
+        const claim = claimedIsins.get(instrument.id);
+        if (claim && claim !== sourceIsin)
+          issue("This instrument is already matched to a different source ISIN in this import.", "instrument");
+        claimedIsins.set(instrument.id, sourceIsin);
+      }
       if (parsed.kind === "instruments") {
         if (instruments.includes(instrument) || instrumentOnly.has(instrument.id)) {
           row.status = "already-recorded";
@@ -272,7 +286,7 @@ export function prepareBrokerImport(db: Database.Database, request: BrokerImport
         pool.push({ id: `source-row-${row.row}`, sourceRow: row.row, value: trade });
       }
     } catch (error) {
-      withRowError(row, error);
+      withRowError(row, error, errors);
     }
   }
 
@@ -281,11 +295,11 @@ export function prepareBrokerImport(db: Database.Database, request: BrokerImport
   for (const [instrumentId, group] of holdings) {
     try {
       const result = groupOpenings(group, openings.find(o => o.accountId === account?.id && o.instrumentId === instrumentId),
-        transactions.filter(t => t.accountId === account?.id && t.instrumentId === instrumentId), request, prices);
+        transactions.filter(t => t.accountId === account?.id && t.instrumentId === instrumentId), request, prices, errors);
       if (result.opening) createOpenings.push(result.opening);
       if (result.quote) saveQuotes.push(result.quote);
     } catch (error) {
-      withRowError(group[0].row, error);
+      withRowError(group[0].row, error, errors);
     }
   }
   if (trades.length) {
@@ -295,11 +309,9 @@ export function prepareBrokerImport(db: Database.Database, request: BrokerImport
       if (row) {
         row.status = "error";
         row.message = error.message;
-      } else errors.push(error);
+      }
+      errors.push({ ...error, row: row?.row });
     }
-  }
-  for (const row of rows) {
-    if (row.status === "error") errors.push({ row: row.row, message: row.message ?? "Correct this row.", field: row.values.errors[0]?.field });
   }
   const acceptedTrades = trades.filter(trade => trade.row.status === "new").map(trade => trade.value);
   const usedInstruments = new Set([
@@ -309,9 +321,13 @@ export function prepareBrokerImport(db: Database.Database, request: BrokerImport
     ...saveQuotes.map(row => row.value.instrumentId),
   ]);
   const createInstruments = [...pending.values()].filter(i => usedInstruments.has(i.id));
+  const priceKey = (row: Pick<Price, "instrumentId" | "date">) => JSON.stringify([row.instrumentId, row.date]);
+  const existingPriceKeys = new Set(prices.map(priceKey));
+  // Saving transactions creates the first observation per instrument and date.
+  const tradePriceKeys = new Set(acceptedTrades.map(priceKey).filter(key => !existingPriceKeys.has(key)));
   const counts: BrokerImportCounts = {
     instruments: createInstruments.length, openingPositions: createOpenings.length, transactions: acceptedTrades.length,
-    prices: saveQuotes.filter(quote => !quote.replacement).length, priceReplacements: saveQuotes.filter(quote => quote.replacement).length,
+    prices: tradePriceKeys.size + saveQuotes.filter(quote => !quote.replacement).length, priceReplacements: saveQuotes.filter(quote => quote.replacement).length,
   };
   const skipped = rows.filter(row => row.status !== "new" && row.status !== "merged" && !blocking.has(row.status)).length;
   const preview: BrokerImportPreview = {

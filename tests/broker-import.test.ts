@@ -127,10 +127,111 @@ test("saved custom formats contain only reusable mapping and work across account
     } });
     assert.equal(result.statusCode, 201, result.body);
     assert.equal(result.json().counts.transactions, 1);
+    assert.equal(result.json().counts.prices, broker.id === account.id ? 1 : 0);
   }
   assert.equal(listRecords(db, "instruments").length, 1);
   assert.equal(listRecords(db, "transactions").length, 2);
   assert.equal(createBackup(db, { staleDays: 7, priceDateGapDays: 7 }).data.broker_import_formats.length, 1);
   assert.equal((await inject({ method: "DELETE", url: `/api/import-formats/${saved.id}` })).statusCode, 204);
   assert.deepEqual((await inject({ method: "GET", url: "/api/import-formats" })).json(), []);
+});
+
+test("combined review keeps saved quotes by default and binds replacement to the reviewed observation", t => {
+  const { db, account } = setup(t);
+  const instrument = createMetadata(db, "instruments", {
+    name: "Tracked ETF", isin: "IT0000000063", assetType: "etf", quotation: "per-unit",
+  });
+  const date = "2026-12-12";
+  const price = { instrumentId: instrument.id, date, quote: "1" };
+  saveBatch(db, { kind: "prices", rows: [price] });
+  const initial: BrokerImportRequest = { kind: "broker", csv, format: "directa", accountId: account.id, openingDate: date };
+  const draft = previewImport(db, initial);
+  const request = { ...initial, excludedRows: draft.rows.filter(row => row.values.isin !== instrument.isin).map(row => row.row) };
+  const review = previewImport(db, request);
+  const quote = review.rows.find(row => row.quoteReview)?.quoteReview;
+  assert.ok(quote);
+  assert.equal(quote.saved, "1");
+  assert.equal(review.counts.priceReplacements, 0);
+  assert.equal(quote.selection, "keep");
+
+  const replace = { ...request, quotes: { [quote.key]: String(quote.options[0].row) } };
+  const planned = previewImport(db, replace);
+  assert.equal(planned.counts.priceReplacements, 1);
+  db.prepare("UPDATE prices SET quote='2' WHERE instrument_id=?").run(instrument.id);
+  assert.throws(() => commitImport(db, { ...replace, reviewToken: planned.reviewToken, importId: "stale-price" }), { code: "review_required" });
+  assert.equal(listRecords(db, "openingPositions").length, 0);
+  assert.equal(listRecords(db, "prices")[0].quote, "2");
+});
+
+test("a failed final write rolls back broker instruments, positions, and receipts", t => {
+  const { db, account } = setup(t);
+  const source: BrokerImportRequest = {
+    kind: "broker",
+    format: {
+      kind: "openingPositions", delimiter: ";", headerRow: 1,
+      headerSignature: ["name", "asset", "convention", "quantity", "cost"],
+      dateFormat: "YYYY-MM-DD", decimalSeparator: ",",
+      columns: { name: "name", assetType: "asset", quotation: "convention", quantity: "quantity", remainingCost: "cost" },
+    },
+    accountId: account.id,
+    openingDate: "2026-12-12",
+    csv: "Name;Asset;Convention;Quantity;Cost\nFirst;etf;per-unit;3;0\nSecond;etf;per-unit;1,5;12,34",
+  };
+  const review = previewImport(db, source);
+  assert.equal(review.canSave, true);
+  assert.equal(review.counts.openingPositions, 2);
+  assert.equal(review.counts.instruments, 2);
+  db.exec(`CREATE TRIGGER reject_second_opening BEFORE INSERT ON opening_positions
+    WHEN NEW.remaining_cost='12.34' BEGIN SELECT RAISE(ABORT, 'rejected opening'); END;`);
+  const request = { ...source, importId: "atomic-position", reviewToken: review.reviewToken };
+  assert.throws(() => commitImport(db, request), /rejected opening/);
+  assert.equal(listRecords(db, "instruments").length, 0);
+  assert.equal(listRecords(db, "openingPositions").length, 0);
+  db.exec("DROP TRIGGER reject_second_opening");
+  assert.equal(commitImport(db, request).counts?.openingPositions, 2);
+  assert.ok(listRecords(db, "openingPositions").some(opening => opening.remainingCost === "0"));
+});
+
+test("an inconsistent Directa market value allows the opening and withholds the reported quote", t => {
+  const { db, account } = setup(t);
+  const instrument = createMetadata(db, "instruments", {
+    name: "Tracked ETF", isin: "IT0000000014", assetType: "etf", quotation: "per-unit",
+  });
+  const request: BrokerImportRequest = {
+    kind: "broker", csv: csv.replace(";15,03;0,2;", ";300;0,2;"), format: "directa",
+    accountId: account.id, openingDate: "2026-12-12",
+  };
+  const draft = previewImport(db, request);
+  request.excludedRows = draft.rows.filter(row => row.values.isin !== instrument.isin).map(row => row.row);
+  const preview = previewImport(db, request);
+  const row = preview.rows.find(row => row.values.isin === instrument.isin);
+  assert.equal(row?.values.quote, "300");
+  assert.equal(row?.quoteReview, undefined);
+  assert.equal(preview.canSave, true);
+  assert.equal(preview.counts.openingPositions, 1);
+});
+
+test("two source ISINs cannot be combined into one instrument without an ISIN", t => {
+  const { db, account } = setup(t);
+  const instrument = createMetadata(db, "instruments", { name: "Fund", assetType: "etf", quotation: "per-unit" });
+  const request: BrokerImportRequest = {
+    kind: "broker", csv: "ISIN;Quantity;Cost\nIT0000000014;1;100\nIT0000000022;2;200",
+    format: {
+      kind: "openingPositions", delimiter: ";", headerRow: 1, headerSignature: ["isin", "quantity", "cost"],
+      dateFormat: "YYYY-MM-DD", decimalSeparator: ",",
+      columns: { isin: "ISIN", quantity: "Quantity", remainingCost: "Cost" },
+    },
+    accountId: account.id, openingDate: "2026-12-12",
+    instruments: {
+      "isin:IT0000000014": { matchId: instrument.id },
+      "isin:IT0000000022": { matchId: instrument.id },
+    },
+  };
+  const reviewed = previewImport(db, request);
+  assert.equal(reviewed.canSave, false);
+  assert.equal(reviewed.rows[1].status, "error");
+  assert.match(reviewed.rows[1].message ?? "", /different source ISIN/i);
+  const corrected = previewImport(db, { ...request, excludedRows: [2] });
+  assert.equal(corrected.canSave, true);
+  assert.equal(corrected.counts.openingPositions, 1);
 });

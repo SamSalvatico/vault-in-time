@@ -45,3 +45,38 @@ CREATE TRIGGER review_opening_positions_delete AFTER DELETE ON opening_positions
   )
  );
 END;
+
+-- Keep receipt reviews flagged after a relevant quantity or date correction.
+CREATE TRIGGER bond_opening_quantity_insert AFTER INSERT ON opening_positions BEGIN
+ UPDATE bond_receipts SET needs_review=1
+ WHERE status<>'unconfirmed' AND quantity_override IS NULL AND (
+  (account_id=NEW.account_id AND payment_id IN (
+   SELECT id FROM bond_payments WHERE instrument_id=NEW.instrument_id
+    AND NEW.date<=MIN(COALESCE(reference_date,date(date,'-1 day')),bond_receipts.quantity_date)
+  ))
+ );
+END;
+
+CREATE TRIGGER bond_opening_quantity_update AFTER UPDATE ON opening_positions WHEN OLD.quantity IS NOT NEW.quantity OR OLD.date IS NOT NEW.date OR OLD.account_id IS NOT NEW.account_id OR OLD.instrument_id IS NOT NEW.instrument_id BEGIN
+ UPDATE bond_receipts SET needs_review=1
+ WHERE status<>'unconfirmed' AND quantity_override IS NULL AND (
+  (account_id=OLD.account_id AND payment_id IN (
+   SELECT id FROM bond_payments WHERE instrument_id=OLD.instrument_id
+    AND OLD.date<=MIN(COALESCE(reference_date,date(date,'-1 day')),bond_receipts.quantity_date)
+  )) OR
+  (account_id=NEW.account_id AND payment_id IN (
+   SELECT id FROM bond_payments WHERE instrument_id=NEW.instrument_id
+    AND NEW.date<=MIN(COALESCE(reference_date,date(date,'-1 day')),bond_receipts.quantity_date)
+  ))
+ );
+END;
+
+CREATE TRIGGER bond_opening_quantity_delete BEFORE DELETE ON opening_positions BEGIN
+ UPDATE bond_receipts SET needs_review=1
+ WHERE status<>'unconfirmed' AND quantity_override IS NULL AND (
+  (account_id=OLD.account_id AND payment_id IN (
+   SELECT id FROM bond_payments WHERE instrument_id=OLD.instrument_id
+    AND OLD.date<=MIN(COALESCE(reference_date,date(date,'-1 day')),bond_receipts.quantity_date)
+  ))
+ );
+END;

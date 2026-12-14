@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { openDatabase } from "@financial-life/data/node/db";
-import { bondCalendar, saveBondPayment } from "@financial-life/data/portable/bonds";
+import { bondCalendar, saveBondPayment, saveBondReceipt } from "@financial-life/data/portable/bonds";
 import { mutateRecord, saveManualTransaction, saveOpeningPosition } from "@financial-life/data/portable/records";
 import {
   comparePeriod,
@@ -126,4 +126,17 @@ test("monthly quantity checks invalidate a decision when the opening date change
   }, options);
   mutateRecord(db, "openingPositions", ["a", "i"], { date: "2026-10-09" });
   assert.equal(review().checks.find(check => check.key === "quantities")?.needsReview, true);
+});
+
+test("bond receipts stay flagged after an opening correction is reverted", t => {
+  const { db, opening } = setup(t);
+  opening("b", "1000", "980");
+  const payment = saveBondPayment(db, { instrumentId: "b", date: from, paymentType: "coupon", amount: "2" });
+  saveBondReceipt(db, payment.id, "a", { status: "not-expected", note: "Inspected" }, saleDate);
+  const review = () => bondCalendar(db, { today: saleDate, from: openingDate, to }).rows.find(row => row.paymentId === payment.id);
+  assert.equal(review()?.needsReview, false);
+  mutateRecord(db, "openingPositions", ["a", "b"], { quantity: "2000" });
+  assert.equal(review()?.needsReview, true);
+  mutateRecord(db, "openingPositions", ["a", "b"], { quantity: "1000" });
+  assert.equal(review()?.needsReview, true);
 });
