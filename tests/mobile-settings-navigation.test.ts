@@ -260,8 +260,9 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     await act(async () => assert.equal(hardwareBack?.(), true));
 
     await act(async () => { tree.root.findByType('BottomBar').props.onTabPress({ route: routes[0] }); });
-    assert.equal(title(), 'Overview');
-    await act(async () => { tree.root.findByType('Overview').props.onOpenSync(); });
+    const overview = tree.root.findByType('Overview');
+    assert.equal(overview.props.active, true);
+    await act(async () => { overview.props.onOpenSync(); });
     assert.equal(title(), 'Google Drive sync');
     assert.equal(setting('Automatic sync').props.value, false);
     await act(async () => { setting('Automatic sync').props.onValueChange(true); });

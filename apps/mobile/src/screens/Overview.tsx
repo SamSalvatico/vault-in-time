@@ -1,7 +1,7 @@
 import { formatDate, formatMoney } from "@financial-life/i18n";
 import { AppLanguageControl, useAppLanguage } from "../AppLanguage";
 import { useEffect, useMemo, useState } from 'react';
-import { BackHandler, Image, View } from 'react-native';
+import { BackHandler, View } from 'react-native';
 import { Text, Button, Divider, IconButton, useTheme } from 'react-native-paper';
 import type { Database } from '@financial-life/data/database';
 import { portfolioOverviewAt, wealthSeries } from '@financial-life/data/portable/reports';
@@ -11,7 +11,7 @@ import { today } from '../storage';
 import { confirm, Page, Section, Notice, Field, PrimaryAction, styles, ErrorMessage, EmptyState } from '../components';
 import { canStartGuide, readGuideDraft } from '../guide-draft';
 import { historyStart, type HistoryPeriod } from '../overview-data';
-import { AllocationChart, HistoryChart } from '../OverviewCharts';
+import { AllocationMix, AllocationRows, HistoryChart } from '../OverviewCharts';
 import { PortfolioDetails, type PortfolioActions } from './PortfolioDetails';
 import { SetupRecoveryActions } from './Welcome';
 import { signal, space } from '../theme';
@@ -26,7 +26,13 @@ type OverviewWalkthrough = {
   onAddCash: () => void;
 };
 
-const summaryMoney = (language: import("@financial-life/i18n").AppLanguage, value: string | null) => formatMoney(language, value).replace(' EUR', '\u00a0EUR');
+const historyPeriods = [
+  { value: '1M', count: 1, unit: 'month' },
+  { value: '3M', count: 3, unit: 'month' },
+  { value: '6M', count: 6, unit: 'month' },
+  { value: '1Y', count: 1, unit: 'year' },
+  { value: 'All' },
+] as const;
 
 export function Overview({
   db, revision, active, syncBlocked, date, onDateChange,
@@ -48,6 +54,7 @@ export function Overview({
   const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value, appLanguage === "it" ? "Sconosciuto" : "Unknown");
   const [dateOpen, setDateOpen] = useState(false);
   const [period, setPeriod] = useState<HistoryPeriod>('3M');
+  const [historyDetailsOpen, setHistoryDetailsOpen] = useState(false);
   const [details, setDetails] = useState<{ exposure?: string } | null>(null);
   const theme = useTheme();
   const data = useMemo(() => {
@@ -66,17 +73,23 @@ export function Overview({
     });
     return () => subscription.remove();
   }, [active, details]);
+  const title = <Text variant="headlineLarge" accessibilityRole="header">{appText('overview')}</Text>;
   // Keep the date field mounted while the user types an incomplete date.
-  const dateControls = <View style={{ gap: 12 }}>
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-      <Button mode="outlined" icon="calendar-outline" onPress={() => setDateOpen(!dateOpen)} accessibilityLabel={appText("valuationDateDateChangeDate", { date: formatDate(appLanguage, date) })} accessibilityState={{ expanded: dateOpen }} contentStyle={{ minHeight: 48 }}>{formatDate(appLanguage, date)}</Button>
-      <IconButton
-        icon={syncBlocked ? 'sync-alert' : 'sync'}
-        iconColor={syncBlocked ? theme.colors.error : theme.colors.onSurfaceVariant}
-        accessibilityLabel={syncBlocked ? appText("googleDriveSyncNeedsAttention") : appText("openGoogleDriveSync")}
-        onPress={onOpenSync}
-        style={{ width: 48, height: 48, margin: 0 }}
-      />
+  const dateControls = <View style={{ gap: space('2') }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: space('2') }}>
+      {title}
+      <View style={[styles.row, { marginLeft: 'auto', justifyContent: 'flex-end' }]}>
+        <Button mode="outlined" icon="calendar-outline" compact onPress={() => setDateOpen(!dateOpen)}
+          accessibilityLabel={appText("valuationDateDateChangeDate", { date: formatDate(appLanguage, date) })} accessibilityState={{ expanded: dateOpen }}
+          labelStyle={{ fontFamily: signal.figureFont }} contentStyle={styles.touchTarget}>{formatDate(appLanguage, date)}</Button>
+        <IconButton
+          icon={syncBlocked ? 'sync-alert' : 'sync'}
+          iconColor={syncBlocked ? theme.colors.error : theme.colors.onSurfaceVariant}
+          accessibilityLabel={syncBlocked ? appText("googleDriveSyncNeedsAttention") : appText("openGoogleDriveSync")}
+          onPress={onOpenSync}
+          style={{ width: 48, height: 48, margin: 0 }}
+        />
+      </View>
     </View>
     {dateOpen && <Field label={appText("valuationDateYyyyMmDd")} value={date} onChange={onDateChange} date="required" />}
   </View>;
@@ -122,7 +135,7 @@ export function Overview({
   if (state === 'setup') {
     const canStart = canStartGuide(db);
     return <Page>
-      {!canStart && dateControls}
+      {canStart ? title : dateControls}
       <EmptyState title={appText("noPortfolioRecordsYet")} afterTitle={<AppLanguageControl/>}
         description={appText("mobileOverviewEmptyHelp")}>
         {(draft || canStart) && <PrimaryAction icon="compass-outline" onPress={onOpenGuide}>
@@ -151,50 +164,66 @@ export function Overview({
   if (details) return <PortfolioDetails key={details.exposure ?? 'all'} report={report} syncBlocked={syncBlocked} exposure={details.exposure} onClearFilter={() => setDetails({})} onBack={() => setDetails(null)} {...actions} />;
   const groups = allocationGroups(report, 'exposure');
   const incomplete = state === 'incomplete';
+  const periodLabel = (option: typeof historyPeriods[number], unitDisplay: 'short' | 'long') => option.value === 'All'
+    ? appText(unitDisplay === 'short' ? 'allHistory' : 'allRecordedHistory')
+    : new Intl.NumberFormat(appLanguage === 'it' ? 'it-IT' : 'en-GB', { style: 'unit', unit: option.unit, unitDisplay }).format(option.count);
   return <Page>
     {dateControls}
     {continueGuide}
-    <View style={[styles.panel, { backgroundColor: signal.graphite, padding: space('5'), gap: space('3') }]}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Text variant="titleMedium" accessibilityRole="header" style={{ flex: 1, color: signal.onGraphite }}>{appText("trackedFinancialAssets")}</Text>
-        <Image source={require('../../assets/brand/vault-in-time-symbol-white.png')} accessible={false} resizeMode="contain" style={{ width: 32, height: 32 }} />
+    <View style={[styles.panel, { backgroundColor: signal.graphite, padding: space('4'), gap: space('2') }]}>
+      <View style={{ gap: space('1') }}>
+        <Text variant="titleSmall" accessibilityRole="header" style={{ color: signal.navigationText }}>{appText("trackedFinancialAssets")}</Text>
+        {incomplete && <Text style={{ color: signal.navigationText }}>{appText("knownSubtotal")}</Text>}
+        <Text selectable variant="displayLarge" style={{ color: signal.yellow, fontFamily: signal.figureFont, fontWeight: '600' }}>
+          {money(incomplete ? report.knownSubtotal : report.total)}
+        </Text>
+        {incomplete && <Text accessibilityRole="alert" style={{ color: signal.warningOnGraphite }}>{appText("valuationIncomplete")}</Text>}
       </View>
-      <View style={{ gap: 4 }}>
-        {incomplete && <>
-          <Text accessibilityRole="alert" style={{ color: signal.warningOnGraphite }}>{appText("valuationIncomplete")}</Text>
-          <Text style={{ color: signal.navigationText }}>{appText("knownSubtotal")}</Text>
-        </>}
-        <Text selectable style={[styles.amountLarge, { color: signal.yellow }]}>{summaryMoney(appLanguage, incomplete ? report.knownSubtotal : report.total)}</Text>
-      </View>
+      {groups.length > 0 && <AllocationMix groups={groups} complete={report.complete} />}
       <Divider style={{ backgroundColor: signal.onGraphite, opacity: 0.15 }} />
-      <View style={{ gap: 8 }}>
-        {([['cash', report.cashValue], ['investments', report.investmentValue]] as const).map(([label, value]) => (
-          <View key={label} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-            <Text variant="bodyMedium" style={{ color: signal.navigationText }}>{appText(label)}</Text>
-            <Text selectable variant="titleSmall" style={[styles.amount, { color: signal.onGraphite }]}>{summaryMoney(appLanguage, value)}</Text>
-          </View>
-        ))}
+      <View style={[styles.row, { justifyContent: 'space-between' }]}>
+        <Text variant="bodySmall" style={{ color: signal.navigationText }}>{appText("updateMissingCount", { count: valuationUpdateGroups(report).missingCount })}</Text>
+        <PrimaryAction onPress={() => onUpdateValues(report.date)} style={{ marginLeft: 'auto' }}>{appText("updateValues")}</PrimaryAction>
       </View>
     </View>
-    <Notice>{appText("updateMissingCount", { count: valuationUpdateGroups(report).missingCount })}</Notice>
-    <PrimaryAction onPress={() => onUpdateValues(report.date)}>{appText("updateValues")}</PrimaryAction>
-    <Notice>{appText("valuesUseObservationsDatedOnOrBeforeDate", { date: formatDate(appLanguage, date) })}</Notice>
-    {groups.length > 0 && <Section title={appText("allocationByExposure")}>
-      <AllocationChart groups={groups} complete={report.complete} onSelect={exposure => setDetails({ exposure })} />
-    </Section>}
-    {points.length > 0 && <Section title={appText("assetsOverTime")}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {(['1M', '3M', '6M', '1Y', 'All'] as const).map(value => <Button key={value} compact mode={period === value ? 'contained-tonal' : 'outlined'} onPress={() => setPeriod(value)} accessibilityLabel={appText("showValue1", { value1: value === 'All' ? 'all recorded history' : value + ' history' })} accessibilityState={{ selected: period === value }} contentStyle={{ minHeight: 48 }} style={{ minWidth: 48 }}>{value}</Button>)}
+    {points.length > 0 && <View style={[styles.panel, { padding: space('4'), gap: space('2'), backgroundColor: theme.colors.surface,
+      borderWidth: 1, borderColor: theme.colors.outlineVariant }]}>
+      <View style={[styles.row, { justifyContent: 'space-between' }]}>
+        <Text variant="titleLarge" accessibilityRole="header">{appText('assetsOverTime')}</Text>
+        <Button mode="text" icon={historyDetailsOpen ? 'chevron-up' : 'chevron-down'} compact onPress={() => setHistoryDetailsOpen(open => !open)}
+          accessibilityLabel={appText(historyDetailsOpen ? 'hideHistoryDetails' : 'showHistoryDetails')}
+          accessibilityState={{ expanded: historyDetailsOpen }} contentStyle={styles.touchTarget}>
+          {appText('historyPeriodDetails', { period: periodLabel(historyPeriods.find(option => option.value === period)!, 'long') })}
+        </Button>
       </View>
-      <View style={[styles.panel, { padding: space('4'), backgroundColor: theme.colors.surface }]}>
-        <HistoryChart key={period + date} points={points} />
-      </View>
-    </Section>}
-    <View style={{ gap: 4, marginTop: 12 }}>
-      <Text variant="titleMedium">{appText("unrealizedProfitLoss")}</Text>
+      {historyDetailsOpen && <View style={styles.row}>
+        {historyPeriods.map(option => <Button key={option.value} compact mode={period === option.value ? 'contained-tonal' : 'outlined'}
+          onPress={() => setPeriod(option.value)} accessibilityLabel={period === option.value
+            ? appText('historySelectedPeriod', { period: periodLabel(option, 'long') })
+            : appText('showValue1', { value1: periodLabel(option, 'long') })}
+          accessibilityState={{ selected: period === option.value }} contentStyle={styles.touchTarget} style={{ minWidth: 48 }}>
+          {periodLabel(option, 'short')}
+        </Button>)}
+      </View>}
+      <HistoryChart key={period + date} points={points} detailsOpen={historyDetailsOpen} />
+    </View>}
+    <View style={{ gap: space('1') }}>
+      <Text variant="titleMedium" accessibilityRole="header">{appText("unrealizedProfitLoss")}</Text>
       <Text selectable style={styles.amountLarge}>{money(report.unrealizedProfitLoss)}</Text>
-      <Notice>{appText("remainingHoldingsExcludesIncomeSaleFeesAndTaxes")}</Notice>
+      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{appText("remainingHoldingsExcludesIncomeSaleFeesAndTaxes")}</Text>
     </View>
     <Button mode="outlined" icon="format-list-bulleted" onPress={() => setDetails({})} contentStyle={{ minHeight: 48 }}>{appText("portfolioDetails")}</Button>
+    <Notice>{appText("valuesUseObservationsDatedOnOrBeforeDate", { date: formatDate(appLanguage, date) })}</Notice>
+    <View style={[styles.row, { justifyContent: 'space-between' }]}>
+      {([['cash', report.cashValue], ['investments', report.investmentValue]] as const).map(([label, value]) => (
+        <View key={label} style={{ gap: space('1') }}>
+          <Text variant="labelLarge">{appText(label)}</Text>
+          <Text selectable style={styles.amount}>{money(value)}</Text>
+        </View>
+      ))}
+    </View>
+    {groups.length > 0 && <Section title={appText("allocationByExposure")}>
+      <AllocationRows groups={groups} onSelect={exposure => setDetails({ exposure })} />
+    </Section>}
   </Page>;
 }

@@ -69,7 +69,7 @@ function load(screen: string, modules: Record<string, unknown> = {}, cache = new
     'guide-portfolio': guidePortfolio,
     forms: forms,
     'overview-data': overviewData,
-    OverviewCharts: { AllocationChart: 'AllocationChart', HistoryChart: 'HistoryChart' },
+    OverviewCharts: { AllocationRows: 'AllocationRows', AllocationMix: 'AllocationMix', HistoryChart: 'HistoryChart' },
     PortfolioDetails: { PortfolioDetails: 'PortfolioDetails' },
     theme: { signal: {}, space: () => 0, ledgerTheme: () => ({}) },
     errors: { ErrorMessage: (error: Error) => error.message },
