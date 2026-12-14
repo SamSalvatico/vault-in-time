@@ -16,6 +16,7 @@ import { initializeReplica } from '@financial-life/sync/local';
 import { initializeGuideDraft, readGuideDraft, writeGuideDraft, type GuideDraft } from './guide-draft';
 import { keepGuide, previewGuide } from './guide-portfolio';
 const config={staleDays:7,priceDateGapDays:7};
+const fixtureData={...fixture.backup.data,opening_positions:[],broker_import_formats:[]};
 function equal(actual:unknown,expected:unknown,label:string){if(checksum({value:actual})!==checksum({value:expected}))throw new Error(label+' differs');}
 function expectThrow(operation:()=>unknown,label:string){try{operation();}catch{return;}throw new Error(label+' did not reject');}
 function checkGuide() {
@@ -55,7 +56,7 @@ function checkDatabaseEncryption() {
   try {
     const migrated = openLocalDatabase(name);
     try {
-      equal(backups.createBackup(migrated, config).data, fixture.backup.data, 'encrypted database data');
+      equal(backups.createBackup(migrated, config).data, fixtureData, 'encrypted database data');
       const recovery = migrated.prepare('SELECT backup_json FROM backup_recovery WHERE singleton=1').get() as { backup_json: string };
       if (!recovery?.backup_json.includes('Fictional previous record')) throw new Error('The previous recovery copy is missing.');
     } finally { migrated.close(); }
@@ -66,7 +67,7 @@ function checkDatabaseEncryption() {
     try { expectThrow(() => withoutKey.getFirstSync('SELECT name FROM accounts LIMIT 1'), 'encrypted read without key'); }
     finally { withoutKey.closeSync(); }
     const reopened = openLocalDatabase(name);
-    try { equal(backups.createBackup(reopened, config).data, fixture.backup.data, 'encrypted database after reopen'); }
+    try { equal(backups.createBackup(reopened, config).data, fixtureData, 'encrypted database after reopen'); }
     finally { reopened.close(); }
   } finally {
     for (const filename of [name, encrypted])
@@ -96,7 +97,7 @@ async function checks(phase:string,log:(message:string)=>void){
     await nativeSyncChecks(log);
     const preview=backups.previewRestore(db,fixture.backup,config);
     backups.restoreBackup(db,fixture.backup,config,preview.token,'native-'+Date.now());
-    equal(backups.createBackup(db,config).data,fixture.backup.data,'complete portable table import');
+    equal(backups.createBackup(db,config).data,fixtureData,'complete portable table import');
     equal(holdingsAt(db,'2026-10-31',{includeCash:true}),fixture.report,'desktop holdings parity');
     log('PASS: actual Expo SQLite matches desktop financial report and all portable tables');
     const a=createMetadata(db,'accounts',{name:'Phone offline account',institution:'Example',kind:'broker',holdsCash:true});

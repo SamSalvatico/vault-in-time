@@ -1,3 +1,4 @@
+import { validateCustomBrokerFormat } from "@financial-life/domain/broker-import";
 import { bondCalendar } from './bonds.ts';
 import { validateSavedEvidence } from './backup-evidence.ts';
 import type { Database } from "../database.ts";
@@ -5,7 +6,7 @@ import { randomUUID, sha256 } from "./crypto.ts";
 import { assetTypes, DomainError } from '@financial-life/domain/contracts';
 import type { BackupConfiguration, BackupRow, BackupSummary, BackupStatus, PortableBackup, RestoreOperation, RestorePreview, RestoreWarning } from '../backups.ts';
 import { parseDate } from '@financial-life/domain/input';
-import { checkHistories, listRecords, normalizeEntryRow, normalizeMetadata } from './records.ts';
+import { checkHistories, listRecords, normalizeEntryRow, normalizeMetadata, normalizeOpeningPosition } from './records.ts';
 import { listIncome, normalizeIncome } from './income.ts';
 import { cashChange, listCashAdjustments } from './cash.ts';
 import { Decimal } from '@financial-life/domain/finance';
@@ -13,10 +14,13 @@ import { normalizeSaleTaxRate } from '@financial-life/domain/sale-tax';
 import { validateTargets } from '@financial-life/domain/planning';
 import { reviewStatusLabels } from '@financial-life/domain/reviews';
 import { monthlyReview } from './reviews.ts';
-const legacyTables = ['accounts','instruments','transactions','prices','cash_snapshots','import_receipts','eodhd_results','eodhd_receipts','cash_adjustments','manual_save_receipts','income','allocation_configuration','bond_payments','bond_receipts','bond_actual_links','monthly_reviews','review_accounts','review_checks','review_versions','review_dependencies'] as const;
+const identityTables = ['accounts','instruments'] as const;
+const legacyTables = ['transactions','prices','cash_snapshots','import_receipts','eodhd_results','eodhd_receipts','cash_adjustments','manual_save_receipts','income','allocation_configuration','bond_payments','bond_receipts','bond_actual_links','monthly_reviews','review_accounts','review_checks','review_versions','review_dependencies'] as const;
 const saleTaxTables = ['sale_tax_default_rates', 'sale_tax_instrument_overrides'] as const;
+const openingTables = ['opening_positions'] as const;
+const importFormatTables = ['broker_import_formats'] as const;
 const disposalTaxTables = ['instrument_tax_settings', 'tax_residence'] as const;
-export const portableTables = [...legacyTables, ...saleTaxTables, ...disposalTaxTables] as const;
+export const portableTables = [...identityTables, ...openingTables, ...legacyTables, ...saleTaxTables, ...disposalTaxTables, ...importFormatTables] as const;
 const fail=(message:string):never=>{throw new DomainError('Backup: '+message,422,undefined,'invalid_backup');};
 function object(value:unknown):Record<string,any>{if(!value||typeof value!=='object'||Array.isArray(value))return fail('expected an object');return value as Record<string,any>;}
 function canonical(value:unknown):string {if(value===null||typeof value!=='object')return JSON.stringify(value);if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical((value as any)[k])).join(',')+'}';}
@@ -38,8 +42,8 @@ const hash=(v:unknown)=>sha256(canonical(v));
 function rows(db:Database){return Object.fromEntries(portableTables.map(t=>{const columns=db.pragma(`table_info(${t})`) as {name:string}[];return [t,db.prepare(`SELECT * FROM ${t} ORDER BY ${columns.map(c=>c.name).join(',')}`).all() as BackupRow[]];}));}
 function summary(b:PortableBackup):BackupSummary{return {createdAt:b.createdAt,applicationVersion:b.applicationVersion,counts:Object.fromEntries(portableTables.map(t=>[t,b.data[t].length]))};}
 function insertRows(db:Database,data:PortableBackup['data']){for(const t of portableTables){const cols=(db.pragma(`table_info(${t})`) as {name:string}[]).map(c=>c.name);const insert=db.prepare(`INSERT INTO ${t}(${cols.join(',')}) VALUES(${cols.map(()=>'?').join(',')})`);for(const row of data[t])insert.run(...cols.map(c=>row[c]));}}
-const dateKeys=new Set(['date','tracking_start','tracking_end','reference_date','quantity_date','from_date','to_date','trackingStart','trackingEnd','referenceDate','effectiveDate','effective_date','comparisonDate','balanceDate','issueDate','sourceDate','priceDate','from','to','today']);
-const amountKeys=new Set(['amount','balance','quantity','quote','fee','actual_total','actualTotal','grossDisposalProceeds','gross_disposal_proceeds','quantity_override','quantityOverride','derivedQuantity','gross','recorded','statement','difference','snapshotDifference','actualNet','known','remainingCost','averageCost','value','purchaseCost','total','investmentValue','cashValue','knownSubtotal','unrealizedProfitLoss']);
+const dateKeys=new Set(['date','firstTrackedDate','tracking_start','tracking_end','reference_date','quantity_date','from_date','to_date','trackingStart','trackingEnd','referenceDate','effectiveDate','effective_date','comparisonDate','balanceDate','issueDate','sourceDate','priceDate','from','to','today']);
+const amountKeys=new Set(['amount','balance','quantity','quote','fee','remaining_cost','actual_total','actualTotal','grossDisposalProceeds','gross_disposal_proceeds','quantity_override','quantityOverride','derivedQuantity','gross','recorded','statement','difference','snapshotDifference','actualNet','known','remainingCost','averageCost','value','purchaseCost','total','investmentValue','cashValue','knownSubtotal','unrealizedProfitLoss']);
 const boolKeys=new Set(['holdsCash','cashAdjustment','eodhdQuotationConfirmed','positionsComplete','incomeEntered','needsReview','outdated','overridden','unavailable','calculated','canComplete','combined']);
 // Historical evidence keeps deleted identities. Validate its typed values without requiring live records.
 function nested(value:unknown,key='',depth=0,checkedBasis=false):void {
@@ -58,7 +62,7 @@ function nested(value:unknown,key='',depth=0,checkedBasis=false):void {
   if('institution' in v){keys(v,['id','name','institution','kind','trackingStart','trackingEnd','holdsCash']);enumeration(v.kind,['bank','broker']);string(v.name,true);string(v.institution,true);}
   if('positionsComplete' in v){keys(v,['balanceDate','issueDate','reference','notes','cash','positions','positionsComplete','incomeEntered']);array(v.positions);string(v.reference);string(v.notes);const ids=new Set<string>();for(const p of v.positions){keys(object(p),['label','instrumentId','quantity']);string(p.label);if(p.instrumentId!==null){string(p.instrumentId,true);if(ids.has(p.instrumentId))fail('duplicate statement instrument');ids.add(p.instrumentId);}if(p.quantity!==null)decimal(p.quantity);}}
   if('assetType' in v){enumeration(v.assetType,assetTypes);enumeration(v.quotation,['per-unit','percentage']);}
-  if('account' in v&&'checks' in v){keys(v,['account','status','notApplicableReason','evidence','comparisonDate','quantities','prices','cash','income','bonds','actuals','actualNet','expectedGross','checks','snapshotHistory','sources','unavailable']);enumeration(v.status,Object.keys(reviewStatusLabels));for(const k of ['quantities','prices','income','bonds','actuals','checks','snapshotHistory'])array(v[k]);object(v.evidence);object(v.account);keys(object(v.sources),['transactions','prices','cash','instruments','payments']);for(const a of Object.values(v.sources))array(a);}
+  if('account' in v&&'checks' in v){keys(v,['account','status','notApplicableReason','evidence','comparisonDate','quantities','prices','cash','income','bonds','actuals','actualNet','expectedGross','checks','snapshotHistory','sources','unavailable']);enumeration(v.status,Object.keys(reviewStatusLabels));for(const k of ['quantities','prices','income','bonds','actuals','checks','snapshotHistory'])array(v[k]);object(v.evidence);object(v.account);keys(object(v.sources),['transactions','prices','cash','instruments','payments'],['openingPositions']);for(const a of Object.values(v.sources))array(a);}
   if('accounts' in v&&'versions' in v){keys(v,['month','from','to','today','staleDays','status','canComplete','accounts','versions','earlierExceptions']);array(v.accounts);array(v.versions);array(v.earlierExceptions);enumeration(v.status,Object.keys(reviewStatusLabels));}
   if('key' in v&&'checkedEvidence' in v){keys(v,['key','issues','fingerprint','decision','reason','checkedAt','needsReview','checkedEvidence']);enumeration(v.key,['statement','cash','quantities','prices','income','bonds']);array(v.issues);if(v.decision!==null)enumeration(v.decision,['ok','exception']);if(v.decision==='exception'&&!v.reason?.trim())fail('exception reason is required');}
   for(const [k,x]of Object.entries(v)){if((k==='id'||k.endsWith('Id'))&&x!==null)string(x,true);nested(x,k,depth+1,checkedBasis||k==='checkedEvidence');}return;
@@ -68,8 +72,12 @@ function nested(value:unknown,key='',depth=0,checkedBasis=false):void {
 function json(value:unknown){try{return JSON.parse(String(value));}catch{return fail('invalid saved JSON');}}
 function validateRows(db:Database,b:PortableBackup){
  for(const t of portableTables){const cols=db.pragma(`table_info(${t})`) as {name:string;type:string;notnull:number;pk:number}[];for(const raw of array(b.data[t])){const r=object(raw);keys(r,cols.map(c=>c.name));for(const c of cols){const v=r[c.name];if(v===null){if(c.notnull||c.pk)fail(t+'.'+c.name+' is required');continue;}if(c.type==='INTEGER'){if(!Number.isSafeInteger(v))fail(t+'.'+c.name+' must be an integer');}else string(v);if(dateKeys.has(c.name))day(v);if(c.name==='quote')quote(v);else if(amountKeys.has(c.name))decimal(v,c.name==='balance'||t==='cash_adjustments');if(c.name==='month'){if(typeof v!=='string'||!/^\d{4}-\d{2}$/.test(v))fail('invalid review month');day(v+'-01');}if(['checked_at','completed_at'].includes(c.name))timestamp(v);if(c.name==='id'||c.name.endsWith('_id')||['fingerprint','check_key','source_kind'].includes(c.name))string(v,true);}
-  for(const [key,value] of Object.entries(r))if(key.endsWith('_json')||['result','account_ids','targets'].includes(key)){const parsed=json(value);validateSavedEvidence(t,key,parsed,r);nested(parsed,'',0,t==='review_checks'&&key==='evidence_json');if(key==='account_ids'){const ids=array(parsed);if(!ids.length||ids.some(id=>typeof id!=='string'||!id)||new Set(ids).size!==ids.length)fail('invalid saved account scope');}if(key==='targets')validateTargets(parsed);if(key==='evidence_json'&&t==='review_accounts'){keys(object(parsed),['balanceDate','issueDate','reference','notes','cash','positions','positionsComplete','incomeEntered']);if(parsed.balanceDate!==null&&parsed.balanceDate.slice(0,7)!==r.month)fail('statement date outside review month');}if(key==='account_json'){keys(object(parsed),['id','name','institution','kind','trackingStart','trackingEnd','holdsCash']);if(parsed.id!==r.account_id)fail('review account identity mismatch');}if(key==='snapshot_history_json')array(parsed);if(key==='payload_json'){const p=object(parsed);if(r.account_id===null){if(p.month!==r.month||!Array.isArray(p.accounts))fail('invalid monthly completion evidence');}else if(p.account?.id!==r.account_id)fail('invalid account completion evidence');}if(t==='manual_save_receipts'){if(!parsed.action)fail('invalid saved transaction receipt');}if(t==='import_receipts'){keys(object(parsed),['importId','created','skipped'],['updated']);if(parsed.importId!==r.id)fail('import receipt identity mismatch');count(parsed.created);count(parsed.skipped);if(parsed.updated!==undefined)count(parsed.updated);}if(t==='eodhd_receipts'){keys(object(parsed),['saved']);count(parsed.saved);}}
-  if(t==='monthly_reviews'||t==='review_accounts')enumeration(r.status,Object.keys(reviewStatusLabels));if(t==='monthly_reviews')count(r.stale_days);if(t==='review_checks'){enumeration(r.check_key,['statement','cash','quantities','prices','income','bonds','scope']);enumeration(r.decision,['ok','exception']);if(r.decision==='exception'&&!r.reason.trim())fail('exception reason is required');if(r.check_key==='scope'&&r.decision!=='exception')fail('Not applicable requires an exception decision');if(r.decision==='ok'&&json(r.evidence_json).issues?.length)fail('An inspected check cannot retain unresolved issues');}if(t==='review_dependencies'){enumeration(r.check_key,['statement','cash','quantities','prices','income','bonds','scope']);enumeration(r.source_kind,['accounts','instruments','transactions','prices','cash_snapshots','cash_adjustments','income','bond_payments','bond_receipts','bond_actual_links']);if(r.from_date&&r.to_date&&r.from_date>r.to_date)fail('invalid dependency date range');}
+  for(const [key,value] of Object.entries(r))if(key.endsWith('_json')||['result','account_ids','targets'].includes(key)){const parsed=json(value);validateSavedEvidence(t,key,parsed,r);nested(parsed,'',0,t==='review_checks'&&key==='evidence_json');if(key==='account_ids'){const ids=array(parsed);if(!ids.length||ids.some(id=>typeof id!=='string'||!id)||new Set(ids).size!==ids.length)fail('invalid saved account scope');}if(key==='targets')validateTargets(parsed);if(key==='evidence_json'&&t==='review_accounts'){keys(object(parsed),['balanceDate','issueDate','reference','notes','cash','positions','positionsComplete','incomeEntered']);if(parsed.balanceDate!==null&&parsed.balanceDate.slice(0,7)!==r.month)fail('statement date outside review month');}if(key==='account_json'){keys(object(parsed),['id','name','institution','kind','trackingStart','trackingEnd','holdsCash']);if(parsed.id!==r.account_id)fail('review account identity mismatch');}if(key==='snapshot_history_json')array(parsed);if(key==='payload_json'){const p=object(parsed);if(r.account_id===null){if(p.month!==r.month||!Array.isArray(p.accounts))fail('invalid monthly completion evidence');}else if(p.account?.id!==r.account_id)fail('invalid account completion evidence');}if(t==='manual_save_receipts'){if(!parsed.action)fail('invalid saved transaction receipt');}if(t==='import_receipts'){keys(object(parsed),['importId','created','skipped'],['updated','counts']);if(parsed.counts!==undefined){const counts=object(parsed.counts);keys(counts,['instruments','openingPositions','transactions','prices','priceReplacements']);for(const value of Object.values(counts))count(value);}if(parsed.importId!==r.id)fail('import receipt identity mismatch');count(parsed.created);count(parsed.skipped);if(parsed.updated!==undefined)count(parsed.updated);}if(t==='eodhd_receipts'){keys(object(parsed),['saved']);count(parsed.saved);}}
+  if(t==='broker_import_formats') {
+   const format=json(r.format);
+   if(canonical(format)!==canonical(validateCustomBrokerFormat(format)))fail('invalid saved import format');
+  }
+  if(t==='monthly_reviews'||t==='review_accounts')enumeration(r.status,Object.keys(reviewStatusLabels));if(t==='monthly_reviews')count(r.stale_days);if(t==='review_checks'){enumeration(r.check_key,['statement','cash','quantities','prices','income','bonds','scope']);enumeration(r.decision,['ok','exception']);if(r.decision==='exception'&&!r.reason.trim())fail('exception reason is required');if(r.check_key==='scope'&&r.decision!=='exception')fail('Not applicable requires an exception decision');if(r.decision==='ok'&&json(r.evidence_json).issues?.length)fail('An inspected check cannot retain unresolved issues');}if(t==='review_dependencies'){enumeration(r.check_key,['statement','cash','quantities','prices','income','bonds','scope']);enumeration(r.source_kind,['accounts','instruments','transactions','opening_positions','prices','cash_snapshots','cash_adjustments','income','bond_payments','bond_receipts','bond_actual_links']);if(r.from_date&&r.to_date&&r.from_date>r.to_date)fail('invalid dependency date range');}
  }}
  for(const table of saleTaxTables)
   for(const row of b.data[table])normalizeSaleTaxRate(row.rate,'rate');
@@ -80,6 +88,7 @@ function validateRows(db:Database,b:PortableBackup){
  if((db.pragma('foreign_key_check') as unknown[]).length)fail('invalid relationship');
  for(const k of ['accounts','instruments'] as const)for(const row of listRecords(db,k))normalizeMetadata(db,k,row);
  for(const k of ['transactions','cash'] as const)for(const row of listRecords(db,k))normalizeEntryRow(db,k,row);
+ for(const opening of listRecords(db,'openingPositions'))normalizeOpeningPosition(db,opening);
  const trades=listRecords(db,'transactions');checkHistories(db,trades);
  for(const row of listIncome(db))normalizeIncome(db,row);
  for(const a of listCashAdjustments(db)){const t=trades.find(t=>t.id===a.transactionId),account=listRecords(db,'accounts').find(x=>x.id===a.accountId),i=t&&listRecords(db,'instruments').find(x=>x.id===t.instrumentId);if(!t||!i||account?.kind!=='broker'||a.accountId!==t.accountId||a.date!==t.date||!new Decimal(a.amount).eq(cashChange(t,i.quotation)))fail('invalid active cash-adjustment link');}
@@ -96,20 +105,24 @@ function validateBackup(raw:unknown):PortableBackup {
  timestamp(b.createdAt);
  configuration(b.configuration);
  const data = object(b.data);
+ const missingImportFormats = !Object.hasOwn(data, "broker_import_formats");
+ const missingOpenings = !Object.hasOwn(data, "opening_positions");
  const missingSaleTax = saleTaxTables.every(table => !Object.hasOwn(data, table));
  const missingDisposalTax = disposalTaxTables.every(table => !Object.hasOwn(data, table));
- keys(data, [...legacyTables, ...(missingSaleTax ? [] : saleTaxTables), ...(missingDisposalTax ? [] : disposalTaxTables)]);
+ keys(data, [...identityTables, ...legacyTables, ...(missingSaleTax ? [] : saleTaxTables), ...(missingDisposalTax ? [] : disposalTaxTables), ...(missingOpenings ? [] : openingTables), ...(missingImportFormats ? [] : importFormatTables)]);
  if (typeof b.checksum !== 'string' || !/^[a-f0-9]{64}$/.test(b.checksum) || checksum(b) !== b.checksum)
   fail('integrity checksum does not match. Select the original unedited file.');
  const transactions = array(data.transactions);
  const missingProceeds = transactions.some(row => !Object.hasOwn(object(row), 'gross_disposal_proceeds'));
  const backup = { ...b, data: {
   ...data,
+  ...(missingOpenings ? { opening_positions: [] } : {}),
+  ...(missingImportFormats ? { broker_import_formats: [] } : {}),
   ...(missingSaleTax ? { sale_tax_default_rates: [], sale_tax_instrument_overrides: [] } : {}),
   ...(missingDisposalTax ? { instrument_tax_settings: [], tax_residence: [] } : {}),
   ...(missingProceeds ? { transactions: transactions.map(row => ({ gross_disposal_proceeds: null, ...object(row) })) } : {}),
  } } as PortableBackup;
- if (missingSaleTax || missingDisposalTax || missingProceeds) backup.checksum = checksum(backup);
+ if (missingImportFormats || missingOpenings || missingSaleTax || missingDisposalTax || missingProceeds) backup.checksum = checksum(backup);
  const temp = openMemory();
  try {
   validateRows(temp, backup);
@@ -149,7 +162,7 @@ function previewRestore(db:Database,raw:unknown,c:BackupConfiguration):RestorePr
   })) warningDetails.push({ message: 'Some statement evidence is incomplete or references removed instruments.', messageKey: 'backupIncompleteStatement' });
   if (backup.data.allocation_configuration.some(row => json(row.account_ids).some((id: string) => !backup.data.accounts.some(account => account.id === id))))
    warningDetails.push({ message: 'The saved allocation scope includes an unavailable account. Review the scope before planning.', messageKey: 'backupUnavailableAllocationAccount' });
-  if (backup.data.transactions.some(transaction => !backup.data.prices.some(price => price.instrument_id === transaction.instrument_id && String(price.date) <= String(transaction.date))))
+  if ([...backup.data.transactions, ...backup.data.opening_positions].some(transaction => !backup.data.prices.some(price => price.instrument_id === transaction.instrument_id && String(price.date) <= String(transaction.date))))
    warningDetails.push({ message: 'Some financial dates have no price observation. Reports may be incomplete.', messageKey: 'backupMissingPrices' });
   const configurationDetails = (Object.keys(destination) as (keyof BackupConfiguration)[])
    .filter(key => destination[key] !== backup.configuration[key])

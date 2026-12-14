@@ -93,7 +93,7 @@ test("independent complete-record edits merge and preserve all desktop evidence"
   const unchanged = merge([]);
   assert.equal(unchanged.status, "ready");
   if (unchanged.status === "ready")
-    assert.deepEqual(unchanged.backup.data, base.data);
+    assert.deepEqual(unchanged.backup.data, validateBackup(base).data);
 });
 test("concurrent edit/edit and edit/delete retain both versions; a resolution cites all parents", () => {
   const a = batch([], [changeFor("accounts", [{ ...account, name: "Phone" }])]),

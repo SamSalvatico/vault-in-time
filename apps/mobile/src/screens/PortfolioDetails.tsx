@@ -51,6 +51,7 @@ export function PortfolioDetails({ report, syncBlocked, exposure, onClearFilter,
           <Text selectable variant="bodySmall">{appText("priceDate_ead9897")} {holding.priceDate ? formatDate(appLanguage, holding.priceDate) : appText("missing")}</Text>
           <Button onPress={() => setExpanded(previous => open ? previous.filter(id => id !== key) : [...previous, key])} accessibilityState={{ expanded: open }} contentStyle={{ minHeight: 48 }}>{open ? appText("hideHoldingDetails") : appText("holdingDetails")}</Button>
           {open && <>
+            {holding.firstTrackedDate && <Text selectable>{appText("firstTrackedDate", { date: formatDate(appLanguage, holding.firstTrackedDate) })}</Text>}
             <Text selectable>{appText("remainingCostValue1", { value1: money(holding.remainingCost) })}</Text>
             <Text selectable>{appText("averageCostPer")} {holding.quotation === 'percentage' ? appText("nominalUnit") : appText("unit")}: {money(holding.averageCost)}</Text>
             <Text selectable>{appText("unrealizedProfitLossValue1", { value1: money(holding.unrealizedProfitLoss) })}</Text>

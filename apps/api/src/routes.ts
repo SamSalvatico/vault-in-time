@@ -17,7 +17,7 @@ export function reportQuery(url: string): { params: URLSearchParams; filter: Rep
   return { params, filter: { accountIds: array("accountIds"), assetTypes: assetTypes as AssetType[], includeCash: params.get("includeCash") !== "false" } };
 }
 
-export function collectionRoutes(app: FastifyInstance, db: Database.Database, kind: Collection) {
+export function collectionRoutes(app: FastifyInstance, db: Database.Database, kind: Exclude<Collection, "openingPositions">) {
   const path = "/api/" + kind;
   app.get(path, async (request) => {
     if (kind === "instruments") {
@@ -52,7 +52,7 @@ export function collectionRoutes(app: FastifyInstance, db: Database.Database, ki
   );
 }
 
-export function mutationRoutes(app: FastifyInstance, db: Database.Database, kind: Collection) {
+export function mutationRoutes(app: FastifyInstance, db: Database.Database, kind: Exclude<Collection, "openingPositions">) {
   const path = "/api/" + kind;
   const suffix =
     kind === "prices"

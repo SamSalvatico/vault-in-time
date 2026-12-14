@@ -1,7 +1,9 @@
+import { enBrokerImport } from "./en-broker-import.ts";
 import { enWorkflows } from "./en-workflows.ts";
 
 export const en = {
   ...enWorkflows,
+  ...enBrokerImport,
   updateValues: "Update values",
   addTransaction: "Add transaction",
   updateValuesFor: "Update values for {date}",
@@ -534,4 +536,8 @@ export const en = {
   unavailable: "Unavailable",
   rowCount: { one: "{count} row", other: "{count} rows" },
   deleteNamed: "Delete {name}?",
+  firstTrackedDate: "First tracked on {date}",
+  beforeFirstTrackedDate: "Tracking starts on {date}",
+  returnCoverageOpeningPosition: "The period includes an opening position date. Known amounts are partial.",
+  returnCoverageMissingPrice: "A required opening or closing price is missing. Known amounts are partial.",
 } as const;

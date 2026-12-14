@@ -5,10 +5,33 @@ import { useFinancialReadOnly } from "./financial-access.tsx";
 import { useEffect, useRef, useState } from "react";
 import { csvTemplate, importFormats } from "@financial-life/domain/imports";
 import type { ImportKind, ImportChoices, ImportPreview, ImportCommitRequest, ImportResult } from "@financial-life/domain/imports";
+import type { Account, Instrument } from "@financial-life/domain/contracts";
+import { BrokerImport, type BrokerImportDestination } from "./BrokerImport.tsx";
 import { displayDate } from "@financial-life/domain/input";
 import { RequestError, write, displayField as formatPreviewField } from "./api.ts";
 
-export function Import({ onSaved, onPendingChange }: { onSaved: () => void; onPendingChange?: (pending: boolean) => void }) {
+type SaveProps = { onSaved: () => void; onPendingChange?: (pending: boolean) => void };
+
+export function Import({ accounts, instruments, onOpen, ...save }: SaveProps & {
+  accounts: Account[];
+  instruments: Instrument[];
+  onOpen: (destination: BrokerImportDestination) => void;
+}) {
+  const { t } = useAppLanguage();
+  const [broker, setBroker] = useState(false);
+  const [visitedBroker, setVisitedBroker] = useState(false);
+  return <section>
+    <h1>{t("import")}</h1>
+    <div className="form-actions flush-actions csv-import-mode">
+      <button type="button" aria-pressed={!broker} onClick={() => setBroker(false)}>{t("vaultCsvTemplates")}</button>
+      <button type="button" aria-pressed={broker} onClick={() => { setVisitedBroker(true); setBroker(true); }}>{t("brokerCsv")}</button>
+    </div>
+    <div hidden={broker}><TemplateImport {...save} /></div>
+    {visitedBroker && <BrokerImport active={broker} accounts={accounts} instruments={instruments} onOpen={onOpen} {...save} />}
+  </section>;
+}
+
+function TemplateImport({ onSaved, onPendingChange }: SaveProps) {
  const { language: appLanguage, t: appText } = useAppLanguage();
  const displayField = (field: string, value: string | boolean | null | undefined) => formatPreviewField(field, value, appLanguage);
  const readOnly=useFinancialReadOnly();
@@ -55,7 +78,6 @@ export function Import({ onSaved, onPendingChange }: { onSaved: () => void; onPe
  }
  function download() { const url = URL.createObjectURL(new Blob([csvTemplate(kind)], { type: "text/csv;charset=utf-8" })); const a = document.createElement("a"); a.href = url; a.download = `${kind}-template.csv`; a.click(); URL.revokeObjectURL(url); }
  return <section>
-  <h1>{appText("import")}</h1>
   <p>{appText("importAccountsAndInstrumentsFirstThenTransactionsInvestment")}</p>
   <label className="field field-short">{appText("csvType")} <select aria-label={appText("csvType")} value={kind} onChange={e => { reset(); setKind(e.target.value as ImportKind); setInstrumentTaxMode("default"); }}>{(Object.keys(importFormats) as ImportKind[]).map(k => <option key={k} value={k}>{appLabel(appText, importFormats[k].label)}</option>)}</select></label>
   {kind === "instruments" && <label className="field field-short">{appText("taxTreatmentForNewInstruments")}<select value={instrumentTaxMode} disabled={readOnly || busy || !!frozen.current} onChange={event => {

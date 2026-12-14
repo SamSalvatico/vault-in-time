@@ -34,11 +34,17 @@ const receipts=(db:Database)=>db.prepare('SELECT payment_id AS paymentId,account
 const actualKey=(a:{kind:string;id:string})=>`${a.kind}:${a.id}`;
 function candidates(db:Database):BondActual[]{const instruments=listRecords(db,'instruments');return [...listIncome(db).filter(i=>i.paymentType==='coupon').map(i=>({kind:'income' as const,id:i.id,instrumentId:i.instrumentId,accountId:i.accountId,date:i.date,amount:i.amount,components:[]})),...listRecords(db,'transactions').filter(t=>t.action==='redemption').map(t=>({kind:'redemption' as const,id:t.id,instrumentId:t.instrumentId,accountId:t.accountId,date:t.date,amount:settlementTotal(t,instruments.find(i=>i.id===t.instrumentId)!.quotation),components:[]}))];}
 function compatible(payment:BondPayment,accountId:string,link:ActualLink,all:BondActual[]){return all.find(a=>actualKey(a)===actualKey(link)&&a.instrumentId===payment.instrumentId&&a.accountId===accountId&&(link.kind==='income'?payment.paymentType==='coupon':payment.paymentType==='principal'||link.combined===true));}
-type ForecastContext={transactions:ReturnType<typeof listRecords<'transactions'>>;actuals:BondActual[]};
+type ForecastContext={
+ transactions:ReturnType<typeof listRecords<'transactions'>>;
+ openings:ReturnType<typeof listRecords<'openingPositions'>>;
+ actuals:BondActual[];
+};
 function forecast(db:Database,p:BondPayment,accountId:string,today:string,receipt?:Receipt,context?:ForecastContext):BondForecast {
  const referenceDate=p.referenceDate??shiftBondDate(p.date,-1),effectiveDate=referenceDate>today?today:referenceDate;
- const transactions=(context?.transactions??listRecords(db,'transactions')).filter(t=>t.accountId===accountId&&t.instrumentId===p.instrumentId);
- const derivedQuantity=replayHolding(transactions,p.basis,effectiveDate).quantity,quantity=receipt?.quantityOverride??derivedQuantity;
+ const matches=(row:{accountId:string;instrumentId:string})=>row.accountId===accountId&&row.instrumentId===p.instrumentId;
+ const transactions=(context?.transactions??listRecords(db,'transactions')).filter(matches);
+ const opening=(context?.openings??listRecords(db,'openingPositions')).find(matches);
+ const derivedQuantity=replayHolding(transactions,p.basis,effectiveDate,opening).quantity,quantity=receipt?.quantityOverride??derivedQuantity;
  const links=(db.prepare('SELECT source_kind AS kind,source_id AS id,combined FROM bond_actual_links WHERE payment_id=? AND account_id=? ORDER BY source_kind,source_id').all(p.id,accountId) as (ActualLink&{combined:number|boolean})[]).map(l=>({...l,combined:Boolean(l.combined)}));
  const all=context?.actuals??candidates(db),valid=links.filter(l=>compatible(p,accountId,l,all));
  const status=(receipt?.status==='received'||receipt?.status==='partial')&&!valid.length?'unconfirmed':receipt?.status??'unconfirmed';
@@ -78,14 +84,27 @@ export function bondCalendar(db:Database,filter:BondCalendarFilter={}):BondCalen
  if(filter.paymentType&&!['coupon','principal'].includes(filter.paymentType))return fail('Choose coupon or principal');if(filter.status&&!Object.hasOwn(receiptLabels,filter.status))return fail('Choose a receipt status');
  const payments=listBondPayments(db),accounts=listRecords(db,'accounts'),instruments=listRecords(db,'instruments'),saved=receipts(db),all=candidates(db);
  if(filter.accountId&&!accounts.some(a=>a.id===filter.accountId))return fail('Unknown account');if(filter.instrumentId&&!instruments.some(i=>i.id===filter.instrumentId))return fail('Unknown bond');
- const context:ForecastContext={transactions:listRecords(db,'transactions'),actuals:all};
+ const context:ForecastContext={transactions:listRecords(db,'transactions'),openings:listRecords(db,'openingPositions'),actuals:all};
  const allRows:BondForecast[]=[];
  for(const p of payments)for(const a of accounts){const receipt=saved.find(r=>r.paymentId===p.id&&r.accountId===a.id),row=forecast(db,p,a.id,today,receipt,context);if(new Decimal(row.quantity).gt(0)||receipt)allRows.push(row);}
  const matches=(r:BondForecast)=>(!filter.accountId||r.accountId===filter.accountId)&&(!filter.instrumentId||r.instrumentId===filter.instrumentId)&&(!filter.paymentType||r.paymentType===filter.paymentType);
  const scope=allRows.filter(r=>matches(r)&&r.date>=from&&r.date<=to),totals={coupon:{known:'0',unknown:0},principal:{known:'0',unknown:0}};
  for(const r of scope)if(r.status!=='not-expected'){if(r.gross===null)totals[r.paymentType].unknown++;else totals[r.paymentType].known=new Decimal(totals[r.paymentType].known).plus(r.gross).toString();}
  const actuals=linkedActuals(scope,all);
- const quality:BondCalendar['quality']=[];for(const i of instruments.filter(i=>i.assetType==='bond'&&(!filter.instrumentId||i.id===filter.instrumentId))){const held=accounts.some(a=>(!filter.accountId||a.id===filter.accountId)&&new Decimal(replayHolding(context.transactions.filter(t=>t.instrumentId===i.id&&t.accountId===a.id),i.quotation,today).quantity).gt(0));const schedule=payments.filter(p=>p.instrumentId===i.id);if(held||schedule.length){if(!schedule.length)quality.push({instrumentId:i.id,reason:'Missing schedule'});else if(!schedule.some(p=>p.paymentType==='principal'))quality.push({instrumentId:i.id,reason:'Missing final maturity'});if(schedule.some(p=>p.amount===null))quality.push({instrumentId:i.id,reason:'Unknown payment amounts'});}}
+ const quality:BondCalendar['quality']=[];
+ for(const i of instruments.filter(i=>i.assetType==='bond'&&(!filter.instrumentId||i.id===filter.instrumentId))){
+  const held=accounts.some(a=>{
+   if(filter.accountId&&a.id!==filter.accountId)return false;
+   const matches=(row:{accountId:string;instrumentId:string})=>row.instrumentId===i.id&&row.accountId===a.id;
+   return new Decimal(replayHolding(context.transactions.filter(matches),i.quotation,today,context.openings.find(matches)).quantity).gt(0);
+  });
+  const schedule=payments.filter(p=>p.instrumentId===i.id);
+  if(held||schedule.length){
+   if(!schedule.length)quality.push({instrumentId:i.id,reason:'Missing schedule'});
+   else if(!schedule.some(p=>p.paymentType==='principal'))quality.push({instrumentId:i.id,reason:'Missing final maturity'});
+   if(schedule.some(p=>p.amount===null))quality.push({instrumentId:i.id,reason:'Unknown payment amounts'});
+  }
+ }
  const awaiting=allRows.filter(r=>matches(r)&&r.date<today&&unresolved(r));
  const rows=scope.filter(r=>(!filter.status||r.status===filter.status)&&(!filter.search||[r.id,r.note,accounts.find(a=>a.id===r.accountId)?.name,instruments.find(i=>i.id===r.instrumentId)?.name].join(' ').toLowerCase().includes(filter.search.toLowerCase())));
  return {today,from,to,payments,accountRows:allRows,rows,awaiting,totals,actuals,actualNet:actuals.reduce((sum,a)=>sum.plus(a.amount),new Decimal(0)).toString(),candidates:all,quality,indicators:{dueToday:allRows.filter(r=>matches(r)&&r.date===today&&unresolved(r)).length,due30:allRows.filter(r=>matches(r)&&r.date>=today&&r.date<=shiftBondDate(today,30)&&unresolved(r)).length,past:awaiting.length}};

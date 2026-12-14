@@ -48,12 +48,13 @@ const cash=shape({date:day,statement:nullable(signed),sameDate:nullable(snapshot
 const history=list(shape({at:time,date:day,comparison:cash}));
 const subtotal=shape({known:amount,unknown:integer});
 const totals=shape({coupon:subtotal,principal:subtotal});
-const source=shape({transactions:list(trade),prices:list(price),cash:list(snapshot),instruments:list(instrument),payments:list(payment)});
-const scope=shape({account:accountBase,transactions:list(trade),income:list(namedIncome),bonds:list(forecast),cash:list(snapshot),unavailable:bool});
+const openingPositions=list(shape({accountId:id,instrumentId:id,date:day,quantity:tradeFields.quantity,remainingCost:amount,sourceReference:id}));
+const source=shape({transactions:list(trade),prices:list(price),cash:list(snapshot),instruments:list(instrument),payments:list(payment)},{openingPositions});
+const scope=shape({account:accountBase,transactions:list(trade),income:list(namedIncome),bonds:list(forecast),cash:list(snapshot),unavailable:bool},{openingPositions});
 const bases:Record<string,Check>={
  statement:shape({balanceDate:nullable(day),issueDate:nullable(day),reference:text,notes:text}),
  cash:shape({cash,adjustments:list(adjustment)}),
- quantities:shape({date:day,quantities:list(quantity),positions:list(position),complete:bool,transactions:list(trade)}),
+ quantities:shape({date:day,quantities:list(quantity),positions:list(position),complete:bool,transactions:list(trade)},{openingPositions}),
  prices:shape({date:day,prices:list(reviewPrice)}),
  income:shape({income:list(namedIncome),entered:bool}),
  bonds:shape({bonds:list(forecast),actuals:list(actual),payments:list(payment),bondQuality:list(shape({instrumentId:id,reason:id}))}),

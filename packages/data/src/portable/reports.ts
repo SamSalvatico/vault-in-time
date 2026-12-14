@@ -18,6 +18,7 @@ import {
   Decimal,
   advanceHolding,
   emptyHolding,
+  openingHolding,
   disposalAmounts,
   settlementTotal,
   type HoldingState,
@@ -50,6 +51,9 @@ function reportSources(db: Database, filter: HoldingsFilter) {
   const transactions = listRecords(db, "transactions").filter(
     (t) => accountIds.has(t.accountId) && instrumentById.has(t.instrumentId),
   );
+  const openingPositions = listRecords(db, "openingPositions").filter(
+    (position) => accountIds.has(position.accountId) && instrumentById.has(position.instrumentId),
+  );
   const prices = listRecords(db, "prices").filter((p) =>
     instrumentById.has(p.instrumentId),
   );
@@ -58,16 +62,17 @@ function reportSources(db: Database, filter: HoldingsFilter) {
     cashAccountIds.has(p.accountId),
   );
   const adjustments = listCashAdjustments(db).filter(a => cashAccountIds.has(a.accountId));
-  return { accounts, instruments, instrumentById, transactions, prices, snapshots, adjustments };
+  return { accounts, instruments, instrumentById, openingPositions, transactions, prices, snapshots, adjustments };
 }
 
 export function historyRange(db: Database, filter: ReportFilter) {
-  const { accounts, instruments, transactions, prices, snapshots, adjustments } = reportSources(db, filter);
+  const { accounts, instruments, openingPositions, transactions, prices, snapshots, adjustments } = reportSources(db, filter);
   const accountIds = new Set(accounts.map(account => account.id));
   const instrumentIds = new Set(instruments.map(instrument => instrument.id));
   const payments = listIncome(db).filter(payment => accountIds.has(payment.accountId) && instrumentIds.has(payment.instrumentId));
-  const usedInstruments = new Set(transactions.map((t) => t.instrumentId));
+  const usedInstruments = new Set([...openingPositions, ...transactions].map((row) => row.instrumentId));
   const dates = [
+    ...openingPositions,
     ...transactions,
     ...payments,
     ...prices.filter((p) => usedInstruments.has(p.instrumentId)),
@@ -76,24 +81,33 @@ export function historyRange(db: Database, filter: ReportFilter) {
   return { from: dates[0] ?? null, to: dates.at(-1) ?? null };
 }
 
+const holdingKey = (accountId: string, instrumentId: string) =>
+  JSON.stringify([accountId, instrumentId]);
+
 // A request owns its timeline; source records are read once and never cached across requests.
 function timeline(sources: ReturnType<typeof reportSources>, filter: HoldingsFilter, includeSnapshotBalances = false) {
-  const { accounts, instruments, instrumentById, transactions, prices, snapshots, adjustments } = sources;
+  const { accounts, instruments, instrumentById, openingPositions, transactions, prices, snapshots, adjustments } = sources;
   const states = new Map<string, HoldingState>();
+  const firstTrackedDates = new Map<string, string>();
   const observedPrices = new Map<string, (typeof prices)[number]>();
   const observedCash = new Map<string, (typeof snapshots)[number]>();
-  const key = (accountId: string, instrumentId: string) =>
-    JSON.stringify([accountId, instrumentId]);
-  let transactionIndex = 0,
+  let openingIndex = 0,
+    transactionIndex = 0,
     priceIndex = 0,
     cashIndex = 0;
   return (date: string): HoldingsReport => {
+    while (openingIndex < openingPositions.length && openingPositions[openingIndex].date <= date) {
+      const position = openingPositions[openingIndex++];
+      const key = holdingKey(position.accountId, position.instrumentId);
+      states.set(key, openingHolding(position));
+      firstTrackedDates.set(key, position.date);
+    }
     while (
       transactionIndex < transactions.length &&
       transactions[transactionIndex].date <= date
     ) {
       const t = transactions[transactionIndex++];
-      const id = key(t.accountId, t.instrumentId);
+      const id = holdingKey(t.accountId, t.instrumentId);
       states.set(
         id,
         advanceHolding(
@@ -127,8 +141,10 @@ function timeline(sources: ReturnType<typeof reportSources>, filter: HoldingsFil
       )
         continue;
       for (const instrument of instruments) {
-        const holding = states.get(key(account.id, instrument.id));
+        const key = holdingKey(account.id, instrument.id);
+        const holding = states.get(key);
         if (!holding) continue;
+        const firstTrackedDate = firstTrackedDates.get(key);
         const price = observedPrices.get(instrument.id);
         const value = new Decimal(holding.quantity).isZero()
           ? "0"
@@ -148,6 +164,7 @@ function timeline(sources: ReturnType<typeof reportSources>, filter: HoldingsFil
           accountName: account.name,
           instrumentId: instrument.id,
           instrumentName: instrument.name,
+          ...(firstTrackedDate ? { firstTrackedDate } : {}),
           assetType: instrument.assetType,
           exposure: instrument.exposure,
           quotation: instrument.quotation,
@@ -222,7 +239,7 @@ export function portfolioOverviewAt(db: Database, date: string): PortfolioOvervi
   const sources = reportSources(db, filter);
   const accounts = new Map(sources.accounts.map(account => [account.id, account]));
   let firstRecordedDate: string | null = null;
-  for (const records of [sources.transactions, sources.snapshots]) {
+  for (const records of [sources.openingPositions, sources.transactions, sources.snapshots]) {
     for (const record of records) {
       const account = accounts.get(record.accountId)!;
       // Earlier records carry into the account's tracked period.
@@ -313,13 +330,15 @@ function realizedAmounts(rows: readonly RealizedAmounts[]): RealizedAmounts {
 
 export function realizedProfitLoss(db: Database, from: string, to: string, filter: HoldingsFilter): RealizedReport {
   range(from, to);
-  const { accounts, instrumentById, transactions } = reportSources(db, filter);
+  const { accounts, instrumentById, openingPositions, transactions } = reportSources(db, filter);
   const accountById = new Map(accounts.map(account => [account.id, account]));
-  const states = new Map<string, HoldingState>();
+  const states = new Map(openingPositions.filter(position => position.date <= to).map(position => [
+    holdingKey(position.accountId, position.instrumentId), openingHolding(position),
+  ]));
   const disposals: RealizedDisposal[] = [];
   for (const transaction of transactions) {
     if (transaction.date > to) break;
-    const key = JSON.stringify([transaction.accountId, transaction.instrumentId]);
+    const key = holdingKey(transaction.accountId, transaction.instrumentId);
     const before = states.get(key) ?? emptyHolding();
     const instrument = instrumentById.get(transaction.instrumentId)!;
     const after = advanceHolding(before, transaction, instrument.quotation);
@@ -356,13 +375,13 @@ export function instrumentReport(
 ): InstrumentReport {
   reportDate(to);
   const filter = { instrumentId, accountIds, includeCash: false };
-  const { instruments: [instrument], accounts, transactions } = reportSources(db, filter);
+  const { instruments: [instrument], accounts, openingPositions, transactions } = reportSources(db, filter);
   if (!instrument) throw new DomainError("Instrument not found", 404);
 
   const selectedAccounts = new Set(accounts.map(account => account.id));
   const income = listIncome(db).filter(row => row.instrumentId === instrumentId && selectedAccounts.has(row.accountId));
   if (from === null) {
-    const dates = [...transactions, ...income].map(row => row.date).sort();
+    const dates = [...openingPositions, ...transactions, ...income].map(row => row.date).sort();
     from = dates[0] ?? to;
     const lastDate = dates.at(-1);
     if (lastDate && lastDate > to) to = lastDate;

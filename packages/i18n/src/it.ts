@@ -1,7 +1,9 @@
+import { itBrokerImport } from "./it-broker-import.ts";
 import { itWorkflows } from "./it-workflows.ts";
 
 export const it = {
   ...itWorkflows,
+  ...itBrokerImport,
   updateValues: "Aggiorna valori",
   addTransaction: "Aggiungi operazione",
   updateValuesFor: "Aggiorna i valori del {date}",
@@ -534,4 +536,8 @@ export const it = {
   unavailable: "Non disponibile",
   rowCount: { one: "{count} riga", other: "{count} righe" },
   deleteNamed: "Eliminare {name}?",
+  firstTrackedDate: "Monitorato dal {date}",
+  beforeFirstTrackedDate: "Monitoraggio dal {date}",
+  returnCoverageOpeningPosition: "Il periodo include la data di una posizione iniziale. Gli importi noti sono parziali.",
+  returnCoverageMissingPrice: "Manca un prezzo necessario all’inizio o alla fine del periodo. Gli importi noti sono parziali.",
 } as const;

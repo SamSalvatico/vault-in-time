@@ -6,7 +6,7 @@ import { View, useWindowDimensions, type ScrollView } from 'react-native';
 import { Icon, Text, Searchbar, TouchableRipple, useTheme } from 'react-native-paper';
 import type { Database } from '@financial-life/data/database';
 import { listRecords } from '@financial-life/data/portable/records';
-import type { Collection, RecordMap } from '@financial-life/data/portable/records';
+import type { RecordMap } from '@financial-life/data/portable/records';
 import { Page, Row, Action, PrimaryAction, styles, Notice, EmptyState } from '../components';
 import type { Account, Instrument } from '@financial-life/domain/contracts';
 import type { GuideDraft } from '../guide-draft';
@@ -14,8 +14,6 @@ import type { Form } from '../forms';
 import { WalkthroughHighlight } from '../WalkthroughUI';
 import { signal, space } from '../theme';
 import { PriceHistory, type PriceRequest, type PriceResult } from './Prices';
-export type Editable = Exclude<Collection,'prices'>;
-export type EditRequest={kind:Editable;row?:RecordMap[Editable];prefill?:Form};
 const recordTypes = {
   accounts: { label: 'Accounts', icon: 'bank-outline' },
   instruments: { label: 'Instruments', icon: 'chart-bar' },
@@ -23,7 +21,10 @@ const recordTypes = {
   transactions: { label: 'Transactions', icon: 'swap-horizontal' },
   prices: { label: 'Prices', icon: 'tag-outline' },
 } as const;
-const typeKeys = Object.keys(recordTypes) as Collection[];
+type RecordTab = keyof typeof recordTypes;
+export type Editable = Exclude<RecordTab,'prices'>;
+export type EditRequest={kind:Editable;row?:RecordMap[Editable];prefill?:Form};
+const typeKeys = Object.keys(recordTypes) as RecordTab[];
 const emptyCopy = {
   accounts: ['mobileNoAccounts', 'mobileEmptyAccountsHelp'],
   instruments: ['mobileNoInstruments', 'mobileEmptyInstrumentsHelp'],
@@ -52,7 +53,7 @@ export function Records({ db, onEdit, savedTransactionId, onDismissSave, guide, 
   const { language: appLanguage, t: appText } = useAppLanguage();
   const theme=useTheme(),readOnly=replicaStatus(db).blocked;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const [selected,setKind]=useState<Collection>('accounts'),[search,setSearch]=useState(''),[limit,setLimit]=useState(30);
+  const [selected,setKind]=useState<RecordTab>('accounts'),[search,setSearch]=useState(''),[limit,setLimit]=useState(30);
   const [selectorWidth, setSelectorWidth] = useState(0);
   const { fontScale } = useWindowDimensions();
   const gap = space('2');
@@ -64,7 +65,7 @@ export function Records({ db, onEdit, savedTransactionId, onDismissSave, guide, 
     setSearch(value);
     onDismissSave();
   }
-  function changeSection(section: Collection) {
+  function changeSection(section: RecordTab) {
     setKind(section);
     setLimit(30);
     changeSearch('');

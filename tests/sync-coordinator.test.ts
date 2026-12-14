@@ -513,7 +513,7 @@ test("an interrupted unmarked legacy folder resumes with its original dataset an
     assert.equal(desktop.sync.status().datasetId, p.connection.datasetId);
     assert.equal((await cloud.findFolders()).length, 1);
     assert.deepEqual(desktop.keys.keys.get(p.connection.datasetId), originalKey);
-    assert.deepEqual(createBackup(desktop.db, config).data, fixture.data);
+    assert.deepEqual(createBackup(desktop.db, config).data, validateBackup(fixture).data);
   } finally { desktop.db.close(); }
 });
 test("simultaneous creation reservations report ambiguity and retain both local datasets and keys", async () => {
@@ -529,8 +529,8 @@ test("simultaneous creation reservations report ambiguity and retain both local 
       right.sync.confirmEnrollment(b.token, true),
     ]);
     assert.deepEqual(results.map((r) => r.status), ["rejected", "rejected"]);
-    assert.deepEqual(createBackup(left.db, config).data, fixture.data);
-    assert.deepEqual(createBackup(right.db, config).data, fixture.data);
+    assert.deepEqual(createBackup(left.db, config).data, validateBackup(fixture).data);
+    assert.deepEqual(createBackup(right.db, config).data, validateBackup(fixture).data);
     assert.ok(left.keys.keys.get(a.connection.datasetId));
     assert.ok(right.keys.keys.get(b.connection.datasetId));
   } finally { left.db.close(); right.db.close(); }

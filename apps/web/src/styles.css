@@ -1514,3 +1514,17 @@ tbody tr.selected-record, tbody tr.selected-record .row-action-cell { background
   .transaction-workspace.compact-columns .row-action-cell { position: static; }
 }
 .record-workspace code { overflow-wrap: anywhere; }
+
+.broker-import .broker-fields { align-items: flex-start; }
+.broker-import .broker-fields > .field { min-width: min(100%, 12rem); }
+.broker-import .broker-fields > button { align-self: flex-end; }
+.broker-import .broker-instrument-decision { margin-block: var(--space-3); border-radius: var(--radius-panel); }
+.broker-review-context { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); }
+.broker-review-context dd, .broker-review-values dd { margin: 0; }
+.broker-review-context dt, .broker-review-values dt { color: var(--muted); font-size: var(--text-caption); }
+.broker-review-values { display: grid; gap: var(--space-1); margin: 0; }
+.broker-review-values div { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: baseline; }
+.broker-review-table :is(th, td) { vertical-align: top; }
+.broker-review-table td > form { margin-block-end: var(--space-2); }
+.broker-review-table .field select { width: 100%; }
+.csv-import-mode [aria-pressed="true"], .broker-import [aria-pressed="true"] { background: var(--selected); }

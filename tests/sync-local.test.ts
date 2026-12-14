@@ -1,3 +1,4 @@
+import { saveBrokerFormat } from "@financial-life/data/node/broker-import-formats";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -28,6 +29,16 @@ const config = { staleDays: 7, priceDateGapDays: 7 },
 const fixture = JSON.parse(
   readFileSync("apps/mobile/src/native-fixture.json", "utf8"),
 ).backup;
+const broker = fixture.data.accounts.find((row: { kind: string }) => row.kind === "broker");
+const openingInstrument = { ...fixture.data.instruments[0], id: "opening-instrument", isin: null, eodhd_ticker: null, eodhd_exchange: null, eodhd_quotation_confirmed: 0 };
+function addBrokerRecords(db: ReturnType<typeof openDatabase>) {
+  const fields = Object.keys(openingInstrument);
+  db.prepare(`INSERT INTO instruments(${fields.join(",")}) VALUES(${fields.map(() => "?").join(",")})`).run(...Object.values(openingInstrument));
+  db.prepare("INSERT INTO opening_positions VALUES(?,?,?,?,?,?)")
+    .run(broker.id, openingInstrument.id, "2099-12-01", "5", "500", "Portfolio snapshot");
+  saveBrokerFormat(db, { name: "Example format", format: { kind: "instruments", delimiter: ",", headerRow: 1, headerSignature: ["name"], dateFormat: "YYYY-MM-DD", decimalSeparator: ".", columns: { name: "name" } } });
+}
+
 test("distinct replicas produce distinct batches for identical edits and parents", () => {
   const a = replica(),
     b = replica();
@@ -154,6 +165,7 @@ test("all portable tables and complete duplicate review-dependency collections e
     enroll(db);
     const preview = previewRestore(db, fixture, config);
     restoreBackup(db, fixture, config, preview.token, "sync-fixture");
+    addBrokerRecords(db);
     const batch = freezeChanges(db)!;
     assert.deepEqual(
       new Set(batch.changes.map((c) => c.table)),
@@ -188,6 +200,7 @@ test("conflict guards survive reopen, block every portable SQL mutation and pres
   try {
     const loaded = previewRestore(db, fixture, config);
     restoreBackup(db, fixture, config, loaded.token, "before-enrollment");
+    addBrokerRecords(db);
     enroll(db);
     account(db, "readable");
     freezeChanges(db);

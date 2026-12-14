@@ -10,8 +10,8 @@ import { openExpoDatabase } from '@financial-life/data/expo';
 import { migrations } from '@financial-life/data/migrations';
 import { sha256 } from '@financial-life/data/portable/crypto';
 import { createBackupService } from '@financial-life/data/portable/backups';
-import { createMetadata, listRecords, saveBatch, saveManualTransaction, mutateRecord } from '@financial-life/data/portable/records';
-import { holdingsAt } from '@financial-life/data/portable/reports';
+import { createMetadata, listRecords, saveBatch, saveManualTransaction, saveOpeningPosition, mutateRecord } from '@financial-life/data/portable/records';
+import { holdingsAt, realizedProfitLoss } from '@financial-life/data/portable/reports';
 import { createBackup as desktopBackup, previewRestore as desktopPreview, restoreBackup as desktopRestore } from '@financial-life/data/node/backups';
 import { monthlyReview, saveReviewEvidence, decideReviewCheck, completeReviewAccount, completeMonthlyReview } from '@financial-life/data/node/reviews';
 import { emptyReviewEvidence } from '@financial-life/domain/reviews';
@@ -80,6 +80,9 @@ test('desktop completion evidence round trips through mobile restore, edit, expo
   const desktop=openDatabase(':memory:'),db=mobile(),target=openDatabase(':memory:');
   try {
     const {account}=seed(desktop), options={today:'2026-11-29',staleDays:7};
+    const stock=createMetadata(desktop,'instruments',{name:'Imported shares',assetType:'stock',exposure:'equity',quotation:'per-unit'});
+    const opening=saveOpeningPosition(desktop,{accountId:account.id,instrumentId:stock.id,date:'2026-10-10',quantity:'10',remainingCost:'100',sourceReference:'Broker statement'});
+    saveManualTransaction(desktop,{accountId:account.id,instrumentId:stock.id,date:'2026-10-20',action:'sell',quantity:'4',quote:'15',fee:'0',actualTotal:null});
     monthlyReview(desktop,'2026-10',options);
     saveReviewEvidence(desktop,'2026-10',account.id,{...emptyReviewEvidence(),balanceDate:'2026-10-31',reference:'Retained statement',cash:'-123.45',positions:[{label:'Deleted instrument',instrumentId:null,quantity:'12'}]},options);
     const r=monthlyReview(desktop,'2026-10',options);
@@ -88,6 +91,12 @@ test('desktop completion evidence round trips through mobile restore, edit, expo
     const b=desktopBackup(desktop,config),p=backups.previewRestore(db,b,config);
     backups.restoreBackup(db,b,config,p.token,'from-desktop');
     assert.deepEqual(backups.createBackup(db,config).data,b.data);
+    assert.deepEqual(listRecords(db,'openingPositions'),[opening]);
+    const filter={includeCash:false,instrumentId:stock.id};
+    const holding=holdingsAt(db,'2026-10-31',filter).holdings[0];
+    assert.equal(holding.firstTrackedDate,'2026-10-10');
+    assert.equal(holding.remainingCost,'60');
+    assert.equal(realizedProfitLoss(db,'2026-10-01','2026-10-31',filter).total.profitLoss,'20');
     mutateRecord(db,'accounts',[account.id],{name:'Edited on phone'});
     monthlyReview(db,'2026-10',options);
     const exported=backups.createBackup(db,config),preview=desktopPreview(target,exported,config);
@@ -134,17 +143,18 @@ test('in-flight quote response cannot mutate a replacement dataset',async()=>{
   }finally{db.close();}
 });
 
-test('all populated desktop tables round trip through the adapter without losing evidence',()=>{
+test('a legacy desktop backup restores without losing existing evidence',()=>{
   const fixture=JSON.parse(readFileSync('apps/mobile/src/native-fixture.json','utf8'));
+  const expected={...fixture.backup.data,opening_positions:[],broker_import_formats:[]};
   const db=mobile(),desktop=openDatabase(':memory:');
   try{
     for(const rows of Object.values(fixture.backup.data))assert.ok((rows as unknown[]).length>0);
     const p=backups.previewRestore(db,fixture.backup,config);backups.restoreBackup(db,fixture.backup,config,p.token,'all-tables');
-    assert.deepEqual(backups.createBackup(db,config).data,fixture.backup.data);
+    assert.deepEqual(backups.createBackup(db,config).data,expected);
     assert.deepEqual(holdingsAt(db,'2026-10-31',{includeCash:true}),fixture.report);
     const exported=backups.createBackup(db,config),preview=desktopPreview(desktop,exported,config);
     desktopRestore(desktop,exported,config,preview.token,'all-tables-desktop');
-    assert.deepEqual(desktopBackup(desktop,config).data,fixture.backup.data);
+    assert.deepEqual(desktopBackup(desktop,config).data,expected);
   }finally{db.close();desktop.close();}
 });
 test('newer native database schema is rejected without resetting data',()=>{

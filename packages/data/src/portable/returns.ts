@@ -49,7 +49,12 @@ function amounts(flows:ReturnFlow[]):ReturnAmounts {
  const sum=(sources:ReturnFlow['source'][])=>flows.filter(f=>sources.includes(f.source)).reduce((a,f)=>a.plus(f.amount??0),new Decimal(0));
  const knownOpening=sum(['opening']).negated().toString(),knownClosing=sum(['closing']).toString();
  const complete=flows.every(f=>f.amount!==null),opening=flows.some(f=>f.source==='opening'&&f.amount===null)?null:knownOpening,closing=flows.some(f=>f.source==='closing'&&f.amount===null)?null:knownClosing;
- return {opening,closing,knownOpening,knownClosing,purchases:sum(['buy']).negated().toString(),disposals:sum(['sell','redemption']).toString(),income:sum(['dividend','coupon']).toString(),gain:complete?sum(['opening','closing','buy','sell','redemption','dividend','coupon']).toString():null,complete,...solveXirr(flows),...(!complete?{xirr:null,reason:'A required opening or closing price is missing. Known amounts are partial.'}:{})};
+ const firstTrackedDate=flows.flatMap(f=>f.firstTrackedDate?[f.firstTrackedDate]:[]).sort()[0];
+ const crossesOpening=flows.some(f=>f.firstTrackedDate&&f.date<f.firstTrackedDate);
+ const reason=crossesOpening
+  ? 'The period includes an opening position date. Known amounts are partial.'
+  : 'A required opening or closing price is missing. Known amounts are partial.';
+ return {opening,closing,knownOpening,knownClosing,purchases:sum(['buy']).negated().toString(),disposals:sum(['sell','redemption']).toString(),income:sum(['dividend','coupon']).toString(),gain:complete?sum(['opening','closing','buy','sell','redemption','dividend','coupon']).toString():null,complete,...solveXirr(flows),...(!complete?{xirr:null,reason}:{}),...(firstTrackedDate?{firstTrackedDate}:{})};
 }
 export function investmentReturns(db:Database,from:string,to:string,filter:ReportFilter):ReturnReport {
  for(const date of [from,to]){if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new DomainError('Use an ISO report date');parseDate(date,true);}
@@ -58,18 +63,22 @@ export function investmentReturns(db:Database,from:string,to:string,filter:Repor
  if(openingDate.length!==10)throw new DomainError('Opening boundary is outside the supported date range');
  const accounts=listRecords(db,'accounts').filter(a=>!filter.accountIds?.length||filter.accountIds.includes(a.id));
  const instruments=listRecords(db,'instruments').filter(i=>!filter.assetTypes?.length||filter.assetTypes.includes(i.assetType));
- const trades=listRecords(db,'transactions'),income=listIncome(db),prices=listRecords(db,'prices');
+ const trades=listRecords(db,'transactions'),income=listIncome(db),prices=listRecords(db,'prices'),openingPositions=listRecords(db,'openingPositions');
  const flows:ReturnFlow[]=[];
  for(const a of accounts)for(const i of instruments){
   const history=trades.filter(t=>t.accountId===a.id&&t.instrumentId===i.id&&t.date<=to);
   const period=history.filter(t=>t.date>=from),payments=income.filter(p=>p.accountId===a.id&&p.instrumentId===i.id&&p.date>=from&&p.date<=to);
-  const openingQuantity=replayHolding(history,i.quotation,openingDate).quantity,closingQuantity=replayHolding(history,i.quotation,to).quantity;
+  const position=openingPositions.find(row=>row.accountId===a.id&&row.instrumentId===i.id&&row.date<=to);
+  const openingQuantity=replayHolding(history,i.quotation,openingDate,position).quantity,closingQuantity=replayHolding(history,i.quotation,to,position).quantity;
   if(new Decimal(openingQuantity).isZero()&&new Decimal(closingQuantity).isZero()&&!period.length&&!payments.length)continue;
   const base={accountId:a.id,accountName:a.name,instrumentId:i.id,instrumentName:i.name};
   const boundary=(date:string,quantity:string,source:'opening'|'closing')=>{
    const price=prices.filter(p=>p.instrumentId===i.id&&p.date<=date).at(-1);
-   const amount=new Decimal(quantity).isZero()?'0':price?new Decimal(quantity).times(price.quote).div(i.quotation==='percentage'?100:1).times(source==='opening'?-1:1).toString():null;
-   flows.push({...base,date,amount,source,sourceId:null,priceDate:new Decimal(quantity).isZero()?null:price?.date??null});
+   const firstTrackedDate=source==='opening'?position?.date:undefined;
+   const beforeHistory=firstTrackedDate&&date<firstTrackedDate;
+   const held=new Decimal(quantity);
+   const amount=beforeHistory?null:held.isZero()?'0':price?held.times(price.quote).div(i.quotation==='percentage'?100:1).times(source==='opening'?-1:1).toString():null;
+   flows.push({...base,date,amount,source,sourceId:null,priceDate:held.isZero()?null:price?.date??null,...(firstTrackedDate?{firstTrackedDate}:{})});
   };
   boundary(openingDate,openingQuantity,'opening');
   for(const t of period)flows.push({...base,date:t.date,amount:new Decimal(settlementTotal(t,i.quotation)).times(t.action==='buy'?-1:1).toString(),source:t.action,sourceId:t.id,priceDate:null});

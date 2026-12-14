@@ -7,6 +7,7 @@ import type {
   Instrument,
   Transaction,
   TransactionInput,
+  OpeningPosition,
   Price,
   CashSnapshot,
   EntryKind,
@@ -25,6 +26,7 @@ export type RecordMap = {
   accounts: Account;
   instruments: Instrument;
   transactions: Transaction;
+  openingPositions: OpeningPosition;
   prices: Price;
   cash: CashSnapshot;
 };
@@ -33,6 +35,7 @@ const tables = {
   accounts: "accounts",
   instruments: "instruments",
   transactions: "transactions",
+  openingPositions: "opening_positions",
   prices: "prices",
   cash: "cash_snapshots",
 };
@@ -74,6 +77,14 @@ const columns: Record<Collection, Record<string, string>> = {
     note: "note",
     transactionRef: "transaction_ref",
   },
+  openingPositions: {
+    accountId: "account_id",
+    instrumentId: "instrument_id",
+    date: "date",
+    quantity: "quantity",
+    remainingCost: "remaining_cost",
+    sourceReference: "source_reference",
+  },
   prices: { instrumentId: "instrument_id", date: "date", quote: "quote" },
   cash: { accountId: "account_id", date: "date", balance: "balance" },
 };
@@ -89,7 +100,7 @@ export function listRecords<K extends Collection>(
       ? "date,within_day_order,id"
       : kind === "prices" || kind === "cash"
         ? "date"
-        : "name,id";
+        : kind === "openingPositions" ? "date,account_id,instrument_id" : "name,id";
   const rows = db
     .prepare(`SELECT ${selection} FROM ${tables[kind]} ORDER BY ${order}`)
     .all() as RecordMap[K][];
@@ -166,6 +177,7 @@ export function normalizeEntryRow(
   db: Database,
   kind: EntryKind,
   row: EntryRow,
+  pendingInstruments: readonly Instrument[] = [],
 ): EntryRow {
   const r = { ...row };
   r.date = date(r.date);
@@ -176,6 +188,7 @@ export function normalizeEntryRow(
     failure("accountId", "Select an existing account");
   if (
     "instrumentId" in r &&
+    !pendingInstruments.some(i => i.id === r.instrumentId) &&
     !db.prepare("SELECT id FROM instruments WHERE id=?").get(r.instrumentId)
   )
     failure("instrumentId", "Select an existing instrument");
@@ -206,23 +219,64 @@ export function normalizeEntryRow(
 export function checkHistories(
   db: Database,
   transactions: Transaction[],
+  openings = listRecords(db, "openingPositions"),
+  pendingInstruments: readonly Instrument[] = [],
 ) {
-  const instruments = listRecords(db, "instruments");
+  const instruments = new Map([...listRecords(db, "instruments"), ...pendingInstruments].map(i => [i.id, i]));
+  const openingByPair = new Map(openings.map(opening => [pair(opening), opening]));
   // Small local history: replay each holding on demand; no cached derived state.
   const groups = new Map<string, Transaction[]>();
   for (const t of transactions) {
-    const key = JSON.stringify([t.accountId, t.instrumentId]);
+    const key = pair(t);
+    const opening = openingByPair.get(key);
+    if (opening && t.date <= opening.date) {
+      const message = `Transaction on ${t.date} is on or before the opening date ${opening.date}`;
+      throw new DomainError(message, 422, [{ field: "date", message, conflictingTransactionId: t.id }], "opening_overlap");
+    }
     const group = groups.get(key) ?? [];
     group.push(t);
     groups.set(key, group);
   }
-  for (const group of groups.values())
+  for (const [key, group] of groups)
     replayHolding(
       group,
-      instruments.find((i) => i.id === group[0].instrumentId)!.quotation,
+      instruments.get(group[0].instrumentId)!.quotation,
       "9999-12-31",
+      openingByPair.get(key),
     );
 }
+const pair = ({ accountId, instrumentId }: Pick<OpeningPosition, "accountId" | "instrumentId">) =>
+  JSON.stringify([accountId, instrumentId]);
+
+export function normalizeOpeningPosition(db: Database, input: OpeningPosition): OpeningPosition {
+  const account = db.prepare("SELECT kind FROM accounts WHERE id=?").get(input.accountId) as { kind: string } | undefined;
+  if (account?.kind !== "broker") failure("accountId", "Choose an existing broker account");
+  if (!db.prepare("SELECT id FROM instruments WHERE id=?").get(input.instrumentId))
+    failure("instrumentId", "Select an existing instrument");
+  const sourceReference = input.sourceReference?.trim();
+  if (!sourceReference || sourceReference.length > 500) failure("sourceReference", "Enter a source reference of 1 to 500 characters");
+  return {
+    accountId: input.accountId,
+    instrumentId: input.instrumentId,
+    date: date(input.date),
+    quantity: decimal(input.quantity, "quantity", true),
+    remainingCost: decimal(input.remainingCost, "remainingCost"),
+    sourceReference,
+  };
+}
+
+export function saveOpeningPosition(db: Database, input: OpeningPosition): OpeningPosition {
+  return db.transaction(() => {
+    const row = normalizeOpeningPosition(db, input);
+    const openings = listRecords(db, "openingPositions");
+    if (openings.some(opening => pair(opening) === pair(row)))
+      failure("instrumentId", "An opening position already exists for this account and instrument", 409);
+    checkHistories(db, listRecords(db, "transactions"), [...openings, row]);
+    insert(db, "openingPositions", row);
+    return row;
+  }).immediate();
+}
+
 export function transactionSignature(t: TransactionInput) {
   return JSON.stringify([
     t.date,
@@ -239,6 +293,7 @@ function duplicateKey(value: unknown) {
 export function validateBatch(
   db: Database,
   request: BatchRequest,
+  pendingInstruments: readonly Instrument[] = [],
 ): BatchPreview {
   const errors: RowError[] = [],
     rows: EntryRow[] = [],
@@ -248,7 +303,7 @@ export function validateBatch(
   const seen = new Map<string, number>();
   request.rows.forEach((input, index) => {
     try {
-      const row = normalizeEntryRow(db, request.kind, input);
+      const row = normalizeEntryRow(db, request.kind, input, pendingInstruments);
       rows.push(row);
       if (request.kind === "transactions") {
         const t = row as TransactionInput;
@@ -316,7 +371,7 @@ export function validateBatch(
   });
   if (!errors.length && request.kind === "transactions") {
     try {
-      checkHistories(db, candidates);
+      checkHistories(db, candidates, undefined, pendingInstruments);
     } catch (e) {
       if (!(e instanceof DomainError)) throw e;
       const conflicting = candidates.find(
@@ -393,6 +448,8 @@ function keyMatches(
   row: RecordMap[Collection],
   key: string[],
 ) {
+  if (kind === "openingPositions")
+    return (row as OpeningPosition).accountId === key[0] && (row as OpeningPosition).instrumentId === key[1];
   if (kind === "prices")
     return (
       (row as Price).instrumentId === key[0] && (row as Price).date === key[1]
@@ -434,15 +491,25 @@ export function mutateRecord(
           (next as Instrument).quotation !== (old as Instrument).quotation &&
           db
             .prepare(
-              "SELECT 1 FROM transactions WHERE instrument_id=? UNION ALL SELECT 1 FROM prices WHERE instrument_id=? LIMIT 1",
+              "SELECT 1 FROM transactions WHERE instrument_id=? UNION ALL SELECT 1 FROM prices WHERE instrument_id=? UNION ALL SELECT 1 FROM opening_positions WHERE instrument_id=? LIMIT 1",
             )
-            .get(key[0], key[0])
+            .get(key[0], key[0], key[0])
         )
           failure(
             "quotation",
             "Quotation convention cannot change while dependent records exist",
             409,
           );
+        if (kind === "accounts" && (next as Account | null)?.kind === "bank" &&
+            db.prepare("SELECT 1 FROM opening_positions WHERE account_id=?").get(key[0]))
+          failure("kind", "An account with opening positions must remain a broker", 409);
+      } else if (kind === "openingPositions") {
+        const previous = old as OpeningPosition;
+        if (next) next = normalizeOpeningPosition(db, { ...next, accountId: previous.accountId, instrumentId: previous.instrumentId } as OpeningPosition);
+        checkHistories(db, listRecords(db, "transactions"), [
+          ...listRecords(db, "openingPositions").filter(row => pair(row) !== pair(previous)),
+          ...(next ? [next as OpeningPosition] : []),
+        ]);
       } else if (next) {
         if (kind === "transactions" && (next as Transaction).action === "buy" && !Object.hasOwn(patch ?? {}, "grossDisposalProceeds"))
           delete (next as Transaction).grossDisposalProceeds;
@@ -481,6 +548,7 @@ export function mutateRecord(
           ...(next ? [next as Transaction] : []),
         ]);
       const where =
+        kind === "openingPositions" ? "account_id=? AND instrument_id=?" :
         kind === "prices"
           ? "instrument_id=? AND date=?"
           : kind === "cash"

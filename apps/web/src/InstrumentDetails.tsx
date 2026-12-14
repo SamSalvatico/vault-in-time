@@ -68,7 +68,8 @@ export function InstrumentDetails({ selection, accounts, revision, onBack }: {
       {result.holdings.length ? <DataTable aria-label={appText("instrumentHoldings")}>
         <thead><tr><th>{appText("account")}</th><th className="numeric">{appText("quantityNominal")}</th><th className="numeric">{appText("purchaseCost")}</th><th className="numeric">{appText("recordedValue")}</th><th className="numeric">{appText("unrealizedPL")}</th><th className="numeric">{appText("price")}</th><th>{appText("priceDate")}</th></tr></thead>
         <tbody>{result.holdings.map(row => <tr key={row.accountId}>
-          <td>{row.accountName}</td><td className="numeric">{formatNumber(row.quantity)}</td><td className="numeric">{money(row.remainingCost)}</td>
+          <td>{row.accountName}{row.firstTrackedDate && <small>{appText("firstTrackedDate", { date: displayDate(row.firstTrackedDate) })}</small>}</td>
+          <td className="numeric">{formatNumber(row.quantity)}</td><td className="numeric">{money(row.remainingCost)}</td>
           <td className="numeric">{money(row.value)}</td><td className="numeric">{money(row.unrealizedProfitLoss)}</td>
           <td className="numeric">{quote(row.quote)}</td><td>{row.priceDate ? <time dateTime={row.priceDate}>{displayDate(row.priceDate)}</time> : row.quantity === "0" ? "—" : appText("missing")}</td>
         </tr>)}</tbody>

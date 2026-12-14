@@ -4,7 +4,8 @@ import { createCoordinator } from "@financial-life/sync/coordinator";
 import { createSecureKeys } from "@financial-life/sync/secure-keys";
 import { replicaStatus } from "@financial-life/sync/local";
 import { canonical } from "@financial-life/sync/protocol";
-import { holdingsAt } from "@financial-life/data/portable/reports";
+import { createMetadata, saveManualTransaction, saveOpeningPosition } from "@financial-life/data/portable/records";
+import { holdingsAt, realizedProfitLoss } from "@financial-life/data/portable/reports";
 import { nativeCrypto } from "../drive-crypto";
 import { backups, openLocalDatabase } from "../storage";
 import * as SecureStore from "expo-secure-store";
@@ -120,7 +121,9 @@ export async function nativeSyncChecks(log: (line: string) => void) {
     if (join.replacing)
       throw new Error("Empty native phone requested replacement");
     equal(await phone.revealSyncCode(), { code });
-    equal(backups.createBackup(right, config).data, fixture.backup.data);
+    equal(backups.createBackup(right, config).data, {
+      ...fixture.backup.data, opening_positions: [], broker_import_formats: [],
+    });
     equal(
       holdingsAt(right, "2026-10-31", { includeCash: true }),
       fixture.report,
@@ -129,6 +132,26 @@ export async function nativeSyncChecks(log: (line: string) => void) {
       "PASS: Sync code connects an empty phone and preserves all portable tables and desktop report parity",
     );
     const id = fixture.backup.data.accounts[0].id;
+    const stock = createMetadata(left, "instruments", {
+      name: "Imported shares", assetType: "stock", exposure: "equity", quotation: "per-unit",
+    });
+    saveOpeningPosition(left, {
+      accountId: id, instrumentId: stock.id, date: "2026-10-10",
+      quantity: "10", remainingCost: "100", sourceReference: "Broker snapshot",
+    });
+    saveManualTransaction(left, {
+      accountId: id, instrumentId: stock.id, date: "2026-10-20",
+      action: "sell", quantity: "4", quote: "15", fee: "0", actualTotal: null,
+    });
+    await desktop.syncNow();
+    await phone.syncNow();
+    const filter = { includeCash: false, instrumentId: stock.id };
+    const holding = holdingsAt(right, "2026-10-31", filter).holdings[0];
+    equal(holding?.firstTrackedDate, "2026-10-10");
+    equal(holding?.quantity, "6");
+    equal(holding?.remainingCost, "60");
+    equal(realizedProfitLoss(right, "2026-10-01", "2026-10-31", filter).total.profitLoss, "20");
+    log("PASS: an opening position and later sale sync to the native client with the correct quantity and cost");
     left
       .prepare("UPDATE accounts SET institution='Native desktop' WHERE id=?")
       .run(id);
