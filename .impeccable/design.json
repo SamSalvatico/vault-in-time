@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-03T17:34:03.279Z",
+  "generatedAt": "2026-12-14T08:36:38.788Z",
   "title": "Design System: Vault In Time",
   "extensions": {
     "colorMeta": {
@@ -603,20 +603,125 @@
           "color-mix(in oklch, #464c5a 45%, white)",
           "color-mix(in oklch, #464c5a 20%, white)"
         ]
+      },
+      "backdrop": {
+        "role": "neutral",
+        "displayName": "Dialog Backdrop",
+        "canonical": "#00000066",
+        "tonalRamp": [
+          "color-mix(in oklch, #00000066 20%, black)",
+          "color-mix(in oklch, #00000066 35%, black)",
+          "color-mix(in oklch, #00000066 55%, black)",
+          "color-mix(in oklch, #00000066 80%, black)",
+          "color-mix(in oklch, #00000066 90%, white)",
+          "color-mix(in oklch, #00000066 70%, white)",
+          "color-mix(in oklch, #00000066 45%, white)",
+          "color-mix(in oklch, #00000066 20%, white)"
+        ]
+      },
+      "dark-elevated": {
+        "role": "neutral",
+        "displayName": "Dark Raised Surface",
+        "canonical": "#30343f",
+        "tonalRamp": [
+          "color-mix(in oklch, #30343f 20%, black)",
+          "color-mix(in oklch, #30343f 35%, black)",
+          "color-mix(in oklch, #30343f 55%, black)",
+          "color-mix(in oklch, #30343f 80%, black)",
+          "color-mix(in oklch, #30343f 90%, white)",
+          "color-mix(in oklch, #30343f 70%, white)",
+          "color-mix(in oklch, #30343f 45%, white)",
+          "color-mix(in oklch, #30343f 20%, white)"
+        ]
+      },
+      "dark-warning": {
+        "role": "semantic",
+        "displayName": "Dark Warning Ink",
+        "canonical": "#ffb78c",
+        "tonalRamp": [
+          "color-mix(in oklch, #ffb78c 20%, black)",
+          "color-mix(in oklch, #ffb78c 35%, black)",
+          "color-mix(in oklch, #ffb78c 55%, black)",
+          "color-mix(in oklch, #ffb78c 80%, black)",
+          "color-mix(in oklch, #ffb78c 90%, white)",
+          "color-mix(in oklch, #ffb78c 70%, white)",
+          "color-mix(in oklch, #ffb78c 45%, white)",
+          "color-mix(in oklch, #ffb78c 20%, white)"
+        ]
+      },
+      "dark-warning-background": {
+        "role": "semantic",
+        "displayName": "Dark Warning Surface",
+        "canonical": "#552a13",
+        "tonalRamp": [
+          "color-mix(in oklch, #552a13 20%, black)",
+          "color-mix(in oklch, #552a13 35%, black)",
+          "color-mix(in oklch, #552a13 55%, black)",
+          "color-mix(in oklch, #552a13 80%, black)",
+          "color-mix(in oklch, #552a13 90%, white)",
+          "color-mix(in oklch, #552a13 70%, white)",
+          "color-mix(in oklch, #552a13 45%, white)",
+          "color-mix(in oklch, #552a13 20%, white)"
+        ]
+      },
+      "dark-success": {
+        "role": "semantic",
+        "displayName": "Dark Success Ink",
+        "canonical": "#83d6a5",
+        "tonalRamp": [
+          "color-mix(in oklch, #83d6a5 20%, black)",
+          "color-mix(in oklch, #83d6a5 35%, black)",
+          "color-mix(in oklch, #83d6a5 55%, black)",
+          "color-mix(in oklch, #83d6a5 80%, black)",
+          "color-mix(in oklch, #83d6a5 90%, white)",
+          "color-mix(in oklch, #83d6a5 70%, white)",
+          "color-mix(in oklch, #83d6a5 45%, white)",
+          "color-mix(in oklch, #83d6a5 20%, white)"
+        ]
+      },
+      "native-outline": {
+        "role": "neutral",
+        "displayName": "Native Control Outline",
+        "canonical": "#7a8496",
+        "tonalRamp": [
+          "color-mix(in oklch, #7a8496 20%, black)",
+          "color-mix(in oklch, #7a8496 35%, black)",
+          "color-mix(in oklch, #7a8496 55%, black)",
+          "color-mix(in oklch, #7a8496 80%, black)",
+          "color-mix(in oklch, #7a8496 90%, white)",
+          "color-mix(in oklch, #7a8496 70%, white)",
+          "color-mix(in oklch, #7a8496 45%, white)",
+          "color-mix(in oklch, #7a8496 20%, white)"
+        ]
+      },
+      "editor-surface": {
+        "role": "neutral",
+        "displayName": "Record Editor Surface",
+        "canonical": "#f5f5f7",
+        "tonalRamp": [
+          "color-mix(in oklch, #f5f5f7 20%, black)",
+          "color-mix(in oklch, #f5f5f7 35%, black)",
+          "color-mix(in oklch, #f5f5f7 55%, black)",
+          "color-mix(in oklch, #f5f5f7 80%, black)",
+          "color-mix(in oklch, #f5f5f7 90%, white)",
+          "color-mix(in oklch, #f5f5f7 70%, white)",
+          "color-mix(in oklch, #f5f5f7 45%, white)",
+          "color-mix(in oklch, #f5f5f7 20%, white)"
+        ]
       }
     },
     "typographyMeta": {
       "headline": {
         "displayName": "Headline",
-        "purpose": "Page heading. Desktop uses Bricolage Grotesque."
+        "purpose": "Page headings. Web and Android use Bricolage Grotesque."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Section heading."
+        "purpose": "Section headings. Android uses Bricolage Grotesque for large titles and Commissioner for medium and small titles."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Explanations and ordinary copy. Desktop uses Commissioner."
+        "purpose": "Explanations and ordinary copy. Web and Android use Commissioner."
       },
       "label": {
         "displayName": "Label",
@@ -632,7 +737,7 @@
       },
       "figure": {
         "displayName": "Figure",
-        "purpose": "Report totals. Desktop uses Spline Sans Mono for figures and dates."
+        "purpose": "Financial figures, dates, and numeric inputs. Web and Android use Spline Sans Mono."
       }
     },
     "shadows": [
@@ -737,8 +842,8 @@
       "name": "Valuation surface",
       "kind": "custom",
       "description": "Android Overview uses a graphite valuation surface with a yellow tracked-assets figure.",
-      "html": "<section class=\"ds-valuation\"><h3>Tracked financial assets</h3><strong>125,640.00 EUR</strong><dl><div><dt>Investments</dt><dd>110,640.00 EUR</dd></div><div><dt>Cash</dt><dd>15,000.00 EUR</dd></div></dl></section>",
-      "css": ".ds-valuation {display:grid;gap:8px;font-family:Roboto,system-ui,sans-serif;padding:18px;border-radius:16px;background:#20232b;color:#fff;} .ds-valuation h3 {margin:0;font-size:16px;line-height:24px;font-weight:500;} .ds-valuation strong {color:#f4d53f;font-size:32px;line-height:40px;font-weight:700;font-variant-numeric:tabular-nums;} .ds-valuation dl {display:flex;flex-wrap:wrap;gap:20px;margin:0;} .ds-valuation dl div {display:grid;gap:2px;} .ds-valuation dt {font-size:12px;line-height:16px;} .ds-valuation dd {margin:0;font-size:14px;line-height:20px;font-variant-numeric:tabular-nums;}"
+      "html": "<section class=\"ds-valuation\"><h3>Tracked financial assets</h3><strong>125,640.00 EUR</strong><dl><div><dt>Cash</dt><dd>15,000.00 EUR</dd></div><div><dt>Investments</dt><dd>110,640.00 EUR</dd></div></dl></section>",
+      "css": ".ds-valuation {display:grid;gap:12px;padding:24px;border-radius:var(--radius-panel,16px);background:var(--graphite,#20232b);color:var(--surface,#fff);font-family:var(--font-body,Commissioner,system-ui,sans-serif);} .ds-valuation h3 {margin:0;font:600 16px/22px var(--font-body,Commissioner,system-ui,sans-serif);} .ds-valuation strong,.ds-valuation dd {font-family:var(--font-value,\"Spline Sans Mono\",ui-monospace,monospace);font-variant-numeric:tabular-nums;} .ds-valuation strong {color:var(--brand,#f4d53f);font-size:22px;line-height:28px;font-weight:600;} .ds-valuation dl {display:grid;gap:8px;margin:0;padding-top:12px;border-top:1px solid color-mix(in srgb,var(--surface,#fff) 15%,transparent);} .ds-valuation dl div {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;} .ds-valuation dt {color:var(--signal-colors-navigation-note,#cdd1da);font-size:14px;line-height:20px;} .ds-valuation dd {margin:0;font-size:14px;line-height:20px;font-weight:500;}"
     }
   ],
   "narrative": {
@@ -747,13 +852,13 @@
     "keyCharacteristics": [
       "Graphite navigation, neutral headers, and yellow primary actions.",
       "Defined panels with compact, labelled controls.",
-      "Locally bundled desktop typography with separate heading, UI text, and financial figure roles.",
+      "Locally bundled fonts for headings, UI text, and tabular financial figures on desktop and Android.",
       "Visible observation dates, financial context, and keyboard focus."
     ],
     "rules": [
       {
         "name": "The Meaning Rule",
-        "body": "Brand yellow identifies primary actions, selection, and key financial figures.",
+        "body": "Brand yellow identifies primary actions, selection, and key financial figures. It never proves that a valuation is complete, current, or successful.",
         "section": "colors"
       },
       {

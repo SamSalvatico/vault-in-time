@@ -16,7 +16,7 @@ async function upload(page: Page, name: string, csv: string) {
   });
 }
 
-test("Directa preview leaves records intact until a snapshot is saved", async ({ page, request }) => {
+test("Directa preview leaves records intact until a snapshot is saved", async ({ page, request }, testInfo) => {
   const { a } = await seed(request, "opening-directa");
   await openApp(page);
   await openBrokerImport(page);
@@ -36,7 +36,51 @@ test("Directa preview leaves records intact until a snapshot is saved", async ({
   await page.getByRole("combobox", { name: "Asset type", exact: true }).selectOption("etf");
   await page.getByRole("combobox", { name: "Quotation", exact: true }).selectOption("per-unit");
   await page.getByRole("button", { name: "Apply instrument decision" }).click();
-  await page.getByRole("combobox", { name: "Price observation on 12/12/2024", exact: true }).selectOption("5");
+  const quote = page.getByRole("combobox", { name: "Price observation on 12/12/2024", exact: true });
+  await test.step("keep the complete quote choice and its actions aligned", async () => {
+    const cell = page.getByRole("cell").filter({ has: quote });
+    const apply = cell.getByRole("button", { name: "Apply price choice" });
+    const exclude = cell.getByRole("button", { name: "Exclude row" });
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 1100, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await cell.scrollIntoViewIfNeeded();
+      await quote.focus();
+      await expect(quote).toHaveValue("skip");
+      await page.screenshot({ path: testInfo.outputPath(`broker-review-${viewport.width}.png`) });
+      await expect(quote).toBeInViewport({ ratio: 1 });
+      for (const name of ["Row", "Result", "Actions"]) {
+        const header = page.getByRole("columnheader", { name, exact: true });
+        const headerFits = await header.evaluate(heading => {
+          const text = document.createRange();
+          text.selectNodeContents(heading);
+          return text.getClientRects().length === 1;
+        });
+        expect(headerFits, `${name} column heading fits at ${viewport.width}px`).toBe(true);
+      }
+      expect(await page.evaluate(() => {
+        const documentRoot = document.documentElement;
+        return documentRoot.scrollWidth === documentRoot.clientWidth;
+      })).toBe(true);
+      const field = (await quote.boundingBox())!;
+      const applyButton = (await apply.boundingBox())!;
+      const excludeButton = (await exclude.boundingBox())!;
+      expect(applyButton.y - (field.y + field.height)).toBeGreaterThanOrEqual(8);
+      expect(excludeButton.y - (applyButton.y + applyButton.height)).toBeGreaterThanOrEqual(8);
+      expect(applyButton.x).toBeCloseTo(field.x);
+      expect(excludeButton.x).toBeCloseTo(field.x);
+      const labelFits = await quote.evaluate((select: HTMLSelectElement) => {
+        const style = getComputedStyle(select);
+        const context = document.createElement("canvas").getContext("2d")!;
+        context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const textWidth = context.measureText(select.selectedOptions[0].text).width;
+        const arrowWidth = parseFloat(style.fontSize);
+        return textWidth + parseFloat(style.paddingLeft) + arrowWidth <= select.clientWidth;
+      });
+      expect(labelFits).toBe(true);
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+  });
+  await quote.selectOption("5");
   await page.getByRole("button", { name: "Apply price choice" }).click();
   await expect(page.getByRole("button", { name: "Save reviewed import" })).toBeEnabled();
 

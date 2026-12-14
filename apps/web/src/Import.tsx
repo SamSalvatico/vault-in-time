@@ -79,16 +79,24 @@ function TemplateImport({ onSaved, onPendingChange }: SaveProps) {
  function download() { const url = URL.createObjectURL(new Blob([csvTemplate(kind)], { type: "text/csv;charset=utf-8" })); const a = document.createElement("a"); a.href = url; a.download = `${kind}-template.csv`; a.click(); URL.revokeObjectURL(url); }
  return <section>
   <p>{appText("importAccountsAndInstrumentsFirstThenTransactionsInvestment")}</p>
-  <label className="field field-short">{appText("csvType")} <select aria-label={appText("csvType")} value={kind} onChange={e => { reset(); setKind(e.target.value as ImportKind); setInstrumentTaxMode("default"); }}>{(Object.keys(importFormats) as ImportKind[]).map(k => <option key={k} value={k}>{appLabel(appText, importFormats[k].label)}</option>)}</select></label>
-  {kind === "instruments" && <label className="field field-short">{appText("taxTreatmentForNewInstruments")}<select value={instrumentTaxMode} disabled={readOnly || busy || !!frozen.current} onChange={event => {
-      setInstrumentTaxMode(event.target.value === "manual" ? "manual" : "default");
-      setPreview(null); setError(""); setStatus("");
-    }}>
-      <option value="default">{appText("useSharedTaxDefaults")}</option>
-      <option value="manual">{appText("setTaxManuallyWithABlankRate")}</option>
-    </select>
-  </label>}
-  <div className="form-actions import-source"><button type="button" onClick={download}>{appText("downloadTemplate")}</button><label className="field">{appText("csvFile")} <input aria-describedby="csv-file-help" ref={fileInput} type="file" accept=".csv,text/csv" onChange={e => void upload(e.target.files?.[0])} /></label><button className={preview?.canSave ? undefined : "primary"} type="button" disabled={readOnly || !loaded || busy || !!frozen.current} onClick={() => void review(choices, true)}>{appText("preview")}</button></div>
+  <div className="import-options">
+   <label className="field field-short">{appText("csvType")} <select aria-label={appText("csvType")} value={kind} onChange={e => { reset(); setKind(e.target.value as ImportKind); setInstrumentTaxMode("default"); }}>{(Object.keys(importFormats) as ImportKind[]).map(k => <option key={k} value={k}>{appLabel(appText, importFormats[k].label)}</option>)}</select></label>
+   {kind === "instruments" && <label className="field field-short">{appText("taxTreatmentForNewInstruments")}<select value={instrumentTaxMode} disabled={readOnly || busy || !!frozen.current} onChange={event => {
+       setInstrumentTaxMode(event.target.value === "manual" ? "manual" : "default");
+       setPreview(null); setError(""); setStatus("");
+     }}>
+       <option value="default">{appText("useSharedTaxDefaults")}</option>
+       <option value="manual">{appText("setTaxManuallyWithABlankRate")}</option>
+     </select>
+   </label>}
+  </div>
+  <div className="import-source">
+   <label className="field field-short">{appText("csvFile")} <input aria-describedby="csv-file-help" ref={fileInput} type="file" accept=".csv,text/csv" onChange={e => void upload(e.target.files?.[0])} /></label>
+   <div className="form-actions">
+    <button type="button" onClick={download}>{appText("downloadTemplate")}</button>
+    <button className={preview?.canSave ? undefined : "primary"} type="button" disabled={readOnly || !loaded || busy || !!frozen.current} onClick={() => void review(choices, true)}>{appText("preview")}</button>
+   </div>
+  </div>
   <p className="field-help" id="csv-file-help">{appText("chooseACsvFilePreviewItsRowsThen")}</p>
   <details className="column-guide">
    <summary>{appText("labelCsvColumnGuideAndFormats", { label: appLabel(appText, format.label) })}</summary>
@@ -105,6 +113,6 @@ function TemplateImport({ onSaved, onPendingChange }: SaveProps) {
    {preview.errors.length > 0 && <div ref={alertRef} role="alert" className="error-list" tabIndex={-1}>{preview.errors.map((e, i) => <p key={i}>{e.row ? appText("rowRow", { row: e.row }) : ""}{e.field ? appText("field", { field: e.field }) : ""}{errorText(appLanguage, appText, e)}</p>)}</div>}
    <DataTable aria-label={appText("importPreview")}><thead><tr><th>{appText("row")}</th><th>{appText("values")}</th><th>{appText("result")}</th><th>{appText("duplicateDecision")}</th></tr></thead><tbody>{preview.rows.map(row => <tr key={row.row}><td>{row.row}</td><td>{Object.entries(row.values).map(([key, value]) => <div key={key}><strong>{key}:</strong> {displayField(key, value) ?? ""}</div>)}</td><td>{appLanguage === "en" ? row.disposition : appText(({create:"importCreate",update:"importUpdate",skip:"importSkip",error:"importError",duplicate:"importDuplicate"} as const)[row.disposition])}{row.resolved?.account && <div>{preview.kind === "instruments" ? appText("defaultBroker") : appText("account")}: {row.resolved.account.name}</div>}{row.resolved?.instrument && <div>{appText("instrumentName", { name: row.resolved.instrument.name })}</div>}</td><td>{row.duplicateKey && <label className="field">{appText("row")} {row.row} {appText("decision")} <select value={choices[row.duplicateKey] ?? ""} disabled={busy || !!frozen.current} onChange={e => { const next = { ...choices }; if (e.target.value) next[row.duplicateKey!] = e.target.value as "keep" | "skip"; else delete next[row.duplicateKey!]; setChoices(next); void review(next); }}><option value="">{appText("choose")}</option><option value="keep">{appText("keep")}</option><option value="skip">{appText("skip")}</option></select></label>}</td></tr>)}</tbody></DataTable>
   </>}
-  <div className="form-actions flush-actions"><button className={frozen.current || preview?.canSave ? "primary" : undefined} type="button" disabled={readOnly || busy || (!frozen.current && !preview?.canSave)} onClick={() => void save()}>{frozen.current ? appText("retrySave") : appText("saveImport")}</button></div>
+  <div className="import-save"><button className={frozen.current || preview?.canSave ? "primary" : undefined} type="button" disabled={readOnly || busy || (!frozen.current && !preview?.canSave)} onClick={() => void save()}>{frozen.current ? appText("retrySave") : appText("saveImport")}</button></div>
  </section>;
 }

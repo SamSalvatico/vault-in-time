@@ -38,6 +38,41 @@ test('fresh raw GET does not bless an old unsaved form in an isolated tab',async
  const {a,i}=await seed(request,'backup-stale-'+Date.now());await request.post('/api/transactions',{data:{accountId:a.id,instrumentId:i.id,date:'2026-10-01',action:'buy',quantity:'1',quote:'1',fee:'0'}});const isolated=await browser.newContext({baseURL,viewport:{width:1440,height:1000}});const other=await isolated.newPage();try{await openApp(other);await openDestination(other, 'Transactions');await expect(other.getByRole('button',{name:'Edit',exact:true}).first()).toBeVisible();await fillTransaction(other,a.name,i.name);await other.getByLabel('Quantity or nominal amount',{exact:true}).fill('987.12345');await other.route('**/api/backups/status',route=>route.abort());const b=await (await request.post('/api/backups/download',{headers:{'x-app-pin':'123456'},data:{configuration:{staleDays:3}}})).json();await openApp(page);await settings(page);await upload(page,b);await page.getByLabel('I understand that this will replace the complete current dataset.',{exact:true}).check();await page.getByRole('button',{name:'Replace dataset',exact:true}).click();await confirmPin(page);await expect(page.getByText('Dataset replaced. The previous dataset is available as the recovery copy.',{exact:true})).toBeVisible();await other.evaluate(()=>fetch('/api/accounts').then(r=>r.json()));await other.getByRole('button',{name:'Save transaction',exact:true}).click();await expect(other.getByText('The dataset was replaced. Current data has been reloaded. Old unsaved forms and previews were cleared.',{exact:true})).toBeVisible();const records=await (await request.get('/api/transactions')).json();expect(records.some((t:any)=>t.quantity==='987.12345')).toBe(false);await capture(other,testInfo,'backup-isolated-stale-form-rejected.png');}finally{await isolated.close();}
 });
 
+test('PIN confirmation keeps the focus ring clear of the actions', async ({ page }, testInfo) => {
+ await openApp(page);
+ await settings(page);
+ const dialog = page.getByRole('dialog', { name: 'Confirm with your PIN' });
+ const pin = dialog.getByLabel('App PIN', { exact: true });
+ const confirm = dialog.getByRole('button', { name: 'Confirm action', exact: true });
+ const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
+ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  await page.setViewportSize(viewport);
+  await page.getByRole('button', { name: 'Download backup', exact: true }).click();
+  await expect(pin).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath(`pin-layout-${viewport.width}.png`) });
+
+  const panel = (await dialog.boundingBox())!;
+  const heading = (await dialog.getByRole('heading').boundingBox())!;
+  const field = (await pin.boundingBox())!;
+  const primary = (await confirm.boundingBox())!;
+  const secondary = (await cancel.boundingBox())!;
+  const focusOutset = await pin.evaluate(input => {
+   const style = getComputedStyle(input);
+   return parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+  });
+
+  expect(focusOutset).toBeGreaterThan(0);
+  expect(primary.y - (field.y + field.height)).toBeGreaterThan(focusOutset);
+  expect(primary.x).toBeCloseTo(field.x);
+  expect(heading.x).toBeCloseTo(field.x);
+  expect(heading.y - panel.y).toBeCloseTo(panel.y + panel.height - secondary.y - secondary.height);
+  const pageWidth = await page.evaluate(() => document.documentElement.clientWidth);
+  expect(panel.x + panel.width / 2).toBeCloseTo(pageWidth / 2, 0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+ }
+});
+
 test('PIN confirmation cancels without sending and clears on hide',async({page},testInfo)=>{
  await openApp(page);await settings(page);let exports=0;
  page.on('request',r=>{if(new URL(r.url()).pathname==='/api/backups/download')exports++;});
