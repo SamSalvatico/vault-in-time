@@ -18,7 +18,7 @@ test("pricing settings mask the key, save zero spacing, and translate validation
     await gap.fill("0");
     await panel.getByRole("button", { name: "Save price-date spacing" }).click();
     await expect.poll(async () => (await (await request.get(path)).json()).priceDateGapDays).toBe(0);
-    await page.getByLabel("App language").selectOption("it");
+    await page.getByRole("combobox", { name: "App language" }).selectOption("it");
     await panel.getByLabel(/Intervallo minimo tra le date dei prezzi/).fill("-1");
     await panel.getByRole("button", { name: "Salva l’intervallo tra le date dei prezzi" }).click();
     await expect(panel.getByRole("alert")).toHaveText("Inserisci un numero intero di giorni maggiore o uguale a zero.");

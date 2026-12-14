@@ -79,13 +79,13 @@ test("the transaction editor leaves room to read the ledger near the desktop bre
   expect(overflow).toBe(0);
 });
 
-test("Settings separates the page title from its first field", async ({ page }) => {
+test("Settings separates the page title from its first section", async ({ page }) => {
   await openApp(page);
   await openDestination(page, "Settings");
   const heading = page.getByRole("heading", { name: "Settings", exact: true });
-  const label = page.locator("label").filter({ has: page.getByRole("combobox", { name: "App language", exact: true }) });
-  const [titleBounds, labelBounds] = await Promise.all([heading.boundingBox(), label.boundingBox()]);
-  expect(labelBounds!.y - (titleBounds!.y + titleBounds!.height)).toBeGreaterThanOrEqual(8);
+  const firstSection = page.getByRole("region", { name: "App unlock", exact: true });
+  const [titleBounds, sectionBounds] = await Promise.all([heading.boundingBox(), firstSection.boundingBox()]);
+  expect(sectionBounds!.y - (titleBounds!.y + titleBounds!.height)).toBeGreaterThanOrEqual(8);
 });
 
 test("Accounts and Instruments keep their desktop table sizing in Italian", async ({ page, request }) => {

@@ -106,6 +106,6 @@ export function Settings({
     </button>}
   {sampleSaveError && <p role="alert" className="error-list">{sampleSaveError}</p>}
  </section>
- <AppLanguageControl compact/>
+ <AppLanguageControl inSettings/>
  {pinConfirmation.dialog}</div>;
 }
