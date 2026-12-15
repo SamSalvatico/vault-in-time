@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures.ts";
 import { openApp, seed, unlockApp } from "./helpers.ts";
 
 const destinations = ["Overview", "Reports", "Records", "Settings"];
-const recordSections = ["Transactions", "Cash snapshots", "Prices", "Investment income", "Accounts", "Instruments"];
+const recordSections = ["Transactions", "Cash snapshots", "Prices", "Opening positions", "Investment income", "Accounts", "Instruments"];
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
   test(`navigation and the icon-only lock work by keyboard at ${viewport.width}px`, async ({ page }) => {
@@ -56,6 +56,7 @@ test("Records opens the transactions ledger and keeps record types separate", as
   const sections = page.getByRole("navigation", { name: "Record sections" });
   await expect(sections.getByRole("button")).toHaveText(recordSections);
   await expect(sections.getByRole("button", { name: "Transactions" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText(/^No saved transactions/)).toBeVisible();
   await sections.getByRole("button", { name: "Cash snapshots" }).click();
   await expect(page.getByRole("heading", { name: "Cash snapshots", exact: true })).toBeVisible();
   await sections.getByRole("button", { name: "Prices", exact: true }).click();
