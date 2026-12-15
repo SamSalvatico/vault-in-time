@@ -134,6 +134,9 @@ test("instrument default brokers are editable and preselect new transactions whi
   const other = (await request.post("/api/accounts", { data: { name: "Alternative broker", institution: "Other", kind: "broker" } }));
   const alternative = await other.json();
   const bank = await (await request.post("/api/accounts", { data: { name: "Default test bank", institution: "Bank", kind: "bank" } })).json();
+  expect((await request.post("/api/transactions", { data: {
+    accountId: alternative.id, instrumentId: i.id, date: "2025-01-03", action: "buy", quantity: "1", quote: "3", fee: "0",
+  } })).ok()).toBeTruthy();
   await openApp(page);
   await openDestination(page, "Instruments");
   await page.getByRole("button", { name: "Add instrument", exact: true }).click();
@@ -179,7 +182,9 @@ test("instrument default brokers are editable and preselect new transactions whi
 
 test("unsaved account and instrument forms survive navigation", async ({
   page,
+  request,
 }) => {
+  await seed(request, "metadata-drafts-existing");
   await openApp(page);
   await openDestination(page, "Accounts");
   await page.getByRole("button", { name: "Add account", exact: true }).click();
@@ -256,6 +261,7 @@ test("metadata edits retain their record IDs across navigation", async ({
 });
 
 test("instrument exposure options follow asset type and survive saving and editing", async ({ page, request }) => {
+  await seed(request, "exposure-existing");
   await openApp(page);
   await openDestination(page, "Instruments");
   await page.getByRole("button", { name: "Add instrument", exact: true }).click();

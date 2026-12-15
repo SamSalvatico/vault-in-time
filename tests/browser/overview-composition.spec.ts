@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { browserUiDirectory } from "./web-build.ts";
 import { expect, test as base } from "@playwright/test";
 import { openDatabase } from "@financial-life/data/node/db";
 import { createMetadata, saveBatch } from "@financial-life/data/node/records";
@@ -10,7 +10,7 @@ const test = base.extend<{ vault: { db: ReturnType<typeof openDatabase>; origin:
   vault: async ({}, use) => {
     const db = openDatabase(":memory:");
     const allowedHosts: string[] = [];
-    const { app } = await createAuthenticatedApi({ db, allowedHosts, uiDirectory: resolve("dist/client") });
+    const { app } = await createAuthenticatedApi({ db, allowedHosts, uiDirectory: browserUiDirectory() });
     try {
       const origin = await app.listen({ host: "127.0.0.1", port: 0 });
       allowedHosts.push(...listenerHosts(origin));
@@ -72,6 +72,28 @@ test("Overview puts valuation and allocation before the underlying records at ev
   expect(wide[0]!.x + wide[0]!.width).toBeLessThan(wide[1]!.x);
   expect(wide[0]!.y).toBeLessThan(wide[1]!.y + wide[1]!.height);
   expect(wide[1]!.y + wide[1]!.height).toBeLessThan(wide[2]!.y);
+});
+
+test("Overview leaves room between expanding a list and opening its records", async ({ page, vault: { db, origin } }) => {
+  const fund = createMetadata(db, "instruments", { name: "Example ETF", assetType: "etf", quotation: "per-unit" });
+  for (let index = 1; index <= 6; index++) {
+    const account = createMetadata(db, "accounts", { name: "Broker " + index, institution: "Broker", kind: "broker" });
+    saveBatch(db, { kind: "transactions", rows: [
+      { accountId: account.id, instrumentId: fund.id, date: "2024-05-10", action: "buy", quantity: "1", quote: "10", fee: "0" },
+    ] });
+    saveBatch(db, { kind: "cash", rows: [{ accountId: account.id, date: "2024-05-10", balance: "100" }] });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openApp(page, origin);
+
+  for (const [name, action] of [["Cash", "Open Cash snapshots"], ["Investments", "Open Transactions"]]) {
+    const panel = page.getByRole("region", { name, exact: true });
+    const expand = panel.getByRole("button", { name: "Show 1 more" });
+    const open = panel.getByRole("button", { name: action, exact: true });
+    await expect(expand).toBeVisible();
+    const [above, below] = await Promise.all([expand.boundingBox(), open.boundingBox()]);
+    expect.soft(below!.y - (above!.y + above!.height)).toBeGreaterThanOrEqual(8);
+  }
 });
 
 test("Overview shows the first recorded day when it is also the valuation date", async ({ page, vault: { db, origin } }) => {

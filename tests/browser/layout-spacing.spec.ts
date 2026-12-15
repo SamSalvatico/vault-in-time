@@ -1,6 +1,45 @@
 import { expect, test } from "./fixtures.ts";
 import { openDestination, openApp, seed } from "./helpers.ts";
 
+test("workspace selectors stay aligned and Transactions uses the shared ledger layout", async ({ page, request }) => {
+  const { a, i } = await seed(request, "aligned-records");
+  expect((await request.post("/api/transactions", { data: {
+    accountId: a.id, instrumentId: i.id, date: "2025-01-03", action: "buy", quantity: "10", quote: "25", fee: "0",
+  } })).ok()).toBe(true);
+  expect((await request.post("/api/cash", { data: {
+    accountId: a.id, date: "2025-01-03", balance: "100",
+  } })).ok()).toBe(true);
+  await openApp(page);
+  await openDestination(page, "Cash snapshots");
+
+  const selectedTab = (name: string) => page.getByRole("navigation", { name }).locator('[aria-current="page"]');
+  const position = (name: string) => selectedTab(name).evaluate(button => {
+    const bounds = button.getBoundingClientRect();
+    const style = getComputedStyle(button);
+    return { top: bounds.top + scrollY, height: bounds.height, radius: style.borderRadius };
+  });
+  const table = (name: string) => page.getByRole("table", { name, exact: true });
+  const cashInset = (await table("Saved cash").boundingBox())!.x;
+  const cashTab = await position("Record sections");
+
+  await openDestination(page, "Transactions");
+  expect.soft(await position("Record sections")).toEqual(cashTab);
+  const ledger = table("Saved transactions");
+  const heading = page.getByRole("heading", { name: "Saved transactions", exact: true });
+  const add = page.getByRole("button", { name: "Add transaction", exact: true });
+  await expect(heading).toBeVisible();
+  await expect(ledger).toBeVisible();
+  expect.soft((await ledger.boundingBox())!.x).toBeCloseTo(cashInset);
+  const action = (await add.boundingBox())!;
+  const title = (await heading.boundingBox())!;
+  expect(action.y + action.height / 2).toBeCloseTo(title.y + title.height / 2, 0);
+
+  for (const [destination, label] of [["Reports", "Report sections"], ["Settings", "Settings sections"]]) {
+    await openDestination(page, destination);
+    expect(await position(label)).toEqual(cashTab);
+  }
+});
+
 test("Sync keeps its checkbox, status values, and actions aligned on a narrow screen", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await openApp(page);

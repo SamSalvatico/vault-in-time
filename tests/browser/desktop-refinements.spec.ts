@@ -124,7 +124,7 @@ for (const width of [1280, 1440]) {
     await page.getByLabel("Report account").selectOption(a.id);
     await page.getByRole("button", { name: "Update reports", exact: true }).click();
     await expect(page.getByText(/01\/01\/2026 – 29\/11\/2026 ·/)).toContainText(a.name);
-    const chart = page.getByRole("img", { name: /^Financial assets over time/ });
+    const chart = page.getByRole("group", { name: /^Financial assets over time/ });
     expect((await chart.boundingBox())!.y).toBeLessThan(850);
     await shot("reports");
     await page.locator('[data-report="allocation"] > summary').click();

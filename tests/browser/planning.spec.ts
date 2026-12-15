@@ -110,13 +110,15 @@ test("zero portfolio, invalid contribution and retry preserve the user inputs", 
   await expect(page.getByTestId("planning-result")).toContainText("0.01 EUR");
 });
 
-test("empty and loading settings have clear states and a working retry", async ({ page }) => {
-  await page.route("**/api/planning", async route => route.fulfill({ json: null }));
+test("empty and loading settings have clear states and a working retry", async ({ page, request }) => {
   await planning(page);
   await expect(page.getByText("Save target percentages and select accounts to start planning.")).toBeVisible();
   await expect(page.locator("details[data-planning=settings]")).toHaveAttribute("open", "");
   await page.screenshot({ path: test.info().outputPath("planning-empty.png"), fullPage: true });
-  await page.unroute("**/api/planning");
+  const { account } = await seedPlanning(request, "loading-retry");
+  expect((await request.put("/api/planning", {
+    data: { accountIds: [account.id], targets: { equity: "100" } },
+  })).ok()).toBeTruthy();
   let finish: () => void = () => {};
   const gate = new Promise<void>(resolve => finish = resolve);
   await page.route("**/api/planning", async route => { await gate; await route.continue(); });

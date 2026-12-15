@@ -3,7 +3,7 @@ import { formatDecimal, formatExactDecimal, formatMoney } from "@financial-life/
 import { useAppLanguage } from "./AppLanguage.tsx";
 import { useFinancialReadOnly } from "./financial-access.tsx";
 import { DateInput } from "./DateInput.tsx";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   Account,
   Instrument,
@@ -65,7 +65,6 @@ const blank = (context: Record<string, string> = {}) => ({
 });
 export function Entry({
   kind,
-  sectionNavigation,
   accounts,
   instruments,
   revision,
@@ -84,7 +83,6 @@ export function Entry({
   locked = false,
 }: {
   kind: EntryKind;
-  sectionNavigation?: ReactNode;
   accounts: Account[];
   instruments: Instrument[];
   revision: number;
@@ -530,11 +528,11 @@ export function Entry({
       {appText(editor.isOpen ? entryMessagesForKind.hide : entryMessagesForKind.add)}
     </button>
   </>;
-  const columnToggle = transactions ? <button type="button" className="column-toggle" aria-pressed={moreColumns}
+  const columnToggle = transactions ? <button type="button" aria-pressed={moreColumns}
     aria-label={appText(moreColumns ? "fewerColumns" : "moreColumns")}
     onClick={() => setMoreColumns(expanded => !expanded)}>{appText("columns")}</button> : undefined;
   return (
-    <section className={"record-workspace " + (transactions ? "transaction-workspace " : "") + (moreColumns ? "expanded-columns" : "compact-columns")}>
+    <section className={"record-workspace " + (moreColumns ? "expanded-columns" : "compact-columns")}>
       <div className="section-heading">
         <div>
           <h1>{appText(kind === "cash" ? "cashSnapshots" : kind === "prices" ? "priceHistory" : "transactions")}</h1>
@@ -542,9 +540,7 @@ export function Entry({
             ? "recordOrEditDatedPricesNewTransactionsFill"
             : "recordBankAndBrokerBalancesIndependentlyOfInvestment")}</p>}
         </div>
-        {transactions && <div className="record-heading-actions">{pasteAction}{editorActions}</div>}
       </div>
-      {sectionNavigation}
       {metadataLoaded && (needsAccount || needsInstrument) && (
         <div className="notice">
           <p>{needsAccount && needsInstrument ? appText("addAnAccountAndAnInstrumentToBegin")
@@ -555,7 +551,7 @@ export function Entry({
           </div>
         </div>
       )}
-      <RecordSection heading={transactions ? undefined : <h2>{appText(entryMessagesForKind.saved)}</h2>} actions={transactions ? undefined : <>
+      <RecordSection heading={<h2>{appText(entryMessagesForKind.saved)}</h2>} actions={<>
         {editorActions}
         {onOpenQuotes && <>
           <button type="button" disabled={readOnly} onClick={() => onOpenQuotes("fetch")}>{appText("fetchQuotes")}</button>

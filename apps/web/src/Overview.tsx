@@ -203,13 +203,13 @@ export function Overview({
                 </div>
               </li>)}
             </ul>}
-            {report.cash.length > assetPreviewLimit && <p>
-              <button type="button" aria-expanded={showAllCash} aria-controls="overview-cash-accounts" aria-describedby="overview-cash"
+            <div className="overview-asset-actions">
+              {report.cash.length > assetPreviewLimit && <button type="button" aria-expanded={showAllCash} aria-controls="overview-cash-accounts" aria-describedby="overview-cash"
                 onClick={() => setShowAllCash(open => !open)}>
                 {showAllCash ? appText("showFewer") : appText("showValue1More", { value1: report.cash.length - assetPreviewLimit })}
-              </button>
-            </p>}
-            <button type="button" onClick={() => onOpen("cash")}>{appText("openCashSnapshots")}</button>
+              </button>}
+              <button type="button" onClick={() => onOpen("cash")}>{appText("openCashSnapshots")}</button>
+            </div>
           </section>
           <section aria-labelledby="overview-investments">
             <div className="overview-record-heading">
@@ -227,15 +227,15 @@ export function Overview({
                 </div>
               </li>)}
             </ul>}
-            {holdings.length > assetPreviewLimit && <p>
-              <button type="button" aria-expanded={showAllInvestments} aria-controls="overview-investment-holdings" aria-describedby="overview-investments"
+            <div className="overview-asset-actions">
+              {holdings.length > assetPreviewLimit && <button type="button" aria-expanded={showAllInvestments} aria-controls="overview-investment-holdings" aria-describedby="overview-investments"
                 onClick={() => setShowAllInvestments(open => !open)}>
                 {showAllInvestments ? appText("showFewer") : appText("showValue1More", { value1: holdings.length - assetPreviewLimit })}
-              </button>
-            </p>}
-            <div className="report-shortcuts">
-              <button type="button" onClick={() => onOpen("transactions")}>{appText("openTransactions")}</button>
-              <button type="button" onClick={() => onOpen("prices")}>{appText("openPriceHistory")}</button>
+              </button>}
+              <div className="overview-ledger-links">
+                <button type="button" onClick={() => onOpen("transactions")}>{appText("openTransactions")}</button>
+                <button type="button" onClick={() => onOpen("prices")}>{appText("openPriceHistory")}</button>
+              </div>
             </div>
           </section>
         </div>
@@ -352,7 +352,7 @@ function OverviewHistory({ date, firstRecordedDate }: { date: string; firstRecor
       : !firstRecordedDate || firstRecordedDate > date || series?.length === 0
         ? <p className="empty">{appText("noRecordedHistoryOnOrBeforeThisValuation")}</p>
       : series ? <Suspense fallback={<p role="status">{appText("loadingAssetHistory")}</p>}>
-        <HistoryChart series={series} presentation="overview" />
+        <HistoryChart series={series} />
         <p className="overview-history-note">{appText("eurChangesIncludeDepositsAndWithdrawals")}</p>
         {series.some(point => !point.complete) && <p className="overview-history-note">{appText("gapsMarkUnknownValuesSavedObservationsCarryForward")}</p>}
       </Suspense> : <p role="status">{appText("loadingAssetHistory")}</p>}

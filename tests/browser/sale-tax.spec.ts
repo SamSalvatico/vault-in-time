@@ -83,7 +83,8 @@ test("the guide keeps the instrument draft and a dated manual rate can be correc
   await expect(guide).toBeVisible();
 });
 
-test("shared tax rules are accessible from Settings and the instrument draft", async ({ page }, info) => {
+test("shared tax rules are accessible from Settings and the instrument draft", async ({ page, request }, info) => {
+  await seed(request, "tax-rules-existing");
   await openApp(page);
   await openDestination(page, "Settings");
   const rulesLink = page.getByRole("button", { name: "Shared tax rules", exact: true });

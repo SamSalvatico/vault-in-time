@@ -159,15 +159,15 @@ test("installation preference failures allow unlock and an explicit save retry",
   await expect(page.locator("html")).toHaveAttribute("lang", "it");
 });
 
-test("separate browser profiles keep their languages when shared data updates", async ({ page, browser }) => {
-  const otherContext = await browser.newContext({ locale: "en-GB" });
+test("separate browser profiles keep their languages when shared data updates", async ({ page, browser, vault }) => {
+  const otherContext = await browser.newContext({ baseURL: vault.origin, locale: "en-GB" });
   try {
     const other = await otherContext.newPage();
     await openApp(page);
     await openApp(other);
     await openDestination(page, "Settings");
     await page.getByRole("combobox", { name: "App language" }).selectOption("it");
-    const db = openDatabase(process.env.FINANCIAL_LIFE_TEST_DB!);
+    const db = openDatabase(vault.databasePath);
     try {
       const generation = randomUUID();
       db.transaction(() => {

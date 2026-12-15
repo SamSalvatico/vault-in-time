@@ -143,21 +143,23 @@ test("the web app checks Drive on an overdue opening without local changes", asy
   });
   await expect.poll(() => requests, { timeout: 12000 }).toEqual([{ onOpen: true }]);
 });
-test("an automatic merge retains a blurred draft in another browser tab and prevents stale saves", async ({ page, context }) => {
+test("an automatic merge retains a blurred draft in another browser tab and prevents stale saves", async ({ page, context, request, vault }) => {
+  expect((await request.post("/api/accounts", {
+    data: { name: "Existing synced account", institution: "Bank", kind: "bank" },
+  })).ok()).toBeTruthy();
   await openApp(page);
   const other = await context.newPage();
   try {
     await openApp(other);
     await openDestination(other, "Accounts");
     await expect(other.getByRole("group", { name: "Accounts table controls" })).toBeVisible();
-    const add = other.getByRole("button", { name: "Add account", exact: true });
-    if (await add.isVisible()) await add.click();
+    await other.getByRole("button", { name: "Add account", exact: true }).click();
     const name = other.getByLabel("Account name");
     await name.fill("Unsaved bank");
     await other.getByRole("textbox", { name: "Institution", exact: true }).fill("Unsaved institution");
     await other.evaluate(() => (document.activeElement as HTMLElement)?.blur());
 
-    const db = openDatabase(process.env.FINANCIAL_LIFE_TEST_DB!);
+    const db = openDatabase(vault.databasePath);
     try {
       const generation = randomUUID();
       db.transaction(() => {

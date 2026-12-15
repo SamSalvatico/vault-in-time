@@ -595,21 +595,32 @@ label.checkbox {
   color: var(--warning);
   font-size: var(--text-small);
 }
-.chart {
+.history-chart {
   width: 100%;
   overflow-x: clip;
   background: var(--surface);
-  padding: var(--space-4) 0;
-  margin: var(--space-5) 0;
+  container-type: inline-size;
+}
+.history-chart .recharts-cartesian-axis-tick-value {
+  fill: var(--muted);
+  font-family: var(--font-value);
+  font-size: var(--text-caption);
+}
+.history-chart .chart-tooltip {
+  /* Recharts clamps the tooltip to the plot's 22px left margin. */
+  max-inline-size: min(24rem, calc(100cqi - 22px));
+}
+.history-chart .chart-tooltip small {
+  display: block;
+}
+.history-chart .chart-tooltip time {
+  white-space: nowrap;
 }
 .history-chart-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
-}
-.history-chart-controls + .chart {
-  margin-top: 0;
 }
 .history-chart-drag {
   cursor: crosshair;
@@ -1230,7 +1241,6 @@ input[aria-invalid="true"]:hover {
   .report-summary p { margin: var(--space-1) 0; max-width: none; }
   .totals { gap: var(--space-6); padding: var(--space-3) 0 var(--space-4); margin-bottom: var(--space-4); }
   .report-section > summary { padding-block: var(--space-3); }
-  .chart { margin: var(--space-3) 0; padding: var(--space-2) 0; }
   .report-section-content > p { margin-bottom: var(--space-3); }
   .comparison { margin-block: var(--space-3) var(--space-5); }
   .comparison dd { margin: var(--space-1) 0; }
@@ -1418,36 +1428,6 @@ main { padding: 32px 36px 48px; }
 .record-workspace .form-actions > button { white-space: normal; }
 .record-workspace .form-actions > .primary { width: 100%; min-height: 44px; }
 .records-ledger .table-controls { margin-block: 0 var(--space-4); }
-.transaction-workspace .section-heading { flex-wrap: wrap; gap: var(--space-2); }
-.transaction-workspace .section-heading h1 { margin: 0; }
-.transaction-workspace .workspace-sections { margin-bottom: var(--space-3); padding-bottom: 0; }
-.transaction-workspace .workspace-sections button { background: transparent; border-color: transparent; border-radius: var(--radius-control) var(--radius-control) 0 0; }
-.transaction-workspace .workspace-sections button:hover:not(:disabled) { background: var(--hover); }
-.transaction-workspace .workspace-sections button[aria-current="page"] { background: var(--selected); border-bottom-color: var(--brand); }
-.transaction-workspace .records-surface { margin-block-start: var(--space-3); }
-.transaction-workspace .records-ledger { padding: 0; }
-.transaction-workspace .records-ledger > :is(.empty, .error-list, .field-help, [role="status"]) { margin-inline: var(--space-4); }
-.records-ledger .ledger-controls { padding: var(--space-3) var(--space-4); margin: 0; }
-.ledger-controls .table-controls-top { align-items: flex-start; gap: var(--space-2); }
-.ledger-controls .table-search { min-width: 0; margin: 0; }
-.ledger-controls :is(input[type="search"], .column-toggle, .table-filter-disclosure > summary) { min-height: 44px; margin-block: 0; }
-.ledger-controls .column-toggle { margin-inline-start: auto; }
-.ledger-controls .table-filter-disclosure { flex-basis: auto; margin: 0; padding: 0; background: transparent; }
-.ledger-controls .table-filter-disclosure[open] { flex: 1 1 min(100%, 24rem); }
-.ledger-controls .table-filter-disclosure > summary {
-  display: list-item;
-  list-style-position: inside;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  line-height: calc(44px - 2 * var(--space-2) - 2px);
-}
-.ledger-controls .table-filter-disclosure > summary:hover { background: var(--hover); border-color: var(--border-hover); }
-.ledger-controls .table-filter-grid { padding: var(--space-3); margin-block-start: var(--space-2); background: var(--surface-subtle); border-radius: var(--radius-control); }
-.ledger-query-status { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-2); }
-.ledger-query-status .table-match-count { padding: 0; }
-.ledger-controls:not(:has(.table-filter-disclosure[open])) .ledger-query-status[data-default]:not(:focus-within) button { display: none; }
 .record-workspace .saved-transactions { table-layout: auto; }
 .record-workspace .saved-transactions th { width: auto; overflow-wrap: normal; }
 .record-workspace .saved-transactions .record-name { min-width: 8.5rem; overflow-wrap: anywhere; }
@@ -1522,8 +1502,6 @@ tbody tr.selected-record, tbody tr.selected-record .row-action-cell { background
   .record-cards tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: var(--space-4); background: var(--surface-subtle); border-radius: var(--radius-control); gap: var(--space-3); }
   .record-cards td { display: block; padding: 0; border: 0; min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
   .record-cards td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: var(--text-caption); margin-bottom: var(--space-1); }
-  .transaction-workspace .table-scroll { padding: 0 var(--space-3) var(--space-3); }
-  .ledger-controls .table-search { flex-basis: 100%; max-width: none; }
   .record-workspace .saved-transactions .record-name { min-width: 0; }
   .saved-transactions td:first-child { white-space: normal; }
   .record-cards .transaction-amount::before { display: none; }
@@ -1546,10 +1524,9 @@ tbody tr.selected-record, tbody tr.selected-record .row-action-cell { background
   .record-workspace .form-actions { flex-shrink: 0; background: var(--signal-colors-editor-surface); border-top: 1px solid var(--border); }
 }
 @media (min-width: 851px) and (max-width: 1100px) {
-  .transaction-workspace.compact-columns .saved-transactions { min-width: 0; }
-  .transaction-workspace.compact-columns .saved-transactions :is(th, td) { padding-inline: var(--space-2); }
-  .transaction-workspace.compact-columns .saved-transactions :is(th, .numeric) { white-space: normal; }
-  .transaction-workspace.compact-columns .row-action-cell { position: static; }
+  .compact-columns .saved-transactions :is(th, td) { padding-inline: var(--space-1); }
+  .compact-columns .saved-transactions :is(th, .numeric) { white-space: normal; }
+  .compact-columns .saved-transactions .row-action-cell { position: static; }
 }
 .record-workspace code { overflow-wrap: anywhere; }
 
