@@ -123,17 +123,20 @@ test("closing an edit returns a deep table row to its previous viewport position
   expect(Math.abs((await edit.boundingBox())!.y - before)).toBeLessThan(2);
 });
 
-test("empty record lists show an editor immediately", async ({ page }) => {
-  for (const kind of ["accounts", "instruments", "transactions", "cash", "prices"]) {
-    await page.route("**/api/" + kind, route => route.fulfill({ json: [] }));
-  }
+test("empty record lists keep the create form closed", async ({ page }) => {
   await openApp(page);
-  await openDestination(page, "Transactions");
-  await expect(page.getByLabel("Date", { exact: true })).toBeVisible();
-  await openDestination(page, "Accounts");
-  await expect(page.getByLabel("Account name")).toBeVisible();
-  await openDestination(page, "Instruments");
-  await expect(page.getByLabel("Instrument name")).toBeVisible();
+  for (const [destination, empty, add] of [
+    ["Transactions", /^No saved transactions/, "Add transaction"],
+    ["Cash snapshots", /^No cash snapshots yet/, "Add cash snapshot"],
+    ["Prices", /^No saved prices/, "Add price"],
+    ["Investment income", /^No recorded income payments/, "Add income"],
+    ["Accounts", /^No accounts recorded/, "Add account"],
+    ["Instruments", /^No instruments recorded/, "Add instrument"],
+  ] as const) {
+    await openDestination(page, destination);
+    await expect(page.getByText(empty)).toBeVisible();
+    await expect(page.getByRole("button", { name: add, exact: true })).toHaveAttribute("aria-expanded", "false");
+  }
 });
 
 test("changing a snapshot date keeps focus on a stable table action after records reload", async ({ page, request }) => {

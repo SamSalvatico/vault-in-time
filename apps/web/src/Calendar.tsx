@@ -25,7 +25,7 @@ export function Calendar({accounts,instruments,revision,onSaved,onPendingChange,
  const [scope,setScope]=useState(initialScope),[applied,setApplied]=useState(initialScope),[visibleStatus,setVisibleStatus]=useState(''),[search,setSearch]=useState('');
  const initial=():BondPaymentInput=>({instrumentId:'',date:today,paymentType:'coupon',amount:'',referenceDate:null,note:''});
  const [draft,setDraft]=useState(initial),[editing,setEditing]=useState<string|null>(null),[deleting,setDeleting]=useState<string|null>(null);
- const editor=useRecordEditor({ready:!!data,empty:data?.payments.length===0}),receiptEditor=useRecordEditor({ready:true,empty:false});
+ const editor=useRecordEditor(),receiptEditor=useRecordEditor();
  const [receiptPayment,setReceiptPayment]=useState<BondPayment|null>(null),[receiptAccount,setReceiptAccount]=useState(''),[receipt,setReceipt]=useState<BondReceiptInput>({status:'unconfirmed',note:'',quantityOverride:null,links:[]});
  const saving=useRef(false);
  useEffect(()=>{if(!active)return;const update=()=>setToday(localToday());update();window.addEventListener('focus',update);const timer=window.setInterval(update,60000);return()=>{window.removeEventListener('focus',update);window.clearInterval(timer);};},[active]);

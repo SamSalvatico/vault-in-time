@@ -6,6 +6,8 @@ test('income entry, corrections, CSV duplicates and return audit render on deskt
  for(const [date,quote] of [['2025-12-31','100'],['2026-12-31','110']])await request.post('/api/prices',{data:{instrumentId:i.id,date,quote}});
  await openApp(page);await openDestination(page, 'Investment income');
  await expect(page.getByText('No recorded income payments.')).toBeVisible();await page.screenshot({path:test.info().outputPath('income-empty.png'),fullPage:true});
+ await expect(page.getByLabel('Net amount received',{exact:true})).toBeHidden();
+ await page.getByRole('button',{name:'Add income',exact:true}).click();
  await page.getByRole('combobox',{name:'Payment account',exact:true}).selectOption(a.id);await page.getByRole('combobox',{name:'Payment instrument',exact:true}).selectOption(i.id);await page.getByLabel('Payment date',{exact:true}).fill('2026-12-31');await page.getByLabel('Net amount received',{exact:true}).fill('50');
  await page.getByRole('button',{name:'Save income',exact:true}).click();await expect(page.getByRole('status').filter({hasText:'Income saved'})).toBeVisible();
  await page.screenshot({path:test.info().outputPath('income-success.png'),fullPage:true});
@@ -53,7 +55,7 @@ test('income save locks navigation, preserves failed drafts and safely completes
  await page.setViewportSize({width:390,height:844});await page.screenshot({path:test.info().outputPath('income-mobile.png'),fullPage:true});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
 });
 
-test('income editor opens for empty lists, collapses with its draft, and returns focus after save and cancel',async({page,request})=>{
+test('income editor opens on demand, collapses with its draft, and returns focus after save and cancel',async({page,request})=>{
  const {a,i}=await seed(request,'f03-editor');await request.post('/api/income',{data:{accountId:a.id,instrumentId:i.id,date:'2026-01-01',paymentType:'coupon',amount:'20'}});
  await openApp(page);await openDestination(page, 'Investment income');const add=page.getByRole('button',{name:'Add income',exact:true});await expect(add).toBeVisible();await expect(page.getByLabel('Net amount received',{exact:true})).toBeHidden();await add.click();await page.getByLabel('Net amount received',{exact:true}).fill('7');await page.getByRole('button',{name:'Hide income form'}).click();await add.click();await expect(page.getByLabel('Net amount received',{exact:true})).toHaveValue('7');await page.getByRole('button',{name:'Cancel income'}).click();await expect(add).toBeFocused();
  const row=page.getByRole('table',{name:'Income payments'}).getByRole('row').filter({hasText:a.name});const edit=row.getByRole('button',{name:'Edit',exact:true});await edit.click();await page.getByRole('button',{name:'Cancel income'}).click();await expect(edit).toBeFocused();await edit.click();await page.getByLabel('Net amount received',{exact:true}).fill('21');await page.getByRole('button',{name:'Update income',exact:true}).click();await expect(edit).toBeFocused();await expect(page.getByLabel('Net amount received',{exact:true})).toBeHidden();await expect(row).toContainText('21.00 EUR');

@@ -134,7 +134,7 @@ export function Entry({
   const tableView = useTableView(definition, records);
   const [loaded, setLoaded] = useState(false);
   const [loadErrors, setLoadErrors] = useState<RowError[]>([]);
-  const editor = useRecordEditor({ ready: loaded, empty: kind !== "prices" && !records.length, initialOpen: prefill ? true : initialState?.editorOpen });
+  const editor = useRecordEditor(Boolean(prefill) || initialState?.editorOpen);
   const saving = useRef(false),
     priorDraft = useRef(initialState?.priorDraft ?? draft);
   function entryState(): EntryState {
