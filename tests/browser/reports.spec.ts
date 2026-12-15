@@ -491,6 +491,10 @@ test("report dates use the range end and all history reveals cash changes", asyn
 
 test("a broker can opt out of cash while remaining in all-account reports", async ({ page, request }) => {
   const { a, i } = await seed(request, "no-cash-broker");
+  const bankResponse = await request.post("/api/accounts", { data: { name: "Cash account for comparison", institution: "Bank", kind: "bank" } });
+  expect(bankResponse.ok()).toBeTruthy();
+  const bank = await bankResponse.json();
+  expect((await request.post("/api/cash", { data: { accountId: bank.id, date: "2026-11-01", balance: "0" } })).ok()).toBeTruthy();
   await request.post("/api/transactions", { data: { accountId: a.id, instrumentId: i.id, date: "2026-01-01", action: "buy", quantity: "2", quote: "3", fee: "0" } });
   expect((await request.patch(`/api/prices/${i.id}/2026-01-01`, { data: { quote: "4" } })).ok()).toBeTruthy();
   await openApp(page);
@@ -501,11 +505,6 @@ test("a broker can opt out of cash while remaining in all-account reports", asyn
   await page.getByRole("button", { name: "Save account", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Saved account");
   await reloadApp(page);
-  // Give other seeded accounts explicit zero cash; the broker under test has no snapshot.
-  const accounts = await (await request.get("/api/accounts")).json();
-  for (const other of accounts.filter((other: any) => other.id !== a.id)) {
-    await request.post("/api/cash", { data: { accountId: other.id, date: "2026-11-01", balance: "0" } });
-  }
   await openDestination(page, "Reports");
   await page.locator('details[data-report="holdings"] > summary').click();
   await page.getByLabel("From date", { exact: true }).fill("01/11/2026");
@@ -513,7 +512,9 @@ test("a broker can opt out of cash while remaining in all-account reports", asyn
   await page.getByRole("button", { name: "Update reports" }).click();
   await expect(page.getByText("Missing cash snapshot: " + a.name, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Dated holdings" })).toContainText(i.name);
-  await expect(page.getByRole("table", { name: "Cash valuations" })).not.toContainText(a.name);
+  const cash = page.getByRole("table", { name: "Cash valuations" });
+  await expect(cash).toContainText(bank.name);
+  await expect(cash).not.toContainText(a.name);
   await page.getByLabel("Report account").selectOption(a.id);
   await page.getByRole("button", { name: "Update reports" }).click();
   await expect(page.getByTestId("valuation-status")).toHaveCount(0);

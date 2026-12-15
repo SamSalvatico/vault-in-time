@@ -203,6 +203,7 @@ test("metadata and corrections work with keyboard, Escape, reorder and delete co
   page,
   request,
 }) => {
+  await seed(request, "keyboard-metadata-existing");
   await openApp(page);
   await openDestination(page, "Accounts", "keyboard");
   await page.getByRole("button", { name: "Add account", exact: true }).press("Enter");

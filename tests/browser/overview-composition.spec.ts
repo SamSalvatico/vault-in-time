@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { browserUiDirectory } from "./web-build.ts";
 import { expect, test as base } from "@playwright/test";
 import { openDatabase } from "@financial-life/data/node/db";
 import { createMetadata, saveBatch } from "@financial-life/data/node/records";
@@ -10,7 +10,7 @@ const test = base.extend<{ vault: { db: ReturnType<typeof openDatabase>; origin:
   vault: async ({}, use) => {
     const db = openDatabase(":memory:");
     const allowedHosts: string[] = [];
-    const { app } = await createAuthenticatedApi({ db, allowedHosts, uiDirectory: resolve("dist/client") });
+    const { app } = await createAuthenticatedApi({ db, allowedHosts, uiDirectory: browserUiDirectory() });
     try {
       const origin = await app.listen({ host: "127.0.0.1", port: 0 });
       allowedHosts.push(...listenerHosts(origin));

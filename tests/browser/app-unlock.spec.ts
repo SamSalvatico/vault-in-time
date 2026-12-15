@@ -3,21 +3,24 @@ import {openDestination,openApp,unlockApp,fillTransaction,seed} from './helpers.
 import {spawnSync} from 'node:child_process';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join,resolve} from 'node:path';
+import {join} from 'node:path';
+import {createRequire} from 'node:module';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {openDatabase} from '@financial-life/data/node/db';
 import {buildApp} from '../../apps/api/src/app.ts';
 import {createAppAccess} from '../../apps/api/src/access.ts';
 import {issueLocalAccessCapability} from '../../apps/api/src/access-control.ts';
 import {listenerHosts} from '../../apps/api/src/access-http.ts';
 import {accessDirectory} from '../../apps/api/src/paths.ts';
+import {browserUiDirectory} from './web-build.ts';
 import type {BrowserContext,Page} from '@playwright/test';
 const pin='123456';
-function localLink(purpose:'setup'|'recover') {
- const result=spawnSync(process.execPath,['apps/api/src/access-cli.ts',purpose,'--database',process.env.FINANCIAL_LIFE_TEST_DB!],{encoding:'utf8'});
+function localLink(purpose:'setup'|'recover',databasePath:string) {
+ const result=spawnSync(process.execPath,['apps/api/src/access-cli.ts',purpose,'--database',databasePath],{encoding:'utf8'});
  expect(result.status,result.stderr).toBe(0);return result.stdout.trim();
 }
-async function restorePin(origin:string) {
- const values=new URLSearchParams(new URL(localLink('recover')).hash.slice(1));
+async function restorePin(origin:string,databasePath:string) {
+ const values=new URLSearchParams(new URL(localLink('recover',databasePath)).hash.slice(1));
  const result=await fetch(origin+'/api/access/setup',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({capability:values.get('capability'),purpose:'recover',pin,confirmation:pin})});expect(result.status).toBe(200);
 }
 async function visibility(page:any,visible:boolean) {
@@ -105,15 +108,15 @@ test('storage clearing and old browser verifiers cannot reset the device PIN',as
  await expect(page.getByRole('heading',{name:'Unlock Vault In Time',exact:true})).toBeVisible();
  await page.getByLabel('PIN',{exact:true}).fill('000000');await page.getByRole('button',{name:'Unlock',exact:true}).click();await expect(page.getByRole('alert')).toContainText('PIN is incorrect');await unlockApp(page);
 });
-test('local recovery preserves records and consumes its fragment',async({page,request,baseURL})=>{
+test('local recovery preserves records and consumes its fragment',async({page,request,vault})=>{
  const marker='local recovery '+Date.now();await request.post('/api/accounts',{data:{name:marker,institution:'Bank',kind:'bank'}});
  try{
-  await openApp(page);await page.goto(localLink('recover'));
+  await openApp(page);await page.goto(localLink('recover',vault.databasePath));
   await expect(page.getByRole('heading',{name:'Reset your PIN',exact:true})).toBeVisible();expect(new URL(page.url()).hash).toBe('');
   await page.getByLabel('New PIN',{exact:true}).fill('654321');await page.getByLabel('Confirm new PIN',{exact:true}).fill('654321');await page.getByRole('button',{name:'Create PIN',exact:true}).click();
   await expect(page.getByRole('navigation',{name:'Main navigation',exact:true})).toBeVisible();
   const accounts=await page.evaluate(()=>fetch('/api/accounts',{headers:{'x-app-proof':localStorage.getItem('financial-life-session-proof')!}}).then(r=>r.json()));expect(accounts.some((a:any)=>a.name===marker)).toBe(true);
- }finally{await restorePin(baseURL!);}
+ }finally{await restorePin(vault.origin,vault.databasePath);}
 });
 test('first PIN setup can resume after the launcher link expires', async ({page}) => {
  const directory = mkdtempSync(join(tmpdir(), 'browser-pin-setup-'));
@@ -122,7 +125,7 @@ test('first PIN setup can resume after the launcher link expires', async ({page}
  let now = Date.now();
  const access = createAppAccess({statePath: join(accessDirectory(databasePath), 'state.json'), now: () => now});
  const allowedHosts: string[] = [];
- const app = buildApp({db, access, uiDirectory: resolve('dist/client'), allowedHosts});
+ const app = buildApp({db, access, uiDirectory: browserUiDirectory(), allowedHosts});
  try {
   const origin = await app.listen({host: '127.0.0.1', port: 0});
   allowedHosts.push(...listenerHosts(origin));
@@ -152,7 +155,7 @@ test('first PIN setup can resume after the launcher link expires', async ({page}
   rmSync(directory, {recursive: true, force: true});
  }
 });
-test('PIN change revokes every profile and requires the new PIN',async({page,browser,baseURL})=>{
+test('PIN change revokes every profile and requires the new PIN',async({page,browser,baseURL,vault})=>{
  const separate=await browser.newContext({baseURL});
  try{
   const profile=await separate.newPage();await openApp(profile);await openApp(page);
@@ -160,7 +163,7 @@ test('PIN change revokes every profile and requires the new PIN',async({page,bro
   await page.getByLabel('Current PIN',{exact:true}).fill(pin);await page.getByLabel('New PIN',{exact:true}).fill('654321');await page.getByLabel('Confirm new PIN',{exact:true}).fill('654321');await page.getByRole('button',{name:'Save PIN',exact:true}).click();
   await expect(page.getByLabel('PIN',{exact:true})).toBeVisible();await expect(profile.getByLabel('PIN',{exact:true})).toBeVisible({timeout:10000});
   await page.getByLabel('PIN',{exact:true}).fill('654321');await page.getByRole('button',{name:'Unlock',exact:true}).click();await expect(page.getByRole('heading',{name:'Settings',exact:true})).toBeVisible();
- }finally{await separate.close();await restorePin(baseURL!);}
+ }finally{await separate.close();await restorePin(vault.origin,vault.databasePath);}
 });
 test('hidden tabs retain drafts and stop new financial requests',async({page,request})=>{
  const {a,i}=await seed(request,'hidden-draft-'+Date.now());await openApp(page);await openDestination(page, 'Transactions');await fillTransaction(page,a.name,i.name);await page.getByLabel('Quantity or nominal amount',{exact:true}).fill('987.12345');
@@ -239,7 +242,7 @@ test('a pending lock without storage clears only after the server invalidates th
   const access=createAppAccess({statePath});
   if(!access.configured())await access.replaceCredential(pin,pin);
   const allowedHosts:string[]=[];
-  const app=buildApp({db,access,uiDirectory:resolve('dist/client'),allowedHosts});
+  const app=buildApp({db,access,uiDirectory:browserUiDirectory(),allowedHosts});
   app.addHook('onClose',async()=>access.close());
   const origin=await app.listen({host:'127.0.0.1',port});
   allowedHosts.push(...listenerHosts(origin));
@@ -267,10 +270,30 @@ test('a pending lock without storage clears only after the server invalidates th
  }finally{await server.app.close();db.close();rmSync(directory,{recursive:true,force:true});}
 });
 
-test('Vite proxy keeps an origin-scoped session across reload',async({page,baseURL})=>{
- await page.goto(`http://127.0.0.1:${process.env.FINANCIAL_LIFE_TEST_VITE_PORT ?? 5173}`);await unlockApp(page);
- await expect(page.getByRole('navigation',{name:'Main navigation',exact:true})).toBeVisible();
- await page.reload();await expect(page.getByRole('navigation',{name:'Main navigation',exact:true})).toBeVisible();
- await page.goto(baseURL!);
- await expect(page.getByLabel('PIN',{exact:true})).toBeVisible();
+test('Vite proxy keeps an origin-scoped session across reload',async({page,vault})=>{
+ const require = createRequire(new URL('../../apps/web/package.json', import.meta.url));
+ const { createServer } = await import(pathToFileURL(require.resolve('vite')).href);
+ const previousPort = process.env.PORT;
+ process.env.PORT = new URL(vault.origin).port;
+ try {
+  const server = await createServer({
+   configFile: fileURLToPath(new URL('../../apps/web/vite.config.ts', import.meta.url)),
+   server: { port: 0 },
+  });
+  try {
+   await server.listen();
+   const address = server.httpServer?.address();
+   if (!address || typeof address === 'string') throw new Error('Vite has no loopback address');
+   const viteOrigin = `http://127.0.0.1:${address.port}`;
+   vault.developmentOrigins.push(viteOrigin);
+   await page.goto(viteOrigin);await unlockApp(page);
+   await expect(page.getByRole('navigation',{name:'Main navigation',exact:true})).toBeVisible();
+   await page.reload();await expect(page.getByRole('navigation',{name:'Main navigation',exact:true})).toBeVisible();
+   await page.goto(vault.origin);
+   await expect(page.getByLabel('PIN',{exact:true})).toBeVisible();
+  } finally { await server.close(); }
+ } finally {
+  if (previousPort === undefined) delete process.env.PORT;
+  else process.env.PORT = previousPort;
+ }
 });

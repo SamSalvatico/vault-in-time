@@ -34,8 +34,61 @@ test('uncertain unsent replacement retries the same operation and preserves the 
  await seed(request,'backup-retry-'+Date.now());const b=await (await request.post('/api/backups/download',{headers:{'x-app-pin':'123456'},data:{configuration:{staleDays:3}}})).json();await openApp(page);await settings(page);await upload(page,b);await page.route('**/api/backups/restore',route=>route.abort());await page.getByLabel('I understand that this will replace the complete current dataset.',{exact:true}).check();await page.getByRole('button',{name:'Replace dataset',exact:true}).click();await confirmPin(page);await expect(page.getByText(/The server has no saved result/)).toBeVisible();const id=await page.evaluate(()=>localStorage.getItem('financial-life-restore-operation'));await expect(page.getByRole('button',{name:'Retry same replacement',exact:true})).toBeVisible();await capture(page,testInfo,'backup-uncertain-retry.png');
  await reloadApp(page);await expect(page.getByText(/The server has no saved result/)).toBeVisible();await page.getByLabel('Select backup',{exact:true}).setInputFiles({name:'same-backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(b))});await expect(page.getByRole('button',{name:'Retry same replacement',exact:true})).toBeVisible();await page.unroute('**/api/backups/restore');await page.getByRole('button',{name:'Retry same replacement',exact:true}).click();await confirmPin(page);await expect(page.getByText('Dataset replaced. The previous dataset is available as the recovery copy.',{exact:true})).toBeVisible();expect(await page.evaluate(()=>localStorage.getItem('financial-life-restore-operation'))).toBe(id);const saved=await (await request.get('/api/backups/status?operationId='+id)).json();expect(saved.operation.status).toBe('succeeded');await capture(page,testInfo,'backup-retry-success.png');
 });
-test('fresh raw GET does not bless an old unsaved form in an isolated tab',async({page,browser,request,baseURL},testInfo)=>{
- const {a,i}=await seed(request,'backup-stale-'+Date.now());await request.post('/api/transactions',{data:{accountId:a.id,instrumentId:i.id,date:'2026-10-01',action:'buy',quantity:'1',quote:'1',fee:'0'}});const isolated=await browser.newContext({baseURL,viewport:{width:1440,height:1000}});const other=await isolated.newPage();try{await openApp(other);await openDestination(other, 'Transactions');await expect(other.getByRole('button',{name:'Edit',exact:true}).first()).toBeVisible();await fillTransaction(other,a.name,i.name);await other.getByLabel('Quantity or nominal amount',{exact:true}).fill('987.12345');await other.route('**/api/backups/status',route=>route.abort());const b=await (await request.post('/api/backups/download',{headers:{'x-app-pin':'123456'},data:{configuration:{staleDays:3}}})).json();await openApp(page);await settings(page);await upload(page,b);await page.getByLabel('I understand that this will replace the complete current dataset.',{exact:true}).check();await page.getByRole('button',{name:'Replace dataset',exact:true}).click();await confirmPin(page);await expect(page.getByText('Dataset replaced. The previous dataset is available as the recovery copy.',{exact:true})).toBeVisible();await other.evaluate(()=>fetch('/api/accounts').then(r=>r.json()));await other.getByRole('button',{name:'Save transaction',exact:true}).click();await expect(other.getByText('The dataset was replaced. Current data has been reloaded. Old unsaved forms and previews were cleared.',{exact:true})).toBeVisible();const records=await (await request.get('/api/transactions')).json();expect(records.some((t:any)=>t.quantity==='987.12345')).toBe(false);await capture(other,testInfo,'backup-isolated-stale-form-rejected.png');}finally{await isolated.close();}
+test('fresh raw GET does not bless an old unsaved form in an isolated tab', async ({page, browser, request, baseURL}, testInfo) => {
+ const {a, i} = await seed(request, 'backup-stale');
+ expect((await request.post('/api/transactions', {data: {
+  accountId: a.id, instrumentId: i.id, date: '2026-10-01', action: 'buy', quantity: '1', quote: '1', fee: '0',
+ }})).ok()).toBeTruthy();
+ const isolated = await browser.newContext({baseURL, viewport: {width: 1440, height: 1000}});
+ try {
+  const other = await isolated.newPage();
+  await openApp(other);
+  await openDestination(other, 'Transactions');
+  await expect(other.getByRole('button', {name: 'Edit', exact: true}).first()).toBeVisible();
+  await fillTransaction(other, a.name, i.name);
+  const quantity = other.getByLabel('Quantity or nominal amount', {exact: true});
+  await quantity.fill('987.12345');
+  // Keep the draft stale until its own write reaches the server.
+  await other.route('**/api/{backups/status,sync/status}', route => route.abort());
+
+  const backup = await request.post('/api/backups/download', {headers: {'x-app-pin': '123456'}, data: {configuration: {staleDays: 3}}});
+  expect(backup.ok()).toBeTruthy();
+  const originalGeneration = backup.headers()['x-dataset-generation'];
+  expect(originalGeneration).toBeTruthy();
+  await openApp(page);
+  await settings(page);
+  await upload(page, await backup.json());
+  await page.getByLabel('I understand that this will replace the complete current dataset.', {exact: true}).check();
+  await page.getByRole('button', {name: 'Replace dataset', exact: true}).click();
+  await confirmPin(page);
+  await expect(page.getByText('Dataset replaced. The previous dataset is available as the recovery copy.', {exact: true})).toBeVisible();
+
+  const freshRead = await other.evaluate(async () => {
+   const proof = localStorage.getItem('financial-life-session-proof');
+   if (!proof) throw new Error('The isolated browser profile has no session proof');
+   const response = await fetch('/api/accounts', {headers: {'x-app-proof': proof}});
+   return {status: response.status, generation: response.headers.get('x-dataset-generation')};
+  });
+  expect(freshRead.status).toBe(200);
+  expect(freshRead.generation).toBeTruthy();
+  expect(freshRead.generation).not.toBe(originalGeneration);
+  await expect(quantity).toHaveValue('987.12345');
+  const attemptedSave = other.waitForResponse(response =>
+   new URL(response.url()).pathname === '/api/transactions' && response.request().method() === 'POST'
+  );
+  await other.getByRole('button', {name: 'Save transaction', exact: true}).click();
+  const rejectedSave = await attemptedSave;
+  expect(rejectedSave.request().headers()['x-dataset-generation']).toBe(originalGeneration);
+  expect(rejectedSave.status()).toBe(409);
+  expect(await rejectedSave.json()).toMatchObject({code: 'dataset_replaced'});
+
+  await other.unroute('**/api/{backups/status,sync/status}');
+  await other.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(other.getByText('The dataset was replaced. Current data has been reloaded. Old unsaved forms and previews were cleared.', {exact: true})).toBeVisible();
+  const records = await (await request.get('/api/transactions')).json();
+  expect(records.some((record: {quantity: string}) => record.quantity === '987.12345')).toBe(false);
+  await capture(other, testInfo, 'backup-isolated-stale-form-rejected.png');
+ } finally { await isolated.close(); }
 });
 
 test('PIN confirmation keeps the focus ring clear of the actions', async ({ page }, testInfo) => {
