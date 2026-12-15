@@ -74,6 +74,28 @@ test("Overview puts valuation and allocation before the underlying records at ev
   expect(wide[1]!.y + wide[1]!.height).toBeLessThan(wide[2]!.y);
 });
 
+test("Overview leaves room between expanding a list and opening its records", async ({ page, vault: { db, origin } }) => {
+  const fund = createMetadata(db, "instruments", { name: "Example ETF", assetType: "etf", quotation: "per-unit" });
+  for (let index = 1; index <= 6; index++) {
+    const account = createMetadata(db, "accounts", { name: "Broker " + index, institution: "Broker", kind: "broker" });
+    saveBatch(db, { kind: "transactions", rows: [
+      { accountId: account.id, instrumentId: fund.id, date: "2024-05-10", action: "buy", quantity: "1", quote: "10", fee: "0" },
+    ] });
+    saveBatch(db, { kind: "cash", rows: [{ accountId: account.id, date: "2024-05-10", balance: "100" }] });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openApp(page, origin);
+
+  for (const [name, action] of [["Cash", "Open Cash snapshots"], ["Investments", "Open Transactions"]]) {
+    const panel = page.getByRole("region", { name, exact: true });
+    const expand = panel.getByRole("button", { name: "Show 1 more" });
+    const open = panel.getByRole("button", { name: action, exact: true });
+    await expect(expand).toBeVisible();
+    const [above, below] = await Promise.all([expand.boundingBox(), open.boundingBox()]);
+    expect.soft(below!.y - (above!.y + above!.height)).toBeGreaterThanOrEqual(8);
+  }
+});
+
 test("Overview shows the first recorded day when it is also the valuation date", async ({ page, vault: { db, origin } }) => {
   const bank = createMetadata(db, "accounts", { name: "Savings bank", institution: "Bank", kind: "bank" });
   saveBatch(db, { kind: "cash", rows: [{ accountId: bank.id, date: "2024-05-10", balance: "100" }] });

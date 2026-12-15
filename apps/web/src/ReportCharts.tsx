@@ -4,9 +4,9 @@ import { DataTable } from "./DataTable.tsx";
 import { useState, type PointerEvent } from "react";
 import { useDesktop } from "./useDesktop.ts";
 import {
-  ResponsiveContainer, LineChart, ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip,
-  Legend, BarChart, Bar, Cell, ReferenceArea, ReferenceLine, Text,
-  getRelativeCoordinate, usePlotArea, useXAxisInverseDataSnapScale,
+  ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
+  BarChart, Bar, Cell, ReferenceLine, Text, ZIndexLayer, DefaultZIndexes,
+  getRelativeCoordinate, usePlotArea, useXAxisInverseDataSnapScale, useXAxisScale,
 } from "recharts";
 import type { HoldingsReport, WealthPoint } from "@financial-life/domain/contracts";
 import { displayDate } from "@financial-life/domain/input";
@@ -20,8 +20,9 @@ type SelectPeriod = (from: string, to: string) => void;
 function HistoryRangeSelection({ onSelect }: { onSelect: SelectPeriod }) {
   const plot = usePlotArea();
   const dateAtX = useXAxisInverseDataSnapScale();
+  const xAtDate = useXAxisScale();
   const [drag, setDrag] = useState<{ start: string; end: string } | null>(null);
-  if (!plot || !dateAtX || plot.width <= 0 || plot.height <= 0) return null;
+  if (!plot || !dateAtX || !xAtDate || plot.width <= 0 || plot.height <= 0) return null;
 
   const dateAtPointer = (event: PointerEvent<SVGRectElement>) => {
     const { relativeX } = getRelativeCoordinate(event);
@@ -29,11 +30,15 @@ function HistoryRangeSelection({ onSelect }: { onSelect: SelectPeriod }) {
     return typeof date === "string" ? date : undefined;
   };
 
-  return <>
-    {drag && drag.start !== drag.end && <ReferenceArea
-      x1={drag.start} x2={drag.end}
+  const start = drag ? xAtDate(drag.start) : undefined;
+  const end = drag ? xAtDate(drag.end) : undefined;
+  return <ZIndexLayer zIndex={DefaultZIndexes.activeDot + 1}>
+    {/* A date range remains visible even when every total is missing. */}
+    {start !== undefined && end !== undefined && start !== end && <rect
+      className="history-chart-range" x={Math.min(start, end)} y={plot.y}
+      width={Math.abs(end - start)} height={plot.height}
       fill="var(--accent)" fillOpacity={0.14} stroke="var(--accent)" strokeOpacity={0.5}
-      pointerEvents="none"
+      pointerEvents="none" aria-hidden="true"
     />}
     <rect {...plot} className="history-chart-drag" fill="transparent" aria-hidden="true"
       onPointerDown={event => {
@@ -58,37 +63,31 @@ function HistoryRangeSelection({ onSelect }: { onSelect: SelectPeriod }) {
       }}
       onLostPointerCapture={() => setDrag(null)}
     />
-  </>;
+  </ZIndexLayer>;
 }
 
-export function HistoryChart({ series, onSelect, presentation }: {
-  series: WealthPoint[]; onSelect?: SelectPeriod; presentation?: "overview";
+export function HistoryChart({ series, onSelect }: {
+  series: WealthPoint[]; onSelect?: SelectPeriod;
 }) {
   const { language: appLanguage, t: appText } = useAppLanguage();
-  const compact = presentation === "overview";
-  const Chart = compact ? ComposedChart : LineChart;
   const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value);
-  const formatNumber = (value: string | number | null | undefined) => formatDecimal(appLanguage, value);
   const compactNumber = new Intl.NumberFormat(appLanguage === "it" ? "it-IT" : "en-GB", { notation: "compact", maximumFractionDigits: 1 });
   const compactDate = new Intl.DateTimeFormat(appLanguage === "it" ? "it-IT" : "en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const chart = series.map(point => ({
     ...point,
     totalPlot: point.total === null ? null : Number(point.total),
-    investmentPlot: point.investmentValue === null ? null : Number(point.investmentValue),
-    cashPlot: point.cashValue === null ? null : Number(point.cashValue),
   }));
-  return <div className={compact ? "chart overview-history-chart" : "chart"} role={compact ? "group" : "img"} aria-label={appText("financialAssetsOverTimeTotalInvestmentsAndCash")}>
-    <ResponsiveContainer width="100%" height={compact ? 164 : 300} minWidth={0}>
-      <Chart data={chart} margin={compact ? { top: 10, right: 0, left: 22, bottom: 0 } : { top: 12, right: 56, left: 8, bottom: 8 }}>
+  return <div className="history-chart" role="group" aria-label={appText("financialAssetsOverTimeTotalInvestmentsAndCash")}>
+    <ResponsiveContainer width="100%" height={164} minWidth={0}>
+      <AreaChart data={chart} margin={{ top: 10, right: 0, left: 22, bottom: 0 }}>
         <CartesianGrid vertical={false} stroke="var(--border)" />
-        <XAxis className="exact-value" dataKey="date" tickFormatter={compact ? date => compactDate.format(new Date(date)) : displayDate}
-          minTickGap={compact ? 36 : 70} interval={compact ? "preserveStartEnd" : undefined} axisLine={!compact} tickLine={!compact} />
-        <YAxis className="exact-value" width={compact ? 54 : 85} orientation={compact ? "right" : "left"}
-          domain={compact ? ["auto", "auto"] : undefined} axisLine={!compact} tickLine={!compact}
-          tickFormatter={compact ? value => compactNumber.format(value) : formatNumber} />
-        <Tooltip filterNull={!compact} content={({ active, label }) => {
+        <XAxis className="exact-value" dataKey="date" tickFormatter={date => compactDate.format(new Date(date))}
+          minTickGap={36} interval="preserveStartEnd" axisLine={false} tickLine={false} />
+        <YAxis className="exact-value" width={54} orientation="right" domain={["auto", "auto"]}
+          axisLine={false} tickLine={false} tickFormatter={value => compactNumber.format(value)} />
+        <Tooltip filterNull={false} content={({ active, label }) => {
           const point = chart.find(point => point.date === label);
-          return active && point ? <div className="chart-tooltip" role={compact ? "status" : undefined}>
+          return active && point ? <div className="chart-tooltip" role="status">
             <strong><time dateTime={point.date}>{displayDate(point.date)}</time></strong>
             <p>{appText("totalValue1", { value1: money(point.total) })}</p>
             <p>{appText("investmentsValue1", { value1: money(point.investmentValue) })}</p>
@@ -96,7 +95,7 @@ export function HistoryChart({ series, onSelect, presentation }: {
             {point.sources.map(source => <small key={source.component}>{source.component}: {source.date ? <time dateTime={source.date}>{displayDate(source.date)}</time> : appText("missing")}</small>)}
           </div> : null;
         }} />
-        {compact ? <Area type="stepAfter" dataKey="totalPlot" stroke="var(--ink)" strokeWidth={2} baseValue="dataMin"
+        <Area type="stepAfter" dataKey="totalPlot" stroke="var(--ink)" strokeWidth={2} baseValue="dataMin"
           fill="var(--signal-colors-selected)" connectNulls={false} isAnimationActive={false}
           dot={({ index, cx, cy }) => {
             if (cx === undefined || cy === undefined || chart[index]?.totalPlot == null) return null;
@@ -104,14 +103,9 @@ export function HistoryChart({ series, onSelect, presentation }: {
             return (isolated || index === chart.length - 1)
               ? <circle cx={cx} cy={cy} r={3.5} fill="var(--brand)" stroke="var(--ink)" />
               : null;
-          }} /> : <>
-          <Legend />
-          <Line type="stepAfter" dataKey="totalPlot" name="Total (EUR)" stroke="var(--accent)" strokeWidth={2.5} dot={false} connectNulls={false} isAnimationActive={false} />
-          <Line type="stepAfter" dataKey="investmentPlot" name="Investments (EUR)" stroke="var(--ink)" strokeDasharray="7 4" strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} />
-          <Line type="stepAfter" dataKey="cashPlot" name="Cash (EUR)" stroke="var(--warning)" strokeDasharray="2 4" strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} />
-          {onSelect && series.length > 1 && <HistoryRangeSelection onSelect={onSelect} />}
-        </>}
-      </Chart>
+          }} />
+        {onSelect && series.length > 1 && <HistoryRangeSelection onSelect={onSelect} />}
+      </AreaChart>
     </ResponsiveContainer>
   </div>;
 }

@@ -119,11 +119,12 @@ test("report sections share applied filters and retain disclosure state", async 
   await expect(recordedQuote).toContainText("EUR per unit");
   await page.getByRole("heading", { name: "Reports", exact: true }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath("reports-desktop.png"), fullPage: true });
-  const chart = history.getByRole("img", { name: /^Financial assets over time/ });
+  const chart = history.getByRole("group", { name: /^Financial assets over time/ });
+  await expect(chart.locator(".recharts-area-area")).toBeVisible();
   const finalDate = chart.locator(".recharts-xAxis-tick-labels text").last();
   for (const width of [851, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    await expect(finalDate).toHaveText("27/11/2026");
+    await expect(finalDate).toHaveText("27 Nov");
     await expect.poll(async () => {
       const bounds = (await chart.boundingBox())!;
       const label = (await finalDate.boundingBox())!;
@@ -158,7 +159,7 @@ test("dragging Asset history applies the shared dates in either direction", asyn
 
   const history = page.locator('details[data-report="history"]');
   const plot = history.locator(".recharts-cartesian-grid");
-  const highlight = history.locator(".recharts-reference-area-rect");
+  const highlight = history.locator(".history-chart-range");
   const endingValue = page.getByTestId("report-ending-value");
   const restore = history.getByRole("button", { name: "Restore previous period" });
   const wealthPath = "**/api/reports/wealth?*";

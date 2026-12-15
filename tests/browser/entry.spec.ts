@@ -32,7 +32,7 @@ test("the transaction ledger shows exact inputs and identifies where the amount 
   await expect(fractional.getByText("12.125", { exact: true })).toBeVisible();
   await expect(fractional.getByText("10.1234", { exact: true })).toBeVisible();
 });
-test("Transactions puts its actions above the record sections and keeps the main columns together", async ({ page, request }) => {
+test("Transactions puts its actions in the ledger header and keeps the main columns together", async ({ page, request }) => {
   const { a, i } = await seed(request, "transactions-layout");
   const saved = await request.post("/api/transactions", { data: {
     accountId: a.id, instrumentId: i.id, date: "2024-01-03", action: "buy",
@@ -42,7 +42,7 @@ test("Transactions puts its actions above the record sections and keeps the main
   await openApp(page);
   await openDestination(page, "Transactions", "keyboard");
 
-  const title = page.getByRole("heading", { name: "Transactions", exact: true });
+  const title = page.getByRole("heading", { name: "Saved transactions", exact: true });
   const add = page.getByRole("button", { name: "Add transaction", exact: true });
   const paste = page.getByRole("button", { name: "Paste rows", exact: true });
   const tabs = page.getByRole("navigation", { name: "Record sections" });
@@ -61,19 +61,21 @@ test("Transactions puts its actions above the record sections and keeps the main
   );
   expect(addBox!.x).toBeGreaterThan(titleBox!.x);
   expect(pasteBox!.y).toBe(addBox!.y);
-  expect(tabsBox!.y).toBeGreaterThan(addBox!.y + addBox!.height);
-  expect(filtersBox!.y).toBe(searchBox!.y);
-  expect(columnsBox!.y).toBe(searchBox!.y);
+  expect(addBox!.y).toBeGreaterThan(tabsBox!.y + tabsBox!.height);
+  expect(filtersBox!.y).toBeGreaterThan(searchBox!.y + searchBox!.height);
 
   await search.focus();
+  await page.keyboard.press("Tab");
+  await expect(controls.getByRole("button", { name: "Reset filters" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(columns).toBeFocused();
+  expect(columnsBox!.y + columnsBox!.height).toBeCloseTo(searchBox!.y + searchBox!.height, 0);
   await page.keyboard.press("Tab");
   await expect(filters).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(controls.getByLabel("Saved transactions Date minimum", { exact: true })).toBeVisible();
   await filters.press("Enter");
-  await page.keyboard.press("Tab");
-  await expect(columns).toBeFocused();
-  await page.keyboard.press("Enter");
+  await columns.press("Enter");
   await expect(table.getByRole("columnheader", { name: "Order", exact: true })).toBeVisible();
   await controls.getByRole("button", { name: "Fewer columns", exact: true }).press("Enter");
 
