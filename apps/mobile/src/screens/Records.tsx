@@ -106,6 +106,7 @@ export function Records({ db, onEdit, savedTransactionId, onDismissSave, guide, 
       };
       return {row,title:instruments.find(instrument => instrument.id === row.instrumentId)?.name ?? row.instrumentId,detail:`${trade.date} · ${trade.action} ${trade.quantity} · ${trade.account}`,trade};
     }).filter(({row,title,detail}) => JSON.stringify({row,title,detail}).toLowerCase().includes(search.toLowerCase()));
+    const displayedRows = rows.slice(0, limit);
     const saved = kind === 'transactions' && !!savedTransactionId;
     const hiddenBySearch = saved && !!search && !rows.some(({row}) => 'id' in row && row.id === savedTransactionId);
     function selection(row: RecordMap[Editable]) {
@@ -136,10 +137,10 @@ export function Records({ db, onEdit, savedTransactionId, onDismissSave, guide, 
       </EmptyState>}
       {rows.length > 0 && (showTransactions ? <>
         <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }} accessibilityLiveRegion="polite">
-          {appText('lengthOfTotalValue3', { length: rows.length, total: records.length, value3: kindLabel.toLocaleLowerCase(appLanguage) })}
+          {appText(search ? 'mobileMatchingTransactionsShown' : 'mobileTransactionsShown', { shown: displayedRows.length, count: rows.length })}
         </Text>
         <View style={[recordStyles.ledger, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outlineVariant }]}>
-          {rows.slice(0, limit).map(({ row, title, trade }, index) => {
+          {displayedRows.map(({ row, title, trade }, index) => {
             if (!trade || !('action' in row)) return null;
             const copyQuantity = async () => {
               const copied = await setStringAsync(row.quantity, { android: { isSensitive: true } }).catch(() => false);
@@ -182,7 +183,7 @@ export function Records({ db, onEdit, savedTransactionId, onDismissSave, guide, 
           })}
         </View>
       </> : <Text variant="titleLarge" accessibilityRole="header">{kindLabel} · {rows.length}</Text>)}
-      {!showTransactions && rows.slice(0,limit).map(({row,title,detail,trade}) => {
+      {!showTransactions && displayedRows.map(({row,title,detail,trade}) => {
         const candidate = selection(row);
         return <Row key={'id' in row?row.id:row.accountId+row.date} title={title} detail={trade ? undefined : detail}
           detailStyle={kind === 'cash' ? styles.amountSmall : undefined} selectable={!guide}>

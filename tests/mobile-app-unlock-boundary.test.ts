@@ -11,7 +11,7 @@ const React = mobileRequire('react'), { act, create } = mobileRequire('react-tes
 const { transformSync } = require('@babel/core');
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-function harness(dark = false) {
+function harness(dark = false, screenReader = false) {
   let now = 0, calls = 0, resolve!: (result: UnlockResult) => void;
   let pending = new Promise<UnlockResult>(done => { resolve = done; });
   const listeners = new Map<string, Set<(value?: string) => void>>();
@@ -26,6 +26,7 @@ function harness(dark = false) {
   const modules: Record<string, unknown> = {
     react: React, 'react/jsx-runtime': mobileRequire('react/jsx-runtime'),
     'react-native': {
+      AccessibilityInfo: { isScreenReaderEnabled: async () => screenReader, addEventListener: () => ({ remove() {} }) },
       AppState: { currentState: 'active', addEventListener: (event: string, callback: (v?: string) => void) => {
         if (!listeners.has(event)) listeners.set(event, new Set());
         listeners.get(event)!.add(callback); return { remove: () => listeners.get(event)!.delete(callback) };
@@ -79,7 +80,7 @@ function harness(dark = false) {
 }
 
 test('boundary gates initial mount and retains edits and external results during later locks', async () => {
-  const h = harness(); let tree: any, mounts = 0, edit!: (value: string) => void;
+  const h = harness(false, true); let tree: any, mounts = 0, edit!: (value: string) => void;
   function Editor() {
     const [value, setValue] = React.useState('pending edit'); edit = setValue;
     React.useEffect(() => { mounts++; }, []);
@@ -92,6 +93,14 @@ test('boundary gates initial mount and retains edits and external results during
   await act(async () => h.finish({ success: true }));
   assert.equal(mounts, 1);
   assert.equal(tree.root.findAllByType('Modal').length, 0);
+  await act(async () => { h.emit('blur'); });
+  assert.equal(tree.root.findAllByType('Modal').length, 0, 'Foreground privacy must keep the original Android window');
+  assert.ok(tree.root.findAllByType('Text').some((item: any) => item.props.children === 'Your records are hidden.'));
+  const blurred = tree.root.findAllByType('View').find((view: any) => view.props.pointerEvents === 'none');
+  assert.equal(blurred?.props.importantForAccessibility, 'auto', 'TalkBack must retain the origin of its pending action');
+  await act(async () => { h.emit('focus'); });
+  assert.ok(tree.root.findAllByType('View').some((view: any) => view.props.pointerEvents === 'auto'));
+  assert.ok(!tree.root.findAllByType('Text').some((item: any) => item.props.children === 'Your records are hidden.'));
   await act(async () => { h.emit('change', 'background'); });
   const hidden = tree.root.findAllByType('View').find((v: any) => v.props.importantForAccessibility === 'no-hide-descendants');
   assert.ok(hidden); assert.equal(hidden.props.pointerEvents, 'none');

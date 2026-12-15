@@ -11,6 +11,7 @@ export type UnlockSnapshot = {
   enabled: boolean;
   locked: boolean;
   covered: boolean;
+  foreground: boolean;
   busy: boolean;
   needsDeviceSecurity: boolean;
   error: string;
@@ -20,10 +21,10 @@ export type AppUnlock = ReturnType<typeof createAppUnlock>;
 /** Device-local access policy. Financial screens stay mounted behind the cover. */
 export function createAppUnlock(ports: UnlockPorts, prompt?: () => string) {
   let state: UnlockSnapshot = {
-    ready: false, enabled: true, locked: true, covered: true,
+    ready: false, enabled: true, locked: true, covered: true, foreground: true,
     busy: false, needsDeviceSecurity: false, error: '',
   };
-  let foreground = true, focused = true, disposed = false;
+  let focused = true, disposed = false;
   let backgroundAt: number | null = null;
   let authenticating = false;
   let changingPolicy = false;
@@ -32,7 +33,7 @@ export function createAppUnlock(ports: UnlockPorts, prompt?: () => string) {
   function update(change: Partial<UnlockSnapshot> = {}) {
     if (disposed) return;
     state = { ...state, ...change };
-    state.covered = !state.ready || changingPolicy || !foreground || !focused || (state.enabled && state.locked);
+    state.covered = !state.ready || changingPolicy || !state.foreground || !focused || (state.enabled && state.locked);
     listeners.forEach(listener => listener());
   }
   async function verify() {
@@ -49,7 +50,7 @@ export function createAppUnlock(ports: UnlockPorts, prompt?: () => string) {
       }
       // The credential activity can outlast the timeout and return after its reply.
       // Start a new absence interval here; never count time spent authenticating.
-      backgroundAt = foreground ? null : ports.now();
+      backgroundAt = state.foreground ? null : ports.now();
       update({ locked: false });
       return true;
     } catch {
@@ -83,25 +84,25 @@ export function createAppUnlock(ports: UnlockPorts, prompt?: () => string) {
       } finally { update({ busy: false }); }
     },
     setForeground(active: boolean) {
-      if (disposed || active === foreground) return;
-      foreground = active;
+      if (disposed || active === state.foreground) return;
+      let locked = state.locked;
       if (!active) backgroundAt = ports.now();
       else {
         const expired = backgroundAt !== null && ports.now() - backgroundAt >= 30_000;
         backgroundAt = null;
-        if (state.enabled && expired && !authenticating) update({ locked: true });
+        if (state.enabled && expired && !authenticating) locked = true;
       }
-      update();
+      update({ foreground: active, locked });
     },
     setFocused(value: boolean) { focused = value; update(); },
     async unlock() {
-      if (disposed || !state.ready || state.busy || !foreground || !focused || !state.enabled || !state.locked) return;
+      if (disposed || !state.ready || state.busy || !state.foreground || !focused || !state.enabled || !state.locked) return;
       update({ busy: true });
       await verify();
       update({ busy: false });
     },
     async setEnabled(enabled: boolean) {
-      if (disposed || !state.ready || state.busy || !foreground || !focused || enabled === state.enabled) return;
+      if (disposed || !state.ready || state.busy || !state.foreground || !focused || enabled === state.enabled) return;
       const previous = state.enabled;
       changingPolicy = true;
       update({ busy: true, error: '' });

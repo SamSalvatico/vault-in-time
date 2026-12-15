@@ -312,6 +312,8 @@ export const itWorkflows = {
   copyTransactionQuantity: "Copia quantità o importo nominale",
   transactionQuantityCopied: "Quantità copiata.",
   transactionQuantityCopyFailed: "Impossibile copiare la quantità.",
+  mobileTransactionsShown: { one: "Visualizzata {shown} transazione su {count}", other: "Visualizzate {shown} transazioni su {count}" },
+  mobileMatchingTransactionsShown: { one: "Visualizzato {shown} risultato su {count}", other: "Visualizzati {shown} risultati su {count}" },
   copyRecoverySecret: "Copia il segreto di recupero",
   correctCashSnapshots: "Correggi istantanee della liquidità",
   correctCellsBelowThenReviewChangesForA: "Correggi le celle qui sotto, poi seleziona Rivedi modifiche. Se il numero di colonne è errato, correggi il testo incollato e genera di nuovo l’anteprima. Premi Invio in una cella per rivedere il gruppo o in un selettore per scegliere una corrispondenza.",

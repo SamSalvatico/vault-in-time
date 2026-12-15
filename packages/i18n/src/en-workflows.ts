@@ -312,6 +312,8 @@ export const enWorkflows = {
   copyTransactionQuantity: "Copy quantity or nominal amount",
   transactionQuantityCopied: "Quantity copied.",
   transactionQuantityCopyFailed: "Could not copy the quantity.",
+  mobileTransactionsShown: { one: "Showing {shown} of {count} transaction", other: "Showing {shown} of {count} transactions" },
+  mobileMatchingTransactionsShown: { one: "Showing {shown} of {count} matching transaction", other: "Showing {shown} of {count} matching transactions" },
   copyRecoverySecret: "Copy recovery secret",
   correctCashSnapshots: "Correct cash snapshots",
   correctCellsBelowThenReviewChangesForA: "Correct cells below, then Review changes. For a wrong column count, correct the pasted text and Preview rows again. Enter in a cell reviews the batch; Enter in a picker selects a match.",
