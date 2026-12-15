@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const script = fileURLToPath(new URL("../scripts/release-build.mjs", import.meta.url));
 const remote = "https://github.com/SamSalvatico/vault-in-time.git";
 
-function releaseFixture(t: TestContext, platformInput = true) {
+function releaseFixture(t: TestContext, platformInput = true, releaseTags = true) {
   const directory = mkdtempSync(join(tmpdir(), "release-build-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const origin = join(directory, "origin.git");
@@ -41,8 +41,10 @@ function releaseFixture(t: TestContext, platformInput = true) {
   git("add", ".github", "package.json", "apps");
   git("commit", "-m", "Add release workflows");
   const firstCommit = git("rev-parse", "HEAD");
-  git("tag", "v0.1.0-rc.9");
-  git("tag", "v0.1.0-rc.10");
+  if (releaseTags) {
+    git("tag", "v0.1.0-rc.9");
+    git("tag", "v0.1.0-rc.10");
+  }
   git("tag", "zz-internal-checkpoint");
   git("commit", "--allow-empty", "-m", "New main commit");
   const mainCommit = git("rev-parse", "HEAD");
@@ -52,27 +54,31 @@ function releaseFixture(t: TestContext, platformInput = true) {
 
   writeFileSync(join(bin, "gh"), `#!/usr/bin/env node
     const { execFileSync } = require("node:child_process");
-    const { readFileSync, writeFileSync } = require("node:fs");
+    const { appendFileSync, existsSync, readFileSync } = require("node:fs");
     const args = process.argv.slice(2);
     const payload = JSON.parse(readFileSync(0, "utf8"));
     if (!args.includes("X-GitHub-Api-Version: 2026-03-10")) process.exit(1);
     execFileSync("git", ["ls-remote", "--exit-code", "origin", "refs/tags/" + payload.ref]);
-    if (process.env.RELEASE_TEST_DISPATCH_FAILS) process.exit(1);
-    writeFileSync(process.env.RELEASE_TEST_GH_ARGUMENTS, JSON.stringify({ endpoint: args[1], payload }));
-    console.log(JSON.stringify({ workflow_run_id: 123,
-      run_url: "https://api.github.com/repos/SamSalvatico/vault-in-time/actions/runs/123",
-      html_url: "https://github.com/SamSalvatico/vault-in-time/actions/runs/123" }));
+    const failure = process.env.RELEASE_TEST_DISPATCH_FAILS;
+    if (failure === "1" || failure === payload.inputs.platform) process.exit(1);
+    const calls = process.env.RELEASE_TEST_GH_ARGUMENTS;
+    const id = 123 + (existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\\n").length : 0);
+    appendFileSync(calls, JSON.stringify({ endpoint: args[1], payload }) + "\\n");
+    console.log(JSON.stringify({ workflow_run_id: id,
+      run_url: "https://api.github.com/repos/SamSalvatico/vault-in-time/actions/runs/" + id,
+      html_url: "https://github.com/SamSalvatico/vault-in-time/actions/runs/" + id }));
   `, { mode: 0o755 });
 
+  const dispatches = () => existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n").map(line => JSON.parse(line)) : [];
   return {
     firstCommit,
     mainCommit,
-    run(answers: string[], dispatchFails = false) {
+    run(answers: string[], dispatchFails: boolean | string = false) {
       return spawnSync(process.execPath, [script], {
         cwd: checkout, encoding: "utf8", timeout: 5000,
         input: answers.join("\n") + "\n",
         env: { ...process.env, PATH: bin + delimiter + process.env.PATH,
-          RELEASE_TEST_GH_ARGUMENTS: calls, RELEASE_TEST_DISPATCH_FAILS: dispatchFails ? "1" : "" },
+          RELEASE_TEST_GH_ARGUMENTS: calls, RELEASE_TEST_DISPATCH_FAILS: dispatchFails === true ? "1" : dispatchFails || "" },
       });
     },
     remoteTag(tag: string) {
@@ -81,9 +87,8 @@ function releaseFixture(t: TestContext, platformInput = true) {
     publishTag(tag: string) {
       git("push", "--no-follow-tags", "origin", `${firstCommit}:refs/tags/${tag}`);
     },
-    dispatched() {
-      return existsSync(calls) ? JSON.parse(readFileSync(calls, "utf8")) : undefined;
-    },
+    dispatches,
+    dispatched: () => dispatches().at(-1),
   };
 }
 
@@ -126,6 +131,44 @@ test("the newest version can be a tag without the optional v prefix", unix, t =>
   const result = release.run(["", "v0.1.0-rc.11", "1", "n"]);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Latest remote tag: 1\.0\.0\n/);
+});
+
+test("pressing Enter reuses the latest release tag at its existing commit", unix, t => {
+  const release = releaseFixture(t);
+  const result = release.run(["HEAD~1", "", "1", "y"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Tag to publish \[v0\.1\.0-rc\.10\]/);
+  assert.equal(release.dispatched().payload.ref, "v0.1.0-rc.10");
+});
+
+test("an empty tag prompts again when the repository has no release tags", unix, t => {
+  const release = releaseFixture(t, true, false);
+  const result = release.run(["", "", "v0.1.0-rc.1", "1", "y"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Enter a tag to continue/);
+  assert.equal(release.remoteTag("v0.1.0-rc.1"), release.mainCommit);
+});
+
+test("selected desktop and Android platforms start only their requested builds", unix, t => {
+  const release = releaseFixture(t);
+  const result = release.run(["", "v0.1.0-rc.11", "1,3,4", "y"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Platforms: macOS, Ubuntu, Android Play/);
+  assert.deepEqual(release.dispatches().map(({ endpoint, payload }) => [endpoint.split("/").at(-2), payload]), [
+    ["desktop-release.yml", { ref: "v0.1.0-rc.11", inputs: { tag: "v0.1.0-rc.11", platform: "macos" } }],
+    ["desktop-release.yml", { ref: "v0.1.0-rc.11", inputs: { tag: "v0.1.0-rc.11", platform: "ubuntu" } }],
+    ["android-play-release.yml", { ref: "v0.1.0-rc.11", inputs: { tag: "v0.1.0-rc.11" } }],
+  ]);
+  assert.match(result.stdout, /actions\/runs\/125/);
+});
+
+test("a failed platform dispatch still starts the remaining selected builds", unix, t => {
+  const release = releaseFixture(t);
+  const result = release.run(["", "v0.1.0-rc.11", "1,3", "y"], "macos");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Check Actions before retrying macOS/);
+  assert.equal(release.dispatched().payload.inputs.platform, "ubuntu");
+  assert.equal(release.remoteTag("v0.1.0-rc.11"), release.mainCommit);
 });
 
 test("a tag on another commit cannot be replaced", unix, t => {
