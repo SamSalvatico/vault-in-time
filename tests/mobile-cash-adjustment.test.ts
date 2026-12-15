@@ -136,6 +136,42 @@ test('the transaction list confirms a saved correction excluded by search', asyn
   assert.match(JSON.stringify(tree.toJSON()), /2\.3457/);
 });
 
+test('the mobile transaction count reports displayed rows and total matches as search and pagination change', async t => {
+  const db = openDatabase(':memory:');
+  t.after(() => db.close());
+  mobileRequire('@financial-life/sync/local').initializeReplica(db);
+  const { account, instrument } = seedImportDatabase(db);
+  for (let index = 0; index < 36; index++) {
+    saveManualTransaction(db, {
+      accountId: account.id, instrumentId: instrument.id, action: 'buy', quote: '10', fee: '0', actualTotal: null,
+      date: '2026-11-02', quantity: String(index + 1), note: index < 32 ? 'Review batch' : 'Other',
+    });
+  }
+  const Records = loadEditor(undefined, 1, recordsFile);
+  let tree: any;
+  await act(async () => { tree = create(React.createElement(Records, { db, onDismissSave() {} })); });
+  t.after(async () => { await act(async () => tree.unmount()); });
+  await act(async () => tree.root.findByProps({ accessibilityLabel: 'Record type: Accounts' }).props.onPress());
+  const category = tree.root.findAllByType('TouchableRipple').find((tab: any) => tab.props.accessibilityLabel === 'Transactions');
+  await act(async () => category.props.onPress());
+  const count = () => tree.root.findByProps({ accessibilityLiveRegion: 'polite' }).props.children;
+  const displayed = () => tree.root.findAllByType('TouchableRipple').filter((row: any) => row.props.accessibilityHint === 'View and edit').length;
+  const search = (value: string) => act(async () => tree.root.findByType('Searchbar').props.onChangeText(value));
+
+  assert.equal(count(), 'Showing 30 of 36 transactions');
+  assert.equal(displayed(), 30);
+  await search('review batch');
+  assert.equal(count(), 'Showing 30 of 32 matching transactions');
+  assert.equal(displayed(), 30);
+  const more = tree.root.findAllByType('Action').find((action: any) => action.props.children === 'Show more records');
+  await act(async () => more.props.onPress());
+  assert.equal(count(), 'Showing 32 of 32 matching transactions');
+  assert.equal(displayed(), 32);
+  await search('');
+  assert.equal(count(), 'Showing 36 of 36 transactions');
+  assert.equal(displayed(), 36);
+});
+
 test('the mobile sale editor offers a net cash adjustment with optional fields collapsed', async t => {
   const db = openDatabase(':memory:');
   t.after(() => db.close());
