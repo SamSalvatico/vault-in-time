@@ -25,7 +25,7 @@ type Props = {
 export function OpeningPositions({ active, revision, accounts, instruments, onSaved, onPendingChange, onImport }: Props) {
   const { language, t } = useAppLanguage();
   const readOnly = useFinancialReadOnly();
-  const editor = useRecordEditor({ ready: active, empty: false });
+  const editor = useRecordEditor();
   const [positions, setPositions] = useState<OpeningPosition[]>([]);
   const [draft, setDraft] = useState<OpeningPosition>();
   const [loading, setLoading] = useState(true);

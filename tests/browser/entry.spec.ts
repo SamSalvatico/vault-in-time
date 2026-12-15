@@ -188,7 +188,10 @@ test("transaction setup opens the page for each missing record", async ({ page }
   for (const destination of ["Accounts", "Instruments"]) {
     await page.getByRole("button", { name: `Open ${destination}`, exact: true }).press("Enter");
     await expect(page.getByRole("heading", { name: destination, level: 1 })).toBeFocused();
-    await expect(page.getByRole("form", { name: destination === "Accounts" ? "Account form" : "Instrument form" })).toBeVisible();
+    const form = page.getByRole("form", { name: destination === "Accounts" ? "Account form" : "Instrument form" });
+    await expect(form).toBeHidden();
+    await page.getByRole("button", { name: destination === "Accounts" ? "Add account" : "Add instrument", exact: true }).press("Enter");
+    await expect(form).toBeVisible();
     await openDestination(page, "Transactions");
   }
   await openDestination(page, "Cash snapshots");

@@ -49,7 +49,7 @@ function AccountReview({account:a,monthEnd,today,staleDays,instruments,busy,draf
  const { language: appLanguage, t: appText } = useAppLanguage();
  const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value);
  const readOnly=useFinancialReadOnly();
- const editor=useRecordEditor({ready:true,empty:!a.evidence.balanceDate&&!a.evidence.reference});const [reason,setReason]=useState(a.notApplicableReason),[snapshotConfirm,setSnapshotConfirm]=useState(false);
+ const editor=useRecordEditor();const [reason,setReason]=useState(a.notApplicableReason),[snapshotConfirm,setSnapshotConfirm]=useState(false);
  const dirty=JSON.stringify(draft)!==JSON.stringify(a.evidence);
  const position=(index:number,patch:Partial<ReviewEvidence['positions'][number]>)=>setDraft({...draft,positions:draft.positions.map((p,i)=>i===index?{...p,...patch}:p)});
  return <section className="review-account"><div className="record-heading"><h2>{a.account.name}</h2><strong data-testid="selected-review-status">{appLabel(appText, reviewStatusLabels[a.status])}</strong></div><p className="field-help">{a.account.institution} · {a.account.kind==='broker'?appText("broker"):appText("bank")}{a.account.trackingEnd?' · Closed '+displayDate(a.account.trackingEnd):''}</p>

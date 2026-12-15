@@ -20,7 +20,7 @@ export function Income({accounts,instruments,revision,onSaved,onPendingChange}:{
  const [draft,setDraft]=useState(initial),[rows,setRows]=useState<Payment[]>([]),[editing,setEditing]=useState<string|null>(null),[deleting,setDeleting]=useState<string|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[status,setStatus]=useState('');
  const saving=useRef(false);
  const deleteTrigger=useRef<HTMLButtonElement>(null);
- const editor=useRecordEditor({ready:!loading,empty:rows.length===0});
+ const editor=useRecordEditor();
  const cancel=()=>{setEditing(null);setDraft(initial());setError('');editor.close();};
  useEffect(()=>{let live=true;setLoading(true);request<Payment[]>('/api/income').then(r=>{if(live){setRows(r);setError('');}}).catch(e=>{if(live)setError(e.message);}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[revision]);
  const account=(id:string)=>accounts.find(a=>a.id===id)?.name??id,instrument=(id:string)=>instruments.find(i=>i.id===id)?.name??id;

@@ -158,7 +158,7 @@ export function Accounts({ accounts, onSaved, onPendingChange, revision, active,
   const accountView = useTableView(accountDefinition, accounts);
   const [account, setAccount] = useMetadataDraft(accountBlank, guided);
   const [accountId, setAccountId] = useMetadataDraft("", guided);
-  const accountEditor = useRecordEditor({ ready: active && loaded && !guided, empty: !accounts.length });
+  const accountEditor = useRecordEditor();
   const { error, setError, status, busy, saveRecord, remove } = useMetadataActions<Account>("account", onSaved, onPendingChange, guided);
 
   function reset() {
@@ -371,7 +371,7 @@ export function Instruments({
   const [tax, setTax] = useMetadataDraft(() => taxDraft(today), guided);
   const [taxChanged, setTaxChanged] = useMetadataDraft(false, guided);
   const taxHistory = instruments.find(row => row.id === instrumentId)?.taxHistory ?? [];
-  const instrumentEditor = useRecordEditor({ ready: active && loaded && !guided, empty: !instruments.length });
+  const instrumentEditor = useRecordEditor();
   const { error, setError, status, busy, saveRecord, remove } = useMetadataActions<Instrument>("instrument", onSaved, onPendingChange, guided);
 
   function reset() {
