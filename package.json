@@ -16,6 +16,7 @@
     "test:e2e": "playwright test",
     "desktop:package": "node scripts/package-macos.mjs",
     "desktop:test": "node --test tests/desktop-runtime.test.ts tests/macos-package.test.ts tests/macos-launcher.test.ts",
+    "release:build": "node scripts/release-build.mjs",
     "mobile:start": "pnpm --filter @financial-life/mobile start",
     "mobile:typecheck": "pnpm --filter @financial-life/mobile typecheck",
     "mobile:bundle": "pnpm --filter @financial-life/mobile bundle",
