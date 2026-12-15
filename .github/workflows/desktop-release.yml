@@ -7,6 +7,15 @@ on:
         description: Reviewed release tag, also selected as the workflow ref
         required: true
         type: string
+      platform:
+        description: Desktop platform to build
+        type: choice
+        default: all
+        options:
+          - all
+          - macos
+          - windows
+          - ubuntu
 
 permissions:
   contents: read
@@ -30,6 +39,7 @@ jobs:
 
   macos-arm64:
     needs: check-release
+    if: inputs.platform == 'all' || inputs.platform == 'macos'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -72,6 +82,7 @@ jobs:
 
   windows-x64:
     needs: check-release
+    if: inputs.platform == 'all' || inputs.platform == 'windows'
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -107,6 +118,7 @@ jobs:
 
   ubuntu-amd64:
     needs: check-release
+    if: inputs.platform == 'all' || inputs.platform == 'ubuntu'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -147,6 +159,7 @@ jobs:
 
   attest:
     needs: [macos-arm64, ubuntu-amd64]
+    if: ${{ !cancelled() && (needs.macos-arm64.result == 'success' || needs.ubuntu-amd64.result == 'success') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -154,16 +167,22 @@ jobs:
       attestations: write
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: needs.macos-arm64.result == 'success'
         with:
           name: macos-arm64-unsigned
           path: candidate/macos
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: needs.ubuntu-amd64.result == 'success'
         with:
           name: ubuntu-amd64
           path: candidate/ubuntu
-      - name: Attest the macOS and Ubuntu candidates
+      - name: Attest the macOS candidate
+        if: needs.macos-arm64.result == 'success'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
-          subject-path: |
-            candidate/macos/*.zip
-            candidate/ubuntu/*.deb
+          subject-path: candidate/macos/*.zip
+      - name: Attest the Ubuntu candidate
+        if: needs.ubuntu-amd64.result == 'success'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: candidate/ubuntu/*.deb
