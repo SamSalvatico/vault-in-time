@@ -211,7 +211,8 @@ function Companion(){
         onTransaction={() => setEdit({ kind: 'transactions', prefill: { date: updateDate } })} />
     </View>}
     <View style={[styles.grow,editorHidden?{display:'none'}:undefined]}>
-    {!position && <Appbar.Header mode="small" elevated={false} style={{backgroundColor:theme.colors.background}}>
+    {!position && screen === 'overview' && <View style={{ height: insets.top }} />}
+    {!position && screen !== 'overview' && <Appbar.Header mode="small" elevated={false} style={{backgroundColor:theme.colors.background}}>
       {isSettingsPage && <Appbar.BackAction accessibilityLabel={appText("backToSettings")} onPress={() => navigate('settings')} />}
       <Appbar.Content title={isSettingsPage ? appText(settingsTitles[screen as SettingsPage]) : appLabel(appText, routes[index].title)} />
     </Appbar.Header>}
@@ -225,7 +226,7 @@ function Companion(){
         return position ? <WalkthroughHighlight key={route.key}>{item}</WalkthroughHighlight> : item;
       })}</View>}
       <View style={styles.grow}>
-        <View style={[styles.grow,screen!=='overview'?{display:'none'}:undefined]}>
+        <View style={[styles.grow, screen !== 'overview' && { display: 'none' }, expanded && { paddingBottom: insets.bottom }]}>
           <Overview key={position ? 'walkthrough' : 'portfolio'} db={db} revision={revision} active={screen==='overview'&&!editorHidden&&!position&&!picking} syncBlocked={syncBlocked}
             date={overviewDate} onDateChange={setOverviewDate}
             onUpdateValues={date => { setVisitObservations(new Map()); setUpdateDate(date); }}

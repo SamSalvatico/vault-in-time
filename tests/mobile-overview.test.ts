@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { WealthPoint } from '@financial-life/domain/contracts';
-import { historyStart, historyPlot, donutExposureAt } from '../apps/mobile/src/overview-data.ts';
+import { allocationSegments, historyStart, historyPlot } from '../apps/mobile/src/overview-data.ts';
 
 test('mobile history uses calendar months, clamps month ends, and respects available records', () => {
   assert.equal(historyStart('2026-12-01', '3M', '2020-01-01'), '2026-09-01');
@@ -56,13 +56,15 @@ test('native chart input preserves missing values and exact source amounts', () 
   assert.equal(source[1].total, null);
 });
 
-test('donut taps select the visible exposure and ignore the hole and outside area', () => {
-  const slices = [{ id: 'zero', value: 0 }, { id: 'equity', value: 25 }, { id: 'cash', value: 75 }];
-  assert.equal(donutExposureAt(slices, 140, 40), 'equity');
-  assert.equal(donutExposureAt(slices, 92, 164), 'cash');
-  assert.equal(donutExposureAt(slices, 20, 92), 'cash');
-  assert.equal(donutExposureAt(slices, 92, 92), null);
-  assert.equal(donutExposureAt(slices, 0, 0), null);
-  assert.equal(donutExposureAt([], 92, 20), null);
-  assert.equal(donutExposureAt([{ id: 'cash', value: 100 }], 92, 20), 'cash');
+test('allocation proportions keep each exposure ID and omit zero-width segments', () => {
+  assert.deepEqual(allocationSegments([
+    { id: 'government-bonds', percentage: '25' },
+    { id: 'corporate-bonds', percentage: '0' },
+    { id: 'cash', percentage: '75' },
+  ]), [{ id: 'government-bonds', share: 25 }, { id: 'cash', share: 75 }]);
+});
+
+test('allocation draws no proportions when a share is unknown or the total is zero', () => {
+  assert.deepEqual(allocationSegments([{ id: 'equity', percentage: '25' }, { id: 'cash', percentage: null }]), []);
+  assert.deepEqual(allocationSegments([{ id: 'cash', percentage: '0' }]), []);
 });

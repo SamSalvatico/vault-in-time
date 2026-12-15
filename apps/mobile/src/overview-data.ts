@@ -1,24 +1,14 @@
 import type { WealthPoint } from '@financial-life/domain/contracts';
+import type { AllocationGroup } from '@financial-life/domain/allocation';
 
 export type HistoryPeriod = '1M' | '3M' | '6M' | '1Y' | 'All';
 export const historyFields = ['total', 'investmentValue', 'cashValue'] as const;
 export type HistoryField = typeof historyFields[number];
 type PlotPoint = { index: number; value: number };
 
-export const allocationDonut = { size: 184, radius: 88, innerRadius: 60 };
-
-export function donutExposureAt(slices: readonly { id: string; value: number }[], x: number, y: number): string | null {
-  const dx = x - allocationDonut.size / 2, dy = y - allocationDonut.size / 2;
-  const radius = Math.hypot(dx, dy);
-  if (radius < allocationDonut.innerRadius || radius > allocationDonut.radius) return null;
-  const total = slices.reduce((sum, slice) => sum + slice.value, 0);
-  const angle = (Math.atan2(dy, dx) + Math.PI / 2 + 2 * Math.PI) % (2 * Math.PI);
-  let end = 0;
-  for (const slice of slices) {
-    end += slice.value / total * 2 * Math.PI;
-    if (angle < end) return slice.id;
-  }
-  return null;
+export function allocationSegments(groups: ReadonlyArray<Pick<AllocationGroup, 'id' | 'percentage'>>) {
+  if (groups.some(group => group.percentage === null)) return [];
+  return groups.map(group => ({ id: group.id, share: Number(group.percentage) })).filter(segment => segment.share > 0);
 }
 
 export function historyStart(to: string, period: HistoryPeriod, earliest: string | null): string | null {

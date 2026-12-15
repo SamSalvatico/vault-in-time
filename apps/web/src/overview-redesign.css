@@ -6,7 +6,7 @@
   padding: clamp(1.25rem, 3vw, 2rem);
 }
 
-.overview-page .overview-date + .overview-valuation {
+.overview-header + .overview-valuation {
   margin-top: var(--space-5);
 }
 
@@ -25,18 +25,28 @@
   padding-top: var(--space-4);
 }
 
-.overview-value-heading {
+.overview-header-valuation,
+.overview-value-heading,
+.overview-history-heading,
+.overview-record-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  column-gap: var(--space-5);
-  margin-bottom: var(--space-4);
+  gap: var(--space-1) var(--space-3);
 }
 
-.overview-value-heading h2,
-.overview-value-heading p {
-  margin-bottom: 0;
+.overview-header-valuation {
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+
+.overview-header-valuation h1 {
+  margin: 0;
+}
+
+.overview-header-valuation .overview-date .primary {
+  margin-block-start: 1.6rem;
 }
 
 .overview-page .overview-amount dd {
@@ -44,11 +54,179 @@
   line-height: 1.15;
 }
 
-.overview-page .overview-incomplete {
-  margin-top: calc(-1 * var(--space-3));
+.overview-result {
+  display: grid;
+  gap: var(--space-4);
+  margin-block-start: var(--space-4);
 }
 
-.overview-page .overview-breakdown {
+.overview-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-4);
+}
+
+.overview-panel {
+  min-width: 0;
+  padding: var(--space-4) var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+}
+
+.overview-panel h2,
+.overview-panel p,
+.overview-summary .overview-amount {
+  margin: 0;
+}
+
+.overview-value-heading p,
+.overview-history-heading p,
+.overview-history-note,
+.overview-status {
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+
+.overview-value-heading time {
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-summary .overview-amount {
+  margin-block-start: var(--space-2);
+}
+
+.overview-summary .overview-amount dt {
+  font-size: var(--text-small);
+}
+
+.overview-summary .overview-amount dd {
+  font-size: 2.5rem;
+}
+
+.overview-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin-block-start: var(--space-2);
+}
+
+.overview-history {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+  min-width: 0;
+}
+
+.chart.overview-history-chart {
+  padding: 0;
+  margin: 0;
+  container-type: inline-size;
+}
+
+.overview-history-chart .recharts-cartesian-axis-tick-value {
+  fill: var(--muted);
+  font-family: var(--font-value);
+  font-size: var(--text-caption);
+}
+
+.overview-history-chart .chart-tooltip {
+  /* Recharts clamps the tooltip to the compact plot's 22px left margin. */
+  max-inline-size: min(24rem, calc(100cqi - 22px));
+}
+
+.overview-history-chart .chart-tooltip small {
+  display: block;
+}
+
+.overview-history-chart .chart-tooltip time {
+  white-space: nowrap;
+}
+
+.overview-allocation > p {
+  margin-block-start: var(--space-2);
+}
+
+.overview-allocation-bar {
+  display: flex;
+  height: var(--space-2);
+  gap: 2px;
+  margin-block-start: var(--space-3);
+  border-radius: var(--radius-badge);
+  overflow: hidden;
+}
+
+.overview-allocation-bar span {
+  flex-basis: 0;
+}
+
+.overview-allocation-list {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-3) 0 0;
+}
+
+.overview-allocation-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content) auto;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--border);
+  padding-block: var(--space-2);
+  overflow-wrap: anywhere;
+  font-size: var(--text-small);
+}
+
+.overview-allocation-label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.overview-allocation-list .exact-value {
+  text-align: end;
+}
+
+.overview-allocation-share {
+  color: var(--muted);
+}
+
+.overview-allocation-swatch {
+  flex: 0 0 var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-badge);
+}
+
+/* Match the light-theme Android chart colors for each exposure. */
+.overview-allocation [data-exposure] { background: #5e6673; }
+.overview-allocation [data-exposure="equity"] { background: #0057b8; }
+.overview-allocation [data-exposure="government-bonds"] { background: #007a46; }
+.overview-allocation [data-exposure="corporate-bonds"] { background: #7b2cbf; }
+.overview-allocation [data-exposure="money-market"] { background: #007f9a; }
+.overview-allocation [data-exposure="mixed"] { background: #b01367; }
+.overview-allocation [data-exposure="other"] { background: var(--ink); }
+.overview-allocation [data-exposure="cash"] { background: #c45100; }
+
+.overview-result .overview-breakdown {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  padding: 0;
+  gap: 0;
+}
+
+.overview-result .overview-breakdown > section {
+  min-width: 0;
+  padding: var(--space-4) var(--space-5);
+}
+
+.overview-result .overview-breakdown > section + section {
+  border-inline-start: 1px solid var(--border);
+}
+
+.overview-result .overview-breakdown ul {
+  margin: var(--space-2) 0;
+}
+
+.overview-valuation .overview-breakdown {
   padding-top: var(--space-5);
 }
 
@@ -59,18 +237,46 @@
 .overview-page .overview-breakdown li {
   border-top: 1px solid var(--border);
   margin: 0;
-  padding-block: var(--space-3);
+  padding-block: var(--space-2);
 }
 
 .overview-asset-row {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
   gap: var(--space-1) var(--space-3);
 }
 
 .overview-asset-row .overview-component-value {
+  flex: 0 0 auto;
+  max-width: 50%;
   text-align: end;
   margin-inline-start: auto;
+}
+
+@media (max-width: 850px) {
+  .overview-panels,
+  .overview-result .overview-breakdown {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .overview-result .overview-breakdown > section + section {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--border);
+  }
+}
+
+@media (max-width: 500px) {
+  .overview-header-valuation .overview-date .primary {
+    margin-block-start: 0;
+  }
+
+  .overview-panel,
+  .overview-result .overview-breakdown > section {
+    padding-inline: var(--space-4);
+  }
+
+  .overview-summary .overview-amount dd {
+    font-size: 2rem;
+  }
 }
