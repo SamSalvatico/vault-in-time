@@ -15,7 +15,7 @@ Use **Broker CSV** on desktop to import a broker file. If you already hold inves
 ## Review and save
 
 1. Select **Preview**, then open **Needs attention**. Match unfamiliar instruments to existing records or create them. Check each instrument’s quotation convention and resolve rows that need a decision.
-2. For opening positions, verify the quantity and remaining cost against the broker statement. Confirm any price you want to add. Replacing a saved price affects all accounts that hold the instrument.
+2. For opening positions, verify the quantity and remaining cost against the broker statement. Review the price separately. Use **Add price** if the date has no saved price, or **Replace price** if the saved price differs. Select the CSV price and choose **Apply price choice** to include it in the import. Replacing a saved price affects all accounts that hold the instrument.
 3. Select **Save reviewed import**. To reuse a new custom mapping, give it a name and select **Save import format**. Then use **View instruments**, **View opening positions**, or **View transactions** to check the saved records.
 
 When you save a format, you can add import notes. If you add notes, enter them in English. You can also add Italian notes. The app shows English if Italian notes are empty. Use **Saved import formats** to edit or clear notes later.
@@ -25,3 +25,5 @@ When you save a format, you can add import notes. If you add notes, enter them i
 An opening position records the quantity and remaining cost for one instrument in one account at the end of the opening date. For example, if the statement shows 12 units at the end of 30 June, start with 12 units on 30 June. Import later trades from 1 July onward.
 
 If the account already has an opening position or trades for that instrument, the preview compares the snapshot with the tracked holding and skips importing an opening position. Check differences in **Records → Opening positions** or **Records → Transactions**. Then [check the report](../read-a-report/).
+
+You can still import a price observation for a tracked holding. For Directa, the preview explains if the CSV has no price or if its reported market value could not verify the quote.

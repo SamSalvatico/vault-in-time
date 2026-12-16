@@ -195,6 +195,7 @@ The way an investment price is expressed: money per unit or a percentage of its 
 
 **Price observation**:
 A recorded market price for an investment on a particular date, separate from the price recorded in an investment transaction. The latest recorded price is not necessarily a current market price.
+A price observation applies to the instrument across all accounts.
 
 **EODHD API key**:
 A private credential issued by EODHD that authorizes Vault In Time to fetch market prices under the dataset owner's EODHD subscription.
