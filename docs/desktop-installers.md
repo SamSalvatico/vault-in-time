@@ -1,6 +1,6 @@
 # Windows and Ubuntu installer verification
 
-Use Node 26.14.0 and pnpm 12.18.0 on the target architecture. Check out
+Use Node 26.14.0 and pnpm 12.29.0 on the target architecture. Check out
 the exact reviewed release tag. Keep the installation directory separate
 from user data.
 

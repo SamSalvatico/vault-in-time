@@ -2,9 +2,6 @@ packages:
   - apps/*
   - packages/*
 
-minimumReleaseAgeExclude:
-  - playwright-core@1.65.2
-
 overrides:
   '@expo/fingerprint@0.22.0>minimatch': 11.0.10
   'css-what@<8.1.0': 8.1.0

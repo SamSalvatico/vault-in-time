@@ -1,6 +1,6 @@
 # Run Vault In Time locally
 
-Install Git, Node.js 26.13 or later, and pnpm 12.18.0. Use a terminal that supports POSIX shell syntax.
+Install Git, Node.js 26.13 or later, and pnpm 12.29.0. Use a terminal that supports POSIX shell syntax.
 
 ## Get the source
 
