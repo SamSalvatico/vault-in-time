@@ -98,7 +98,7 @@ function resolveInstrument(
 
 type HoldingRow = { row: BrokerReviewRow; value: OpeningPosition; instrument: Instrument };
 type TradeRow = { row: BrokerReviewRow; value: TransactionInput };
-type QuoteRow = { value: Price; replacement: boolean };
+type QuoteRow = { value: Price; replacement: boolean; sourceRow: number };
 
 function reviewQuote(group: HoldingRow[], prices: Price[], request: BrokerImportRequest): QuoteRow | undefined {
   const first = group[0];
@@ -113,12 +113,16 @@ function reviewQuote(group: HoldingRow[], prices: Price[], request: BrokerImport
   const saved = prices.find(price => price.instrumentId === instrumentId && price.date === date)?.quote;
   const key = digest([first.row.instrumentKey, instrumentId, first.instrument.quotation, first.instrument.name, date, options, saved]);
   const selection = request.quotes?.[key] ?? (saved === undefined ? "skip" : "keep");
-  first.row.quoteReview = { key, date, options, saved, selection };
+  const changes = saved === undefined ? options : options.filter(option => !same(saved, option.quote));
+  first.row.quoteReview = { key, date, options: changes, saved, selection };
+  for (const { row } of group.slice(1)) {
+    if (options.some(option => option.row === row.row)) row.quoteReviewRow = first.row.row;
+  }
   if (selection === "skip" || selection === "keep") return;
   const chosen = options.find(option => String(option.row) === selection);
   if (!chosen) issue("Choose an available quote", "quote");
   if (saved !== undefined && same(saved, chosen.quote)) return;
-  return { value: { instrumentId, date, quote: chosen.quote }, replacement: saved !== undefined };
+  return { value: { instrumentId, date, quote: chosen.quote }, replacement: saved !== undefined, sourceRow: chosen.row };
 }
 
 function groupOpenings(
@@ -151,7 +155,7 @@ function groupOpenings(
     if (existing) first.row.comparison["First tracked date"] = existing.date;
     const matches = same(tracked.quantity, combined.quantity) && same(tracked.remainingCost, combined.remainingCost);
     first.row.status = matches ? "matches-holding" : "holding-difference";
-    first.row.message = matches ? "Matches existing holding" : "Snapshot differs from the holding tracked on this date.";
+    if (!matches) first.row.message = "Snapshot differs from the holding tracked on this date.";
   }
   const eligible = group.filter(item => item.row.status !== "error");
   const quote = reviewQuote(eligible, prices, request);
@@ -334,7 +338,9 @@ export function prepareBrokerImport(db: Database.Database, request: BrokerImport
     instruments: createInstruments.length, openingPositions: createOpenings.length, transactions: acceptedTrades.length,
     prices: tradePriceKeys.size + saveQuotes.filter(quote => !quote.replacement).length, priceReplacements: saveQuotes.filter(quote => quote.replacement).length,
   };
-  const skipped = rows.filter(row => row.status !== "new" && row.status !== "merged" && !blocking.has(row.status)).length;
+  const priceSourceRows = new Set(saveQuotes.map(quote => quote.sourceRow));
+  const skipped = rows.filter(row => row.status !== "new" && row.status !== "merged" &&
+    !blocking.has(row.status) && !priceSourceRows.has(row.row)).length;
   const preview: BrokerImportPreview = {
     kind: "broker", rows, errors, counts, skipped, suggestedOpeningDate: parsed.suggestedOpeningDate,
     created: counts.instruments + counts.openingPositions + counts.transactions + counts.prices,

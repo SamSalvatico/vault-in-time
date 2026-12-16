@@ -293,6 +293,10 @@ export function parseBrokerCsv(csv: string, format: BrokerImportFormat): ParsedB
     for (const [field, index] of columns) {
       const raw = cells[index] ?? "";
       const value = raw.trim();
+      if (direct && field === "quote" && (!value || value === "-")) {
+        result.quoteOmitted = "missing";
+        continue;
+      }
       if (!value) {
         if (required.has(field)) result.errors.push({ row, field, message: "Required value is blank" });
         continue;
@@ -303,7 +307,7 @@ export function parseBrokerCsv(csv: string, format: BrokerImportFormat): ParsedB
       } catch (error) {
         if (!(error instanceof DomainError)) throw error;
         if (field === "quote" && mapping.kind === "openingPositions") {
-          result.quoteOmitted = true;
+          result.quoteOmitted = "invalid";
           continue;
         }
         result.errors.push({ row, field, message: error.message });
@@ -315,7 +319,7 @@ export function parseBrokerCsv(csv: string, format: BrokerImportFormat): ParsedB
     if (direct) {
       const quotation = directaQuotation(result, cells[marketValueIndex]?.trim());
       if (quotation) result.quotation = quotation;
-      else if (result.quote !== undefined) result.quoteOmitted = true;
+      else if (result.quote !== undefined) result.quoteOmitted = result.quote === "0" ? "invalid" : "unverified";
     }
     return result;
   });

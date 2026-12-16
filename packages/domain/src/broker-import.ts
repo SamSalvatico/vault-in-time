@@ -59,7 +59,7 @@ export type BrokerCsvRow = {
   quantity?: string;
   remainingCost?: string;
   quote?: string;
-  quoteOmitted?: boolean;
+  quoteOmitted?: "missing" | "invalid" | "unverified";
   action?: Action;
   actionLabel?: string;
   fee?: string;
@@ -213,6 +213,7 @@ export type BrokerReviewRow = {
   duplicateKey?: string;
   comparison?: Record<string, string>;
   quoteReview?: BrokerQuoteReview;
+  quoteReviewRow?: number;
   suggestedQuotation?: Quotation;
 };
 

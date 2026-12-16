@@ -715,8 +715,14 @@ const statusLabels = {
 function rowNeedsAttention(row: BrokerReviewRow, decisions: Decisions) {
   return ["possible-duplicate", "reference-conflict", "opening-overlap", "holding-difference", "needs-instrument", "error"].includes(row.status)
     || (row.status !== "excluded" && (row.values.quoteOmitted ||
-      (row.quoteReview && !Object.hasOwn(decisions.quotes ?? {}, row.quoteReview.key))));
+      (row.quoteReview?.options.length && !Object.hasOwn(decisions.quotes ?? {}, row.quoteReview.key))));
 }
+
+const quoteOmissionLabels = {
+  missing: "brokerQuoteMissing",
+  invalid: "brokerQuoteOmitted",
+  unverified: "brokerQuoteUnverified",
+} as const;
 
 function instrumentLabel(row: BrokerReviewRow) {
   return row.instrumentName || row.values.name || row.values.isin || row.values.ticker || String(row.row);
@@ -789,11 +795,14 @@ function PriceDecision({ quote, choice, disabled, onChange }: {
   const { language, t } = useAppLanguage();
   const current = choice ?? quote.selection ?? (quote.saved === undefined ? "skip" : "keep");
   const [value, setValue] = useState(current);
+  const date = displayDate(quote.date);
+  if (quote.saved !== undefined && !quote.options.length) {
+    return <p className="field-help">{t("brokerQuoteAlreadySaved", { date, quote: formatExactDecimal(language, quote.saved) })}</p>;
+  }
   return <form onSubmit={event => { event.preventDefault(); onChange(value); }}>
     <label className="field">
-      {t("brokerReportedQuote")}
-      <span className="field-help">{displayDate(quote.date)}</span>
-      <select aria-label={t("brokerQuoteOn", { date: displayDate(quote.date) })} value={value}
+      {t(quote.saved === undefined ? "brokerAddQuote" : "brokerReplaceQuote", { date })}
+      <select aria-label={t("brokerQuoteOn", { date })} value={value}
         disabled={disabled} onChange={event => setValue(event.target.value)}>
         {quote.saved !== undefined
           ? <option value="keep">{t("brokerSavedQuote", { quote: formatExactDecimal(language, quote.saved) })}</option>
@@ -888,7 +897,6 @@ function ReviewRows({ preview, instruments, attentionOnly, disabled, decisions, 
           <td>
             <strong>{t(statusLabels[row.status])}</strong>
             {row.message && <div>{row.message}</div>}
-            {!excluded && values.quoteOmitted && <div>{t("brokerQuoteOmitted")}</div>}
             {errorMessages.filter(message => row.message !== message).map(message => <div key={message}>{message}</div>)}
             {row.comparison && <dl className="broker-review-values">
               {Object.entries(row.comparison).map(([field, value]) => <div key={field}><dt>{appLabel(t, field)}</dt><dd>{value}</dd></div>)}
@@ -909,7 +917,9 @@ function ReviewRows({ preview, instruments, attentionOnly, disabled, decisions, 
                   <option value="skip">{t("skip")}</option>
                 </select>
               </label>}
-              {quoteReview && !excluded && <PriceDecision key={JSON.stringify([quoteReview.key, quoteReview.selection, quoteReview.saved, quoteReview.options])}
+              {!excluded && values.quoteOmitted && <p className="field-help">{t(quoteOmissionLabels[values.quoteOmitted])}</p>}
+              {!excluded && row.quoteReviewRow !== undefined && <p className="field-help">{t("brokerQuoteReviewRow", { row: row.quoteReviewRow })}</p>}
+              {quoteReview && !excluded && <PriceDecision key={JSON.stringify([quoteReview.key, quoteReview.selection])}
                 quote={quoteReview} choice={decisions.quotes?.[quoteReview.key]} disabled={disabled}
                 onChange={value => onChange({ ...decisions, quotes: { ...decisions.quotes, [quoteReview.key]: value } })} />}
               {missingCost && <CostDecision row={row.row} disabled={disabled}
