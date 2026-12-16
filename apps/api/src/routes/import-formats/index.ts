@@ -3,7 +3,7 @@ import { listBrokerFormats, saveBrokerFormat } from "@financial-life/data/node/b
 import { brokerFormatSchema } from "../../route-schemas.ts";
 import type { RouteOptions } from "../../routes.ts";
 
-type Body = { name: string; format: unknown };
+type Body = { name: string; format: unknown; notes?: unknown };
 
 export default async function routes(app: FastifyInstance, { db }: RouteOptions) {
   app.get("/api/import-formats", async () => listBrokerFormats(db));

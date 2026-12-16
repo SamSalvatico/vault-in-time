@@ -35,6 +35,7 @@ export type CustomBrokerFormat = {
   actionLabels?: Record<string, Action>;
 };
 export type BrokerImportFormat = "directa" | CustomBrokerFormat;
+export type BrokerFormatNotes = { en: string; it?: string };
 
 export type BrokerCsvInspection = {
   delimiter: BrokerCsvDelimiter;
@@ -144,6 +145,25 @@ export function validateCustomBrokerFormat(value: unknown): CustomBrokerFormat {
     ...(actionLabels ? { actionLabels } : {}) };
 }
 
+export function validateBrokerFormatNotes(value: unknown): BrokerFormatNotes | undefined {
+  if (value == null) return undefined;
+  if (typeof value !== "object" || Array.isArray(value)) invalidFormat("Enter import notes as text", "notes");
+  const { en, it } = value as { en?: unknown; it?: unknown };
+  if (typeof en !== "string" || (it !== undefined && typeof it !== "string")) {
+    invalidFormat("Enter import notes as text", "notes");
+  }
+  const english = en.trim();
+  const italian = it?.trim();
+  if (!english && italian) invalidFormat("Enter English import notes before adding Italian notes", "notes.en");
+  if (english) return { en: english, ...(italian ? { it: italian } : {}) };
+}
+
+export function validateStoredBrokerFormat(value: unknown): CustomBrokerFormat & { notes?: BrokerFormatNotes } {
+  const format = validateCustomBrokerFormat(value);
+  const notes = validateBrokerFormatNotes((value as { notes?: unknown }).notes);
+  return notes ? { ...format, notes } : format;
+}
+
 export type BrokerInstrumentDecision =
   | { matchId: string }
   | { name: string; assetType: AssetType; quotation: Quotation };
@@ -208,4 +228,4 @@ export type BrokerImportPreview = {
   suggestedOpeningDate: string | null;
 };
 
-export type SavedBrokerFormat = { id: string; name: string; format: CustomBrokerFormat };
+export type SavedBrokerFormat = { id: string; name: string; format: CustomBrokerFormat; notes?: BrokerFormatNotes };

@@ -20,6 +20,12 @@ test("Directa preview leaves records intact until a snapshot is saved", async ({
   const { a } = await seed(request, "opening-directa");
   await openApp(page);
   await openBrokerImport(page);
+  const notes = page.locator("summary").filter({ hasText: /^Import notes$/ });
+  const instructions = page.getByText('select "Export as CSV"', { exact: false });
+  await expect(instructions).toBeHidden();
+  await notes.click();
+  await expect(instructions).toBeVisible();
+  await notes.click();
   await upload(page, "portfolio.csv", [
     "Data estrazione : 2024/12/12 16:55:14;;;;;;",
     "",
@@ -133,10 +139,41 @@ test("custom opening mappings survive Back and can be saved for another file", a
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   await page.getByRole("button", { name: "Save reviewed import" }).click();
   await page.getByLabel("Format name", { exact: true }).fill("Custom browser holdings");
+  const englishNotes = "Download the holdings export as CSV.";
+  await page.getByLabel("Notes in English", { exact: false }).fill(englishNotes);
   await page.getByRole("button", { name: "Save import format", exact: true }).click();
+  await expect(page.getByLabel("Format name", { exact: true })).toBeHidden();
   await page.getByRole("button", { name: "Start another import" }).click();
   await upload(page, "next.csv", csv);
   const selected = page.getByRole("combobox", { name: "Import format", exact: true }).locator("option:checked");
   await expect(selected).toHaveText("Custom browser holdings");
   await expect(page.getByRole("combobox", { name: "Broker account", exact: true })).toHaveValue("");
+
+  await openDestination(page, "Settings");
+  await page.getByRole("combobox", { name: "App language", exact: true }).selectOption("it");
+  await page.getByRole("region", { name: "Backup e ripristino" }).getByRole("button", { name: "Importa CSV", exact: true }).click();
+  await page.getByRole("button", { name: "CSV del broker", exact: true }).click();
+  await page.locator("summary").filter({ hasText: /^Note di importazione$/ }).click();
+  const importNotes = page.locator(".broker-import-notes");
+  await expect(importNotes.getByText('seleziona "Esporta come CSV"')).toHaveAttribute("lang", "it");
+  const english = importNotes.getByText(englishNotes, { exact: true });
+  await expect(english).toBeVisible();
+  await expect(english).toHaveAttribute("lang", "en");
+
+  await page.locator("summary").filter({ hasText: /^Formati di importazione salvati$/ }).click();
+  await page.getByRole("combobox", { name: "Formati di importazione salvati", exact: true }).selectOption({ label: "Custom browser holdings" });
+  const italianNotes = "Scarica il portafoglio come CSV.";
+  const italianInput = page.getByLabel("Note in italiano", { exact: false });
+  const englishInput = page.getByLabel("Note in inglese", { exact: false });
+  const saveChanges = page.getByRole("button", { name: "Salva modifiche al formato", exact: true });
+  const italian = importNotes.getByText(italianNotes, { exact: true });
+  await italianInput.fill(italianNotes);
+  await saveChanges.click();
+  await expect(italian).toHaveAttribute("lang", "it");
+  await expect(english).toBeHidden();
+  await italianInput.clear();
+  await englishInput.clear();
+  await saveChanges.click();
+  await expect(italian).toBeHidden();
+  await expect(importNotes).not.toContainText("Custom browser holdings");
 });

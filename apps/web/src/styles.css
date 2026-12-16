@@ -1533,6 +1533,12 @@ tbody tr.selected-record, tbody tr.selected-record .row-action-cell { background
 .broker-import .broker-fields { align-items: flex-start; }
 .broker-import .broker-fields > .field { min-width: min(100%, 12rem); }
 .broker-import .broker-fields > button { align-self: flex-end; }
+.broker-import-notes dt { font-weight: var(--weight-label); }
+.broker-import-notes dd {
+  margin: var(--space-1) 0 var(--space-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .broker-import .broker-instrument-decision { margin-block: var(--space-3); border-radius: var(--radius-panel); }
 .broker-review-context { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); }
 .broker-review-context dd, .broker-review-values dd { margin: 0; }

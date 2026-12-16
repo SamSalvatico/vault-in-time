@@ -145,6 +145,9 @@ An optional user-supplied identifier for one investment transaction within an ac
 **Import format**:
 A reusable description of how the fields and values in a broker export correspond to Vault In Time records.
 
+**Import notes**:
+Optional instructions for obtaining the broker CSV used by an **Import format**.
+
 **Unit purchase price**:
 The purchase price for one unit of an investment, before the separately recorded transaction fee.
 
