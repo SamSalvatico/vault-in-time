@@ -8,7 +8,7 @@ Use **Broker CSV** on desktop to import a broker file. If you already hold inves
 ## Set up the import
 
 1. For a holdings or transactions file, create the destination account in **Records → Accounts** and set its kind to **Broker**.
-2. Open **Settings** and select **CSV import** under **Backup and restore**. Select **Broker CSV** and upload your file under **CSV file**.
+2. Open **Settings** and select **CSV import** under **Backup and restore**. Select **Broker CSV**. Open **Import notes** for download instructions, then upload the file under **CSV file**.
 3. Under **Import format**, use **Directa portfolio** if Vault In Time detects that format. You can also choose a saved format or select **Map a new format**. For a new format, check the header row and delimiter. Select **Read columns** if you change them. Choose the **Record type**, then map the columns.
 4. For opening positions or transactions, choose the **Broker account**. For opening positions, use the date at the end of which the broker reported the holdings. To use the dates in a mapped date column, leave **Opening date** blank. A date entered here applies to the whole file. If the file supplies prices from a different date, enter the **Price observation date**.
 
@@ -17,6 +17,8 @@ Use **Broker CSV** on desktop to import a broker file. If you already hold inves
 1. Select **Preview**, then open **Needs attention**. Match unfamiliar instruments to existing records or create them. Check each instrument’s quotation convention and resolve rows that need a decision.
 2. For opening positions, verify the quantity and remaining cost against the broker statement. Confirm any price you want to add. Replacing a saved price affects all accounts that hold the instrument.
 3. Select **Save reviewed import**. To reuse a new custom mapping, give it a name and select **Save import format**. Then use **View instruments**, **View opening positions**, or **View transactions** to check the saved records.
+
+When you save a format, you can add import notes. If you add notes, enter them in English. You can also add Italian notes. The app shows English if Italian notes are empty. Use **Saved import formats** to edit or clear notes later.
 
 ## Use opening positions
 

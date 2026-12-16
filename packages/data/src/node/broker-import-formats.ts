@@ -1,14 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
-import { validateCustomBrokerFormat } from "@financial-life/domain/broker-import";
+import { validateBrokerFormatNotes, validateCustomBrokerFormat, validateStoredBrokerFormat } from "@financial-life/domain/broker-import";
 import type { SavedBrokerFormat } from "@financial-life/domain/broker-import";
 import { DomainError } from "@financial-life/domain/contracts";
 
 type StoredFormat = { id: string; name: string; format: string };
-type FormatInput = { name?: string; format?: unknown };
+type FormatInput = { name?: string; format?: unknown; notes?: unknown };
 
 function readFormat(row: StoredFormat): SavedBrokerFormat {
-  return { ...row, format: validateCustomBrokerFormat(JSON.parse(row.format)) };
+  const { notes, ...format } = validateStoredBrokerFormat(JSON.parse(row.format));
+  return { ...row, format, ...(notes ? { notes } : {}) };
 }
 
 export function listBrokerFormats(db: Database.Database): SavedBrokerFormat[] {
@@ -20,13 +21,16 @@ export function saveBrokerFormat(db: Database.Database, input: FormatInput, id?:
   return db.transaction(() => {
     const current = id ? db.prepare("SELECT id,name,format FROM broker_import_formats WHERE id=?").get(id) as StoredFormat | undefined : undefined;
     if (id && !current) throw new DomainError("Import format not found", 404);
-    const name = input.name?.trim() ?? current?.name;
+    const saved = current && readFormat(current);
+    const name = input.name?.trim() ?? saved?.name;
     if (!name || name.length > 100) throw new DomainError("Enter an import format name of 1 to 100 characters", 422);
-    const format = validateCustomBrokerFormat(input.format ?? (current ? JSON.parse(current.format) : undefined));
+    const format = validateCustomBrokerFormat(input.format ?? saved?.format);
+    const notes = input.notes === undefined ? saved?.notes : validateBrokerFormatNotes(input.notes);
+    const stored = JSON.stringify(notes ? { ...format, notes } : format);
     const key = id ?? randomUUID();
-    if (current) db.prepare("UPDATE broker_import_formats SET name=?,format=? WHERE id=?").run(name, JSON.stringify(format), key);
-    else db.prepare("INSERT INTO broker_import_formats(id,name,format) VALUES(?,?,?)").run(key, name, JSON.stringify(format));
-    return { id: key, name, format };
+    if (current) db.prepare("UPDATE broker_import_formats SET name=?,format=? WHERE id=?").run(name, stored, key);
+    else db.prepare("INSERT INTO broker_import_formats(id,name,format) VALUES(?,?,?)").run(key, name, stored);
+    return { id: key, name, format, ...(notes ? { notes } : {}) };
   }).immediate();
 }
 

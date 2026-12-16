@@ -154,7 +154,14 @@ export const brokerInspectSchema = {
   },
 };
 export const brokerFormatSchema = (patch: boolean) => ({
-  type: "object", properties: { name: { type: "string", maxLength: 100 }, format: { type: "object" } },
+  type: "object", properties: {
+    name: { type: "string", maxLength: 100 },
+    format: { type: "object" },
+    notes: { anyOf: [
+      { type: "null" },
+      { type: "object", properties: { en: { type: "string" }, it: { type: "string" } }, required: ["en"], additionalProperties: false },
+    ] },
+  },
   required: patch ? [] : ["name", "format"], additionalProperties: false, minProperties: 1,
 });
 

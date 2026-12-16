@@ -106,6 +106,7 @@ test("saved custom formats contain only reusable mapping and work across account
   const saved = create.json();
   assert.equal(saved.format.accountId, undefined);
   assert.equal(saved.format.csv, undefined);
+  assert.equal(saved.notes, undefined);
   const inspect = await inject({ method: "POST", url: "/api/imports/inspect", payload: { csv } });
   assert.equal(inspect.statusCode, 200);
   assert.equal(inspect.json().directa, true);
@@ -113,6 +114,18 @@ test("saved custom formats contain only reusable mapping and work across account
   const change = await inject({ method: "PATCH", url: `/api/import-formats/${saved.id}`, payload: { name: "Active trades" } });
   assert.equal(change.statusCode, 200);
   assert.equal(change.json().name, "Active trades");
+  const formatPath = `/api/import-formats/${saved.id}`;
+  const invalidNotes = await inject({ method: "PATCH", url: formatPath, payload: { notes: { en: " ", it: "Scarica le operazioni" } } });
+  assert.equal(invalidNotes.statusCode, 422, invalidNotes.body);
+  const notes = { en: "Export trades as CSV" };
+  const addNotes = await inject({ method: "PATCH", url: formatPath, payload: { notes: { en: ` ${notes.en} `, it: " " } } });
+  assert.equal(addNotes.statusCode, 200, addNotes.body);
+  assert.deepEqual(addNotes.json().notes, notes);
+  const updateMapping = await inject({ method: "PATCH", url: formatPath, payload: { format: saved.format } });
+  assert.equal(updateMapping.statusCode, 200, updateMapping.body);
+  const [withNotes] = (await inject({ method: "GET", url: "/api/import-formats" })).json();
+  assert.deepEqual(withNotes.notes, notes);
+  assert.deepEqual(withNotes.format, saved.format);
   const source = `Item;Day;Side;Qty;Price;Ref\nIT0000000063;13/12/2026;Acquisto;1;5,5;A`;
   for (const broker of [account, second]) {
     const request = { kind: "broker", csv: source, format: saved.format, accountId: broker.id };
@@ -135,6 +148,9 @@ test("saved custom formats contain only reusable mapping and work across account
   assert.equal(listRecords(db, "instruments").length, 1);
   assert.equal(listRecords(db, "transactions").length, 2);
   assert.equal(createBackup(db, { staleDays: 7, priceDateGapDays: 7 }).data.broker_import_formats.length, 1);
+  const clearNotes = await inject({ method: "PATCH", url: formatPath, payload: { notes: { en: "", it: "" } } });
+  assert.equal(clearNotes.statusCode, 200, clearNotes.body);
+  assert.equal(clearNotes.json().notes, undefined);
   assert.equal((await inject({ method: "DELETE", url: `/api/import-formats/${saved.id}` })).statusCode, 204);
   assert.deepEqual((await inject({ method: "GET", url: "/api/import-formats" })).json(), []);
 });

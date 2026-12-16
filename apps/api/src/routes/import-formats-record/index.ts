@@ -4,7 +4,7 @@ import { brokerFormatSchema } from "../../route-schemas.ts";
 import type { RouteOptions } from "../../routes.ts";
 
 type Params = { id: string };
-type Body = { name?: string; format?: unknown };
+type Body = { name?: string; format?: unknown; notes?: unknown };
 const path = "/api/import-formats/:id";
 
 export default async function routes(app: FastifyInstance, { db }: RouteOptions) {

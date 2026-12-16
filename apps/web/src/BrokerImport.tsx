@@ -4,7 +4,7 @@ import {
   brokerImportKinds, normalizeBrokerCsvLabel, validateCustomBrokerFormat,
 } from "@financial-life/domain/broker-import";
 import type {
-  BrokerCommitRequest, BrokerCsvDelimiter, BrokerCsvField, BrokerCsvInspection, BrokerImportCounts,
+  BrokerCommitRequest, BrokerCsvDelimiter, BrokerCsvField, BrokerCsvInspection, BrokerFormatNotes, BrokerImportCounts,
   BrokerImportKind, BrokerImportPreview, BrokerImportRequest, BrokerInstrumentDecision, BrokerQuoteReview,
   BrokerReviewRow, CustomBrokerFormat, SavedBrokerFormat,
 } from "@financial-life/domain/broker-import";
@@ -20,6 +20,10 @@ import { RequestError, request, write } from "./api.ts";
 import { useFinancialReadOnly } from "./financial-access.tsx";
 
 const formatsPath = "/api/import-formats";
+const directaNotes: BrokerFormatNotes = {
+  en: 'Login into Directa, "Libera" mode, go to "Wallet", then select "Total". Click on the download button (Spreadsheet icon) and select "Export as CSV"',
+  it: 'Accedi a Directa, modalità "Libera", apri la sezione "Portafoglio" e seleziona "Totale". Fai click sul bottone di download (icona Excel) e seleziona "Esporta come CSV"',
+};
 const kinds = { instruments: "instruments", openingPositions: "openingPositions", transactions: "transactions" } as const;
 const fieldLabels = {
   isin: "brokerIsin", ticker: "brokerTicker", name: "name", assetType: "assetType", quotation: "quotation",
@@ -58,6 +62,22 @@ function mappingFor(inspection: BrokerCsvInspection, existing?: CustomBrokerForm
 
 function sameHeaders(a: string[], b: string[]) {
   return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+function ImportNotesFields({ notes, onChange, disabled }: {
+  notes: BrokerFormatNotes; onChange: (notes: BrokerFormatNotes) => void; disabled: boolean;
+}) {
+  const { t } = useAppLanguage();
+  return <>
+    <label className="field">{t("brokerNotesEnglish")}
+      <textarea rows={3} value={notes.en} required={!!notes.it?.trim()} disabled={disabled}
+        onChange={event => onChange({ ...notes, en: event.target.value })} />
+    </label>
+    <label className="field">{t("brokerNotesItalian")}
+      <textarea rows={3} value={notes.it ?? ""} disabled={disabled}
+        onChange={event => onChange({ ...notes, it: event.target.value })} />
+    </label>
+  </>;
 }
 
 function DialectFields({ dialect, onChange, onRead, disabled }: {
@@ -193,6 +213,7 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
   const [formatReload, setFormatReload] = useState(0);
   const [manageId, setManageId] = useState("");
   const [manageName, setManageName] = useState("");
+  const [manageNotes, setManageNotes] = useState<BrokerFormatNotes>({ en: "" });
   const [source, setSource] = useState<Source>();
   const [fileName, setFileName] = useState("");
   const [inspection, setInspection] = useState<BrokerCsvInspection>();
@@ -212,6 +233,7 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
   const [error, setError] = useState("");
   const [result, setResult] = useState<BrokerImportResult>();
   const [newFormatName, setNewFormatName] = useState("");
+  const [newFormatNotes, setNewFormatNotes] = useState<BrokerFormatNotes>({ en: "" });
   const [formatSaved, setFormatSaved] = useState(false);
   const generation = useRef(0);
   const identity = useRef<string>(undefined);
@@ -253,6 +275,10 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
   const canEdit = !readOnly && !busy && !frozen.current;
   const dialectChanged = inspection && (dialect.headerRow !== inspection.headerRow || dialect.delimiter !== inspection.delimiter);
   const primaryFormatLabel = formatId === "directa" ? t("brokerDirecta") : selectedSaved?.name ?? t("brokerNewFormat");
+  const importNotes = [
+    { id: "directa", name: t("brokerDirecta"), notes: directaNotes },
+    ...formats.flatMap(({ id, name, notes }) => notes ? [{ id, name, notes }] : []),
+  ];
 
   function describeError(cause: unknown) {
     if (cause instanceof RequestError) return cause.errors.map(issue => errorText(language, t, issue)).join(" ");
@@ -284,6 +310,7 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
     setBusy(undefined);
     setResult(undefined);
     setNewFormatName("");
+    setNewFormatNotes({ en: "" });
     setFormatSaved(false);
     setFormatNotice("");
     resetChoices();
@@ -468,7 +495,9 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
     }
   }
 
-  async function changeFormat(method: "POST" | "PATCH" | "DELETE", id?: string, body?: { name?: string; format?: CustomBrokerFormat }) {
+  async function changeFormat(method: "POST" | "PATCH" | "DELETE", id?: string, body?: {
+    name?: string; format?: CustomBrokerFormat; notes?: BrokerFormatNotes | null;
+  }) {
     if (!canEdit || saving.current) return;
     saving.current = true;
     setBusy("format");
@@ -481,6 +510,7 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
         setFormats(existing => existing.filter(format => format.id !== id));
         setManageId("");
         setManageName("");
+        setManageNotes({ en: "" });
         if (formatId === id) setFormatId("custom");
         setFormatNotice(t("brokerFormatRemoved"));
       } else {
@@ -489,6 +519,7 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
         setFormats(existing => id ? existing.map(format => format.id === id ? saved : format) : [...existing, saved]);
         setManageId(saved.id);
         setManageName(saved.name);
+        setManageNotes(saved.notes ?? { en: "" });
         if (method === "POST") setFormatSaved(true);
         setFormatNotice(t("brokerFormatSaved"));
       }
@@ -502,8 +533,10 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
   }
 
   function setManagement(id: string) {
+    const format = formats.find(format => format.id === id);
     setManageId(id);
-    setManageName(formats.find(format => format.id === id)?.name ?? "");
+    setManageName(format?.name ?? "");
+    setManageNotes(format?.notes ?? { en: "" });
     setFormatNotice("");
   }
 
@@ -532,6 +565,18 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
       </label>
       {fileName && <p className="field-help">{t("selectedFilename", { fileName })}</p>}
     </div>
+    {phase === "format" && <details className="column-guide">
+      <summary>{t("brokerImportNotes")}</summary>
+      <dl className="broker-import-notes">
+        {importNotes.map(({ id, name, notes }) => {
+          const noteLanguage = language === "it" && notes.it ? "it" : "en";
+          return <div key={id}>
+            <dt>{name}</dt>
+            <dd lang={noteLanguage}>{notes[noteLanguage]}</dd>
+          </div>;
+        })}
+      </dl>
+    </details>}
     {busy && busy !== "format" && <p role="status">{t(busy === "inspect" ? "brokerInspecting" : busy === "review" ? "preparingTheImportPreview" : "savingTheReviewedImport")}</p>}
     {error && <div ref={errorSummary} className="error-list" role="alert" tabIndex={-1}>{error.split("\n").map((message, index) => <p key={index}>{message}</p>)}</div>}
     {heading && <h2 tabIndex={-1} ref={phaseHeading}>{heading}</h2>}
@@ -614,10 +659,11 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
       </div>
       {formatId === "custom" && mapping && !formatSaved && <form className="form-actions flush-actions broker-fields" onSubmit={event => {
         event.preventDefault();
-        void changeFormat("POST", undefined, { name: newFormatName.trim(), format: mapping });
+        void changeFormat("POST", undefined, { name: newFormatName.trim(), format: mapping, notes: newFormatNotes });
       }}>
         <label className="field">{t("brokerFormatName")}<input value={newFormatName} required maxLength={100}
           onChange={event => setNewFormatName(event.target.value)} /></label>
+        <ImportNotesFields notes={newFormatNotes} onChange={setNewFormatNotes} disabled={!canEdit} />
         <button type="submit" disabled={!canEdit || !newFormatName.trim()}>{t("brokerSaveFormat")}</button>
       </form>}
     </>}
@@ -630,7 +676,9 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
       {!formatsLoading && !formatsError && !formats.length && <p className="field-help">{t("brokerNoFormats")}</p>}
       {formats.length > 0 && <form className="form-actions flush-actions broker-fields" onSubmit={event => {
         event.preventDefault();
-        if (managed && manageName.trim()) void changeFormat("PATCH", managed.id, { name: manageName.trim() });
+        if (managed && manageName.trim()) {
+          void changeFormat("PATCH", managed.id, { name: manageName.trim(), notes: manageNotes });
+        }
       }}>
         <label className="field">{t("brokerFormats")}<select value={manageId} disabled={!canEdit} onChange={event => setManagement(event.target.value)}>
           <option value="">{t("choose")}</option>
@@ -639,7 +687,8 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
         {managed && <>
           <label className="field">{t("brokerSavedFormatName")}<input value={manageName} required maxLength={100} disabled={!canEdit}
             onChange={event => setManageName(event.target.value)} /></label>
-          <button type="submit" disabled={!canEdit || !manageName.trim()}>{t("brokerRenameFormat")}</button>
+          <ImportNotesFields notes={manageNotes} onChange={setManageNotes} disabled={!canEdit} />
+          <button type="submit" disabled={!canEdit || !manageName.trim()}>{t("brokerSaveFormatChanges")}</button>
           <button type="button" className="danger-action" disabled={!canEdit} onClick={() => {
             if (confirm(t("brokerRemoveFormatQuestion", { name: managed.name }))) void changeFormat("DELETE", managed.id);
           }}>{t("brokerRemoveFormat")}</button>
