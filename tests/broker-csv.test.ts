@@ -50,6 +50,25 @@ test("Directa infers a quotation only when the reported value identifies one con
   assert.equal(result.rows[8].quotation, undefined);
 });
 
+test("Directa uses Bid to identify the quotation convention and keeps Prezzo as the quote", () => {
+  const rows = parseBrokerCsv([
+    "Strumento;Ticker;Isin;Prezzo;Quantita;Valore di carico;Valore attuale;Bid;Divisa",
+    "Fund;FUND;IT0000000014;43,25;3;120;129,60;43,20;EUR",
+    "Bond;BOND;IT0000000055;98,52;1000;975,12;994,50;99,45;EUR",
+    "Ambiguous;AMB;IT0000000063;40;3;120;120;4000;EUR",
+    "No bid;NONE;IT0000000022;40;3;120;120;-;EUR",
+    "No quote;NOQUOTE;IT0000000030;-;3;120;129,60;43,20;EUR",
+  ].join("\n"), "directa").rows;
+
+  assert.deepEqual(rows.map(({ quote, quotation, quoteOmitted }) => [quote, quotation, quoteOmitted]), [
+    ["43.25", "per-unit", undefined],
+    ["98.52", "percentage", undefined],
+    ["40", undefined, "unverified"],
+    ["40", "per-unit", undefined],
+    [undefined, "per-unit", "missing"],
+  ]);
+});
+
 test("Directa preserves the source number of malformed financial rows", () => {
   const result = parseBrokerCsv(snapshot.replace(
     ";7;120,43;",

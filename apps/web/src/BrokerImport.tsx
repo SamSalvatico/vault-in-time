@@ -875,6 +875,8 @@ function ReviewRows({ preview, instruments, attentionOnly, disabled, decisions, 
         if (canReselect) resolved.add(instrumentKey);
         const issues = [...values.errors, ...preview.errors.filter(issue => issue.row === row.row)];
         const errorMessages = [...new Set(issues.map(issueText))];
+        const quotationConflict = !excluded && row.suggestedQuotation !== undefined &&
+          issues.some(issue => issue.field === "quotation");
         const missingCost = !excluded && issues.some(issue => issue.field === "remainingCost") && !values.remainingCost;
         const entries: [MessageKey, string | undefined][] = [
           ["date", values.date && displayDate(values.date)],
@@ -898,6 +900,7 @@ function ReviewRows({ preview, instruments, attentionOnly, disabled, decisions, 
             <strong>{t(statusLabels[row.status])}</strong>
             {row.message && <div>{row.message}</div>}
             {errorMessages.filter(message => row.message !== message).map(message => <div key={message}>{message}</div>)}
+            {quotationConflict && <div>{t("brokerQuoteConflictHelp")}</div>}
             {row.comparison && <dl className="broker-review-values">
               {Object.entries(row.comparison).map(([field, value]) => <div key={field}><dt>{appLabel(t, field)}</dt><dd>{value}</dd></div>)}
             </dl>}

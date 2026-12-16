@@ -105,7 +105,7 @@ function reviewQuote(group: HoldingRow[], prices: Price[], request: BrokerImport
   const date = request.quoteDate ? parseDate(request.quoteDate, true) : first.value.date;
   const options = group.flatMap(({ row }) => {
     const { values } = row;
-    if (values.quote === undefined || (request.format === "directa" && !values.quotation)) return [];
+    if (values.quote === undefined || values.quoteOmitted) return [];
     return [{ row: row.row, quote: values.quote, label: values.ticker ?? values.name ?? String(row.row) }];
   });
   if (!options.length) return;
@@ -272,6 +272,7 @@ export function prepareBrokerImport(db: Database.Database, request: BrokerImport
           accountId, instrumentId, date: parseDate(inputDate, true), quantity: values.quantity!,
           remainingCost, sourceReference: `${sourceName} · row ${row.row}`,
         };
+        if (values.quoteOmitted === "unverified") row.values = { ...values, quoteOmitted: undefined };
         const group = holdings.get(instrumentId) ?? [];
         group.push({ row, value: position, instrument });
         holdings.set(instrumentId, group);

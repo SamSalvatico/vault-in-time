@@ -241,22 +241,26 @@ function directaDate(preamble: CsvRecord[]): string | null {
   return null;
 }
 
-function directaQuotation(row: BrokerCsvRow, marketValue: string): BrokerCsvRow["quotation"] {
-  if (row.currency !== "EUR" || !row.quantity || !row.quote || !marketValue) return;
-  const quote = new Decimal(row.quote);
-  if (quote.lte(0)) return;
-  let reported: ReturnType<typeof decimalValue>;
+function positiveDirectaAmount(value: string | undefined) {
+  if (!value || value === "-") return;
   try {
-    reported = decimalValue(marketValue, ",");
+    const amount = decimalValue(value, ",");
+    if (amount.gt(0)) return amount;
   } catch (error) {
     if (!(error instanceof DomainError)) throw error;
-    return;
   }
-  if (reported.lte(0)) return;
-  const perUnit = new Decimal(row.quantity).times(quote);
+}
+
+function directaQuotation(row: BrokerCsvRow, marketValue: string | undefined, bidValue: string | undefined): BrokerCsvRow["quotation"] {
+  if (row.currency !== "EUR" || !row.quantity) return;
+  const reported = positiveDirectaAmount(marketValue);
+  if (!reported) return;
+  const quantity = new Decimal(row.quantity);
+  const prices = [row.quote === undefined ? undefined : new Decimal(row.quote), positiveDirectaAmount(bidValue)];
+  const totals = prices.flatMap(price => price?.gt(0) ? [price.times(quantity)] : []);
   // Directa rounds the reported market value to cents.
-  const matchesPerUnit = perUnit.minus(reported).abs().lte("0.005");
-  const matchesPercentage = perUnit.div(100).minus(reported).abs().lte("0.005");
+  const matchesPerUnit = totals.some(total => total.minus(reported).abs().lte("0.005"));
+  const matchesPercentage = totals.some(total => total.div(100).minus(reported).abs().lte("0.005"));
   if (matchesPerUnit !== matchesPercentage) return matchesPerUnit ? "per-unit" : "percentage";
 }
 
@@ -278,6 +282,7 @@ export function parseBrokerCsv(csv: string, format: BrokerImportFormat): ParsedB
   ] as const);
   const required = new Set(brokerCsvRequiredFields[mapping.kind]);
   const marketValueIndex = actualSignature.indexOf(normalizeBrokerCsvLabel("Valore attuale"));
+  const bidIndex = actualSignature.indexOf(normalizeBrokerCsvLabel("Bid"));
   if (direct) {
     required.add("isin");
     required.add("currency");
@@ -317,9 +322,10 @@ export function parseBrokerCsv(csv: string, format: BrokerImportFormat): ParsedB
       result.errors.push({ row, field: "isin", message: "Provide an ISIN, ticker, or instrument name" });
     }
     if (direct) {
-      const quotation = directaQuotation(result, cells[marketValueIndex]?.trim());
+      const quotation = directaQuotation(result, cells[marketValueIndex]?.trim(), cells[bidIndex]?.trim());
       if (quotation) result.quotation = quotation;
-      else if (result.quote !== undefined) result.quoteOmitted = result.quote === "0" ? "invalid" : "unverified";
+      if (result.quote === "0") result.quoteOmitted = "invalid";
+      else if (result.quote !== undefined && !quotation) result.quoteOmitted = "unverified";
     }
     return result;
   });
