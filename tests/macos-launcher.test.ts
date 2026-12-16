@@ -238,8 +238,11 @@ test("the delivered ZIP runs after relocation with bundled Node, persistent data
   const extracted = join(directory, "Extracted with spaces");
   const unpacked = spawnSync("/usr/bin/ditto", ["-x", "-k", join(output, archives[0]), extracted], { encoding: "utf8" });
   assert.equal(unpacked.status, 0, unpacked.stderr);
+  const app = join(extracted, "Vault In Time.app");
+  const signature = spawnSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", app], { encoding: "utf8" });
+  assert.equal(signature.status, 0, signature.stderr);
   assert.ok(existsSync(join(extracted, "Read Me.txt")));
-  let resource = join(extracted, "Vault In Time.app/Contents/Resources");
+  let resource = join(app, "Contents/Resources");
   assert.ok(existsSync(join(resource, "vault-in-time.icns")));
   assert.ok(existsSync(join(resource, "../MacOS/vault-in-time")));
   assert.ok(existsSync(join(resource, "bin/node")));
