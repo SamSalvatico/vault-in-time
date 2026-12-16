@@ -67,6 +67,10 @@ try {
     try {const response = await app.inject('/api/health'); if(response.statusCode !== 200) throw new Error('Packaged API check failed');}
     finally {await app.close();db.close();}
   `], { cwd: join(resources, "app/apps/api"), env: { PATH: "/usr/bin:/bin", NODE_ENV: "production" }, stdio: "inherit" });
+  // The Swift linker signs only the executable. Seal the complete app bundle before archiving it.
+  const codesign = "/usr/bin/codesign";
+  execFileSync(codesign, ["--force", "--sign", "-", bundle], { stdio: "inherit" });
+  execFileSync(codesign, ["--verify", "--deep", "--strict", bundle], { stdio: "inherit" });
   mkdirSync(output, { recursive: true });
   const name = `vault-in-time-${version}-macos-arm64.zip`;
   const archive = join(temporary, name);
