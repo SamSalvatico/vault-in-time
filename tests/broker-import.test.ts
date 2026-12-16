@@ -211,23 +211,40 @@ test("a failed final write rolls back broker instruments, positions, and receipt
   assert.ok(listRecords(db, "openingPositions").some(opening => opening.remainingCost === "0"));
 });
 
-test("an inconsistent Directa market value allows the opening and withholds the reported quote", t => {
+test("Directa offers Prezzo once the instrument supplies an unresolved quotation convention", t => {
   const { db, account } = setup(t);
-  const instrument = createMetadata(db, "instruments", {
-    name: "Tracked ETF", isin: "IT0000000014", assetType: "etf", quotation: "per-unit",
-  });
-  const request: BrokerImportRequest = {
-    kind: "broker", csv: csv.replace(";15,03;0,2;", ";300;0,2;"), format: "directa",
-    accountId: account.id, openingDate: "2026-12-12",
+  const request: BrokerImportRequest = { kind: "broker", format: "directa", accountId: account.id, openingDate: "2026-12-12",
+    csv: "Strumento;Ticker;Isin;Prezzo;Quantita;Valore di carico;Valore attuale;Bid;Divisa\nFund;FUND;IT0000000014;43,25;3;120;130;-;EUR",
   };
-  const draft = previewImport(db, request);
-  request.excludedRows = draft.rows.filter(row => row.values.isin !== instrument.isin).map(row => row.row);
+  const unresolved = previewImport(db, request);
+  assert.equal(unresolved.rows[0].status, "needs-instrument");
+  assert.equal(unresolved.rows[0].suggestedQuotation, undefined);
+  assert.equal(unresolved.rows[0].quoteReview, undefined);
+
+  const decision = { name: "Fund", isin: "IT0000000014", assetType: "etf", quotation: "per-unit" } as const;
+  const created = previewImport(db, { ...request, instruments: { "isin:IT0000000014": decision } });
+  assert.equal(created.rows[0].quoteReview?.options[0].quote, "43.25");
+  assert.equal(created.rows[0].values.quoteOmitted, undefined);
+  assert.equal(created.canSave, true);
+
+  createMetadata(db, "instruments", decision);
+  const matched = previewImport(db, request);
+  assert.equal(matched.rows[0].quoteReview?.options[0].quote, "43.25");
+  assert.equal(matched.rows[0].values.quoteOmitted, undefined);
+  assert.equal(matched.canSave, true);
+});
+
+test("Directa blocks a quote when Bid identifies a convention that conflicts with the instrument", t => {
+  const { db, account } = setup(t);
+  createMetadata(db, "instruments", { name: "Fund", isin: "IT0000000014", assetType: "etf", quotation: "per-unit" });
+  const request: BrokerImportRequest = { kind: "broker", format: "directa", accountId: account.id, openingDate: "2026-12-12",
+    csv: "Strumento;Ticker;Isin;Prezzo;Quantita;Valore di carico;Valore attuale;Bid;Divisa\nFund;FUND;IT0000000014;98,52;1000;975,12;994,50;99,45;EUR",
+  };
   const preview = previewImport(db, request);
-  const row = preview.rows.find(row => row.values.isin === instrument.isin);
-  assert.equal(row?.values.quote, "300");
-  assert.equal(row?.quoteReview, undefined);
-  assert.equal(preview.canSave, true);
-  assert.equal(preview.counts.openingPositions, 1);
+  assert.equal(preview.rows[0].suggestedQuotation, "percentage");
+  assert.equal(preview.errors[0]?.field, "quotation");
+  assert.equal(preview.rows[0].quoteReview, undefined);
+  assert.equal(preview.canSave, false);
 });
 
 test("two source ISINs cannot be combined into one instrument without an ISIN", t => {

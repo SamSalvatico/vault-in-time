@@ -26,4 +26,6 @@ An opening position records the quantity and remaining cost for one instrument i
 
 If the account already has an opening position or trades for that instrument, the preview compares the snapshot with the tracked holding and skips importing an opening position. Check differences in **Records → Opening positions** or **Records → Transactions**. Then [check the report](../read-a-report/).
 
-You can still import a price observation for a tracked holding. For Directa, the preview explains if the CSV has no price or if its reported market value could not verify the quote.
+You can still import a price observation for a tracked holding. The Directa import offers the value in **Prezzo**. It compares **Valore attuale** with the reported price and **Bid** to determine the quotation convention.
+
+A matched instrument supplies the convention when the CSV cannot establish one. For a new instrument, choose the convention when you create it. If the CSV indicates a different convention from the selected instrument, verify the instrument in **Records → Instruments** before you import the row.

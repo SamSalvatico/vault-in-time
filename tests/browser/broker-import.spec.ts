@@ -112,10 +112,10 @@ test("Directa preview leaves records intact until a snapshot is saved", async ({
   await expect(holding).toContainText("227.50 EUR");
 });
 
-test("Directa reviews a price independently from an existing holding", async ({ page, request }) => {
+test("Directa reviews Prezzo for a tracked holding when Valore attuale uses Bid", async ({ page, request }) => {
   const { a, i } = await seed(request, "directa-price");
   const instruments = [i];
-  for (const suffix of ["unverified", "missing"]) {
+  for (const suffix of ["no-market-match", "missing"]) {
     const response = await request.post("/api/instruments", { data: {
       name: `Directa ${suffix}`, isin: `DIRECTA-${suffix}`, assetType: "etf", quotation: "per-unit",
     } });
@@ -131,10 +131,10 @@ test("Directa reviews a price independently from an existing holding", async ({ 
 
   const csv = [
     "Data estrazione : 2024/12/12 16:55:14;;;;;;",
-    "Strumento;Ticker;Isin;Prezzo;Quantita;Valore di carico;Valore attuale;Divisa",
-    `${i.name};VALID;${i.isin};43,25;3;120;129,75;EUR`,
-    `${instruments[1].name};UNVERIFIED;${instruments[1].isin};43,25;3;120;50;EUR`,
-    `${instruments[2].name};MISSING;${instruments[2].isin};;3;120;;EUR`,
+    "Strumento;Ticker;Isin;Prezzo;Quantita;Valore di carico;Valore attuale;Bid;Divisa",
+    `${i.name};VALID;${i.isin};43,25;3;120;129,60;43,20;EUR`,
+    `${instruments[1].name};NO-MATCH;${instruments[1].isin};43,25;3;120;50;-;EUR`,
+    `${instruments[2].name};MISSING;${instruments[2].isin};;3;120;;-;EUR`,
   ].join("\n");
 
   await openApp(page);
@@ -147,15 +147,13 @@ test("Directa reviews a price independently from an existing holding", async ({ 
   const matched = page.getByRole("row").filter({ hasText: i.name });
   await expect(matched).toContainText("Matches existing holding");
   await expect(matched).toContainText("Add price for 13/12/2024");
-  for (const [instrument, reason] of [
-    [instruments[1], "The reported market value (Valore attuale) could not verify the price for this row."],
-    [instruments[2], "Directa did not report a price in Prezzo for this row."],
-  ] as const) {
-    const row = page.getByRole("row").filter({ hasText: instrument.name });
-    await expect(row).toContainText("Matches existing holding");
-    await expect(row).toContainText(reason);
-    await expect(row.getByRole("combobox")).toHaveCount(0);
-  }
+  const noMarketMatch = page.getByRole("row").filter({ hasText: instruments[1].name });
+  await expect(noMarketMatch).toContainText("Matches existing holding");
+  await expect(noMarketMatch).toContainText("Add price for 13/12/2024");
+  const missing = page.getByRole("row").filter({ hasText: instruments[2].name });
+  await expect(missing).toContainText("Matches existing holding");
+  await expect(missing).toContainText("Directa did not report a price in Prezzo for this row.");
+  await expect(missing.getByRole("combobox")).toHaveCount(0);
 
   await matched.getByRole("combobox", { name: "Price observation on 13/12/2024" }).selectOption("3");
   await matched.getByRole("button", { name: "Apply price choice" }).click();
