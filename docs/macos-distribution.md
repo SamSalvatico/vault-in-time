@@ -6,7 +6,7 @@ The current target is macOS 13.5 or later. Validate this minimum on a separate M
 
 ## Build
 
-Use an Apple Silicon Mac with Xcode command line tools, the official Node 26.14.0 arm64 distribution, and pnpm 12.18.0. Install the repository dependencies first.
+Use an Apple Silicon Mac with Xcode command line tools, the official Node 26.14.0 arm64 distribution, and pnpm 12.29.0. Install the repository dependencies first.
 
 ```sh
 pnpm install --frozen-lockfile

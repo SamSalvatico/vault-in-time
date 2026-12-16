@@ -11,7 +11,7 @@ Requirements verified for this checkout:
 | Component | Version |
 | --- | --- |
 | Node | 26.14.0 or newer |
-| pnpm | 12.18.0 |
+| pnpm | 12.29.0 |
 | Expo | 58.1.0 (SDK 58) |
 | React Native | 0.88.1 |
 | Mobile React | 19.3.0 |

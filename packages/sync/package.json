@@ -9,6 +9,6 @@
   "dependencies": {
     "@financial-life/data": "workspace:*",
     "@financial-life/domain": "workspace:*",
-    "@matrix-org/matrix-sdk-crypto-wasm": "18.9.2"
+    "@matrix-org/matrix-sdk-crypto-wasm": "19.3.0"
   }
 }

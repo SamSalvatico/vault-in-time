@@ -6,7 +6,7 @@
   "engines": {
     "node": ">=26.14.0"
   },
-  "packageManager": "pnpm@12.18.0",
+  "packageManager": "pnpm@12.29.0",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "typecheck": "tsc --noEmit",
@@ -28,12 +28,12 @@
   "devDependencies": {
     "@financial-life/domain": "workspace:*",
     "@financial-life/data": "workspace:*",
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.0",
     "@types/better-sqlite3": "9.6.0",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "typescript": "7.0.2",
     "better-sqlite3": "13.2.0",
     "decimal.js": "10.6.0",
-    "fastify": "5.12.8"
+    "fastify": "5.12.9"
   }
 }

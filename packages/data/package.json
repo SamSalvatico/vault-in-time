@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@financial-life/domain": "workspace:*",
-    "@noble/hashes": "2.4.0",
+    "@noble/hashes": "2.5.0",
     "better-sqlite3": "13.2.0",
     "better-sqlite3-multiple-ciphers": "13.2.0",
     "csv-parse": "7.0.3"
