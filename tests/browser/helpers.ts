@@ -29,6 +29,7 @@ export async function openDestination(page: Page, name: string, method: "click" 
   const destination = mainNavigation.getByRole("button", { name: section?.destination ?? name, exact: true, includeHidden: true });
   const activate = (button: typeof destination) => method === "keyboard" ? button.press("Enter") : button.click();
 
+  await expect(mainNavigation).toBeAttached();
   if (!section || await destination.getAttribute("aria-current") !== "page") {
     if (!await mainNavigation.isVisible()) await activate(page.getByRole("button", { name: "Menu", exact: true }));
     await activate(destination);
