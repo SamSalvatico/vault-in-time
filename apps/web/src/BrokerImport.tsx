@@ -252,6 +252,7 @@ export function BrokerImport({
   const saving = useRef(false);
   const frozen = useRef<BrokerCommitRequest>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const focusFileInput = useRef(false);
   const errorSummary = useRef<HTMLDivElement>(null);
   const phaseHeading = useRef<HTMLHeadingElement>(null);
 
@@ -279,6 +280,14 @@ export function BrokerImport({
   useEffect(() => {
     if (phase !== "format") (errorSummary.current ?? phaseHeading.current)?.focus();
   }, [phase]);
+
+  useEffect(() => {
+    const input = fileInput.current;
+    if (active && focusFileInput.current && input && !input.disabled) {
+      focusFileInput.current = false;
+      input.focus();
+    }
+  }, [active, phase, formatsLoading, readOnly, busy]);
 
   useEffect(() => {
     if (newBrokerAccountId) {
@@ -684,9 +693,9 @@ export function BrokerImport({
         {selectedKind && <button type="button" onClick={() => onOpen(selectedKind)}>{t({
           openingPositions: "brokerViewPositions", instruments: "brokerViewInstruments", transactions: "brokerViewTransactions",
         }[selectedKind] as MessageKey)}</button>}
-        <button type="button" onClick={() => {
+        <button type="button" disabled={!canEdit} onClick={() => {
+          focusFileInput.current = true;
           reset();
-          requestAnimationFrame(() => fileInput.current?.focus());
         }}>{t("brokerStartAnother")}</button>
       </div>
       {formatId === "custom" && mapping && !formatSaved && <form className="form-actions flush-actions broker-fields" onSubmit={event => {

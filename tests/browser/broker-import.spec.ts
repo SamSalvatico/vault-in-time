@@ -144,8 +144,19 @@ test("Welcome leads from a local Directa file to a verified value and a repeat i
     await page.screenshot({ path: testInfo.outputPath(`valuation-${width}.png`) });
   }
 
-  await button("View import details").press("Enter");
-  await button("Start another import").press("Enter");
+  let releaseFormats = () => {};
+  const pendingFormats = new Promise<void>(resolve => { releaseFormats = resolve; });
+  await page.route("**/api/import-formats", async route => {
+    await pendingFormats;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await button("View import details").press("Enter");
+    await button("Start another import").press("Enter");
+    await expect(button("CSV file")).toBeDisabled();
+  } finally {
+    releaseFormats();
+  }
   await expect(button("CSV file")).toBeFocused();
   await upload(page, "demo-portfolio.csv", csv);
   await accountSelect.selectOption(accountId);
