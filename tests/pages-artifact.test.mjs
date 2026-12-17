@@ -8,7 +8,8 @@ const base = '/vault-in-time/';
 const guideRoutes = [
   'docs/', 'docs/download-and-install/', 'docs/get-started/',
   'docs/record-a-transaction/', 'docs/read-a-report/', 'docs/backup-and-restore/',
-  'docs/import-broker-csv/', 'docs/privacy/', 'docs/terms/',
+  'docs/import-broker-csv/', 'docs/automatic-pricing/', 'docs/privacy/', 'docs/terms/',
+  'docs/it/', 'docs/it/get-started/', 'docs/it/import-broker-csv/', 'docs/it/read-a-report/',
 ];
 
 test('the Pages artifact serves the showcase and guide under the project base', () => {
@@ -51,6 +52,19 @@ test('the published walkthrough matches the fictional showcase report', () => {
   const transaction = readFileSync(new URL('docs/record-a-transaction/index.html', artifact), 'utf8');
   assert.match(transaction, /Save manual price/);
   assert.match(transaction, /Save price/);
+});
+
+test('the first broker import guide is available in English and Italian', () => {
+  for (const [prefix, lang, label, amount] of [
+    ['', 'en', 'Import broker file', '1,760 EUR'],
+    ['it/', 'it', 'Importa file del broker', '1.760 EUR'],
+  ]) {
+    const guide = readFileSync(new URL(`docs/${prefix}import-broker-csv/index.html`, artifact), 'utf8');
+    assert.ok(guide.includes(`<html lang="${lang}"`));
+    assert.ok(guide.includes(label));
+    assert.ok(guide.includes(amount));
+    assert.ok(guide.includes(`hreflang="${lang === 'en' ? 'it' : 'en'}"`));
+  }
 });
 
 test('the public homepage links to the published legal documents', () => {
