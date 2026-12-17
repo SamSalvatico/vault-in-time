@@ -17,12 +17,11 @@ To walk through your first cash balance or investment purchase in the app, selec
 
 1. Open **Vault In Time**. Wait for the app to open your browser.
 2. On first launch, enter and confirm a six-digit app PIN when prompted. Use the same PIN when the app locks.
-3. On **Welcome**, select **Start with my data**, or open **Records → Accounts** to begin entering records.
+3. On **Welcome**, select **Import broker file**, **Start with my data** for manual entry, or **Try sample portfolio** to explore fictional records.
+4. After import, select **Check value on** the date shown. In **Overview**, compare the quantities, quote units, prices, and cash balances with your statement.
 
-## Automatic pricing
+You can import, enter prices and cash balances, and check a valuation offline after installation. These steps require only your local app PIN.
 
-Open **Settings → Automatic pricing** to save your EODHD API key and set the minimum gap between price dates. The gap applies to this device. Enter **0** to disable the minimum.
+Continue with [Import a broker CSV](../import-broker-csv/) or [Record a transaction](../record-a-transaction/).
 
-On Android and macOS, connect to your synchronized dataset in Google Drive before sharing the key. Select **Share local key** to make it available to your connected devices. Each device can select which key it uses if it has also saved its own key. Financial backups exclude the API key.
-
-Continue with the [fictional transaction](../record-a-transaction/) and [check the report](../read-a-report/).
+See [Automatic pricing](../automatic-pricing/) for optional provider setup.

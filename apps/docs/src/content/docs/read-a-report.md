@@ -11,6 +11,14 @@ description: Check the portfolio value, its source records, and any missing inpu
 
 ## Desktop
 
+1. After a broker import, select **Check value on** the date shown. You can also open **Overview** and set **Valuation date**.
+2. Compare the quantities, quotes and their dates under **Investments** with the broker file. Under **Cash**, compare each balance and snapshot date with your statement.
+3. If you see **Known subtotal**, check the missing inputs. Select **Add balance** or **Add price** next to the affected account or instrument. Save the observation and return to the same valuation date. Use **Open Cash snapshots** or **Open Price history** to edit a saved record.
+
+For example, on 2 November 2026, 5 ETF units at 110 EUR give 550 EUR. A bond with 1,000 EUR nominal at 98% gives 980 EUR. With a recorded cash balance of 230 EUR, total tracked assets are **1,760 EUR**.
+
+### Compare dates
+
 1. Open **Reports**. Set **From date** and **To date**, and choose the accounts and asset types to include.
 2. Select **Update reports**. For the [fictional transaction](../record-a-transaction/), set the start date to 1 November 2026 and the end date to 2 November 2026.
 3. Read **Ending value**. Under **Asset history**, open **View source data** to see quantities, prices, balances, and source dates.

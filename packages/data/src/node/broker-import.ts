@@ -5,7 +5,7 @@ import type { Instrument, OpeningPosition, Price, RowError, TransactionInput } f
 import type {
   BrokerCsvRow, BrokerImportCounts, BrokerImportPreview, BrokerImportRequest, BrokerReviewRow,
 } from "@financial-life/domain/broker-import";
-import { normalizeBrokerCsvLabel } from "@financial-life/domain/broker-import";
+import { brokerRowBlocksSave, normalizeBrokerCsvLabel } from "@financial-life/domain/broker-import";
 import { Decimal, replayHolding } from "@financial-life/domain/finance";
 import { parseDate, parseDecimal } from "@financial-life/domain/input";
 import { datasetGeneration } from "./backups.ts";
@@ -22,7 +22,6 @@ const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(va
 )).digest("hex");
 
 export const brokerRequestFingerprint = (request: BrokerImportRequest) => digest(request);
-const blocking = new Set(["needs-instrument", "error", "reference-conflict", "possible-duplicate"]);
 const isinKey = (isin?: string | null) => isin?.trim().toUpperCase();
 const same = (left: string, right: string) => new Decimal(left).eq(right);
 const tradeDetail = (trade: TransactionInput) => JSON.stringify([
@@ -341,11 +340,11 @@ export function prepareBrokerImport(db: Database.Database, request: BrokerImport
   };
   const priceSourceRows = new Set(saveQuotes.map(quote => quote.sourceRow));
   const skipped = rows.filter(row => row.status !== "new" && row.status !== "merged" &&
-    !blocking.has(row.status) && !priceSourceRows.has(row.row)).length;
+    !brokerRowBlocksSave(row) && !priceSourceRows.has(row.row)).length;
   const preview: BrokerImportPreview = {
     kind: "broker", rows, errors, counts, skipped, suggestedOpeningDate: parsed.suggestedOpeningDate,
     created: counts.instruments + counts.openingPositions + counts.transactions + counts.prices,
-    canSave: !errors.length && rows.length > 0 && rows.every(row => !blocking.has(row.status)),
+    canSave: !errors.length && rows.length > 0 && !rows.some(brokerRowBlocksSave),
     reviewToken: digest([datasetGeneration(db), request, accounts, instruments, openings, transactions, prices]),
   };
   return { preview, createInstruments, createOpenings, acceptedTrades, saveQuotes };

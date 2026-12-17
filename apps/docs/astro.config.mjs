@@ -9,6 +9,11 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'Vault In Time User Guide',
+      defaultLocale: 'root',
+      locales: {
+        root: { label: 'English', lang: 'en' },
+        it: { label: 'Italiano', lang: 'it' },
+      },
       customCss: ['/src/signal.css'],
       sidebar: [
         { label: 'User Guide', slug: '' },

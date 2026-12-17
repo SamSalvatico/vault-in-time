@@ -16,6 +16,169 @@ async function upload(page: Page, name: string, csv: string) {
   });
 }
 
+test("Welcome leads from a local Directa file to a verified value and a repeat import", async ({ page, request, vault }, testInfo) => {
+  const outsideRequests: string[] = [];
+  await page.context().route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.origin === vault.origin) return route.continue();
+    outsideRequests.push(url.origin);
+    return route.abort("internetdisconnected");
+  });
+  const csv = [
+    "Data estrazione : 2026/11/02 16:55:14;;;;;;;",
+    "Strumento;Ticker;Isin;Prezzo;Quantita;Valore di carico;Valore attuale;Divisa",
+    "Demo World ETF;DEMOETF;XX0000000001;110,00;5;500,00;550,00;EUR",
+    "Demo Bond;DEMOBOND;XX0000000002;;1000;970,00;;EUR",
+    "Demo Unsupported;DEMOUSD;XX0000000003;10,00;1;9,00;10,00;USD",
+  ].join("\n");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const noOverflow = () => expect(page.evaluate(() =>
+    document.documentElement.scrollWidth === document.documentElement.clientWidth)).resolves.toBe(true);
+  const totalFor = (label: string) => page.getByRole("status").locator("dl > div")
+    .filter({ hasText: label }).locator("dd");
+
+  await openApp(page);
+  const welcome = page.getByRole("heading", { name: "Welcome", exact: true });
+  await expect(welcome).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("welcome-1440.png") });
+  await button("Import broker file").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Import", exact: true })).toBeFocused();
+  await expect(button("Broker CSV")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Tab");
+  await expect(button("Vault In Time templates")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(button("Broker CSV")).toBeFocused();
+
+  await upload(page, "empty.csv", "");
+  const importError = page.getByRole("alert").filter({ hasText: /csv|header|file/i });
+  await expect(importError).toBeFocused();
+  await upload(page, "demo-portfolio.csv", csv);
+  await expect(page.getByRole("combobox", { name: "Import format", exact: true })).toHaveValue("directa");
+  await expect(page.getByLabel("Opening date", { exact: true })).toHaveValue("02/11/2026");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button("Add broker account").press("Enter");
+  await expect(page.getByRole("heading", { name: "Add broker account" })).toBeFocused();
+  await page.getByLabel("Account name", { exact: true }).press("Escape");
+  await expect(button("Add broker account")).toBeFocused();
+  await expect(page.getByLabel("Opening date", { exact: true })).toHaveValue("02/11/2026");
+  await button("Add broker account").press("Enter");
+  await page.getByLabel("Account name", { exact: true }).fill("Demo broker");
+  await page.getByLabel("Institution", { exact: true }).fill("Example Finance");
+  await button("Save account").press("Enter");
+  const accountSelect = page.getByRole("combobox", { name: "Broker account", exact: true });
+  await expect(accountSelect).toBeFocused();
+  await expect(accountSelect.locator("option:checked")).toHaveText("Demo broker");
+  const accountId = await accountSelect.inputValue();
+  await noOverflow();
+
+  await button("Preview").press("Enter");
+  await expect(page.getByRole("heading", { name: "Review broker import" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: /Currency USD is unsupported/ })).toBeFocused();
+  await expect(page.getByText("Unresolved rows: 3.", { exact: false })).toBeVisible();
+  await expect(button("Save reviewed import")).toBeDisabled();
+  for (const [instrument, assetType, quotation] of [
+    ["Demo World ETF", "etf", "per-unit"],
+    ["Demo Bond", "bond", "percentage"],
+  ]) {
+    const form = page.locator("form").filter({ has: page.getByRole("heading", { name: `Resolve ${instrument}` }) });
+    await form.getByRole("button", { name: "Create instrument", exact: true }).click();
+    await form.getByRole("combobox", { name: "Asset type", exact: true }).selectOption(assetType);
+    await form.getByRole("combobox", { name: "Quotation", exact: true }).selectOption(quotation);
+    await form.getByRole("button", { name: "Apply instrument decision" }).press("Enter");
+  }
+  const etfRow = page.getByRole("row").filter({ hasText: "Demo World ETF" });
+  await etfRow.getByRole("combobox", { name: /Price observation on/ }).selectOption({ index: 1 });
+  const applyQuote = etfRow.getByRole("button", { name: "Apply price choice" });
+  await expect(applyQuote).toBeEnabled();
+  await applyQuote.press("Enter");
+  await expect(page.getByText(/Ready to save 2 instruments, 2 opening positions, 0 transactions, 1 price observations/)).toBeVisible();
+  const exclude = page.getByRole("row").filter({ hasText: "Demo Unsupported" }).getByRole("button", { name: "Exclude row" });
+  await expect(exclude).toBeEnabled();
+  await exclude.press("Enter");
+  await expect(button("Save reviewed import")).toBeEnabled();
+  await button("Save reviewed import").press("Enter");
+  await expect(page.getByRole("heading", { name: "Broker import result" })).toBeFocused();
+  await expect(totalFor("Records saved")).toHaveText("5");
+  await expect(totalFor("Source rows skipped")).toHaveText("1");
+  await expect(totalFor("Rows to check")).toHaveText("1");
+  await expect(page.getByText("Instruments 2 · Opening positions 2 · Prices added 1")).toBeVisible();
+  await page.getByText("Skipped rows and items to check", { exact: true }).click();
+  await expect(page.getByText("Excluded", { exact: true })).toBeVisible();
+  await noOverflow();
+  await page.screenshot({ path: testInfo.outputPath("import-result-390.png") });
+
+  await button("Check value on 02/11/2026").press("Enter");
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeFocused();
+  const amount = page.locator(".overview-amount dd");
+  await expect(amount).toHaveText("550.00 EUR");
+  await expect(page.getByText("Known subtotal", { exact: true })).toBeVisible();
+  await expect(page.getByText("As of 02/11/2026", { exact: true })).toBeVisible();
+  await expect(page.getByText("2 missing values", { exact: true })).toBeVisible();
+  await expect(page.getByText("Units: 5", { exact: true })).toBeVisible();
+  await expect(page.getByText("110 EUR per unit", { exact: true })).toBeVisible();
+  await noOverflow();
+
+  await button("Add price for Demo Bond in Demo broker").press("Enter");
+  await expect(page.getByLabel("Date", { exact: true })).toHaveValue("02/11/2026");
+  await expect(page.getByRole("combobox", { name: "Instrument", exact: true })).toHaveValue("Demo Bond · XX0000000002");
+  await page.getByLabel("Quote", { exact: true }).fill("98");
+  await button("Save price").press("Enter");
+  await expect(amount).toHaveText("1,530.00 EUR");
+
+  await button("Add balance for Demo broker").press("Enter");
+  await expect(page.getByLabel("Date", { exact: true })).toHaveValue("02/11/2026");
+  await page.getByLabel("Balance", { exact: true }).fill("230");
+  await button("Save cash snapshot").press("Enter");
+  await expect(amount).toHaveText("1,760.00 EUR");
+  await expect(page.getByText("0 missing values", { exact: true })).toBeVisible();
+  await expect(page.getByText("98 % of nominal", { exact: true })).toBeVisible();
+  for (const width of [390, 1100, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await noOverflow();
+    const receipt = page.getByRole("region", { name: "Broker import result" });
+    const breakdown = await receipt.getByText("Instruments 2 · Opening positions 2 · Prices added 1").boundingBox();
+    const details = await button("View import details").boundingBox();
+    expect(details!.y - (breakdown!.y + breakdown!.height)).toBeGreaterThanOrEqual(8);
+    await page.screenshot({ path: testInfo.outputPath(`valuation-${width}.png`) });
+  }
+
+  let releaseFormats = () => {};
+  const pendingFormats = new Promise<void>(resolve => { releaseFormats = resolve; });
+  await page.route("**/api/import-formats", async route => {
+    await pendingFormats;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await button("View import details").press("Enter");
+    await button("Start another import").press("Enter");
+    await expect(button("CSV file")).toBeDisabled();
+  } finally {
+    releaseFormats();
+  }
+  await expect(button("CSV file")).toBeFocused();
+  await upload(page, "demo-portfolio.csv", csv);
+  await accountSelect.selectOption(accountId);
+  await button("Preview").click();
+  await page.getByRole("row").filter({ hasText: "Demo Unsupported" }).getByRole("button", { name: "Exclude row" }).click();
+  await button("Save reviewed import").click();
+  await expect(totalFor("Records saved")).toHaveText("0");
+  await expect(totalFor("Source rows skipped")).toHaveText("3");
+  await button("Check value on 02/11/2026").click();
+  await expect(amount).toHaveText("1,760.00 EUR");
+  await page.getByLabel("Valuation date", { exact: true }).fill("03/11/2026");
+  await button("Update valuation").click();
+  await expect(page.getByText("As of 03/11/2026", { exact: true })).toBeVisible();
+  await expect(page.getByText("Some prices or balances come from earlier dates.", { exact: true })).toBeVisible();
+  await expect(amount).toHaveText("1,760.00 EUR");
+  for (const [kind, count] of [["accounts", 1], ["instruments", 2], ["opening-positions", 2], ["prices", 2], ["cash", 1]] as const) {
+    const response = await request.get(`/api/${kind}`);
+    expect(await response.json()).toHaveLength(count);
+  }
+  expect(outsideRequests).toEqual([]);
+});
+
 test("Directa preview leaves records intact until a snapshot is saved", async ({ page, request }, testInfo) => {
   const { a } = await seed(request, "opening-directa");
   await openApp(page);
@@ -159,7 +322,7 @@ test("Directa reviews Prezzo for a tracked holding when Valore attuale uses Bid"
   await matched.getByRole("button", { name: "Apply price choice" }).click();
   await expect(page.getByText("Ready to save 0 instruments, 0 opening positions, 0 transactions, 1 price observations, 0 price replacements. 3 source rows, 2 to skip.")).toBeVisible();
   await page.getByRole("button", { name: "Save reviewed import" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "1 price observations" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Prices added 1" })).toBeVisible();
   const response = await request.get("/api/prices");
   expect(response.ok()).toBe(true);
   expect(await response.json()).toContainEqual(expect.objectContaining({ instrumentId: i.id, date: "2024-12-13", quote: "43.25" }));
@@ -196,6 +359,10 @@ test("custom opening mappings survive Back and can be saved for another file", a
   await page.getByLabel("Notes in English", { exact: false }).fill(englishNotes);
   await page.getByRole("button", { name: "Save import format", exact: true }).click();
   await expect(page.getByLabel("Format name", { exact: true })).toBeHidden();
+  await page.getByRole("button", { name: "Check value on 12/12/2024", exact: true }).click();
+  await expect(page.getByText("As of 12/12/2024", { exact: true })).toBeVisible();
+  await expect(page.getByText("Known subtotal", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "View import details", exact: true }).click();
   await page.getByRole("button", { name: "Start another import" }).click();
   await upload(page, "next.csv", csv);
   const selected = page.getByRole("combobox", { name: "Import format", exact: true }).locator("option:checked");

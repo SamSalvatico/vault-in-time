@@ -6,28 +6,35 @@ import { useEffect, useRef, useState } from "react";
 import { csvTemplate, importFormats } from "@financial-life/domain/imports";
 import type { ImportKind, ImportChoices, ImportPreview, ImportCommitRequest, ImportResult } from "@financial-life/domain/imports";
 import type { Account, Instrument } from "@financial-life/domain/contracts";
-import { BrokerImport, type BrokerImportDestination } from "./BrokerImport.tsx";
+import { BrokerImport, type BrokerImportDestination, type BrokerImportReceipt } from "./BrokerImport.tsx";
 import { displayDate } from "@financial-life/domain/input";
 import { RequestError, write, displayField as formatPreviewField } from "./api.ts";
 
 type SaveProps = { onSaved: () => void; onPendingChange?: (pending: boolean) => void };
 
-export function Import({ accounts, instruments, onOpen, ...save }: SaveProps & {
+export function Import({ active, broker, onModeChange, ...brokerProps }: SaveProps & {
+  active: boolean;
+  broker: boolean;
+  onModeChange: (broker: boolean) => void;
   accounts: Account[];
   instruments: Instrument[];
   onOpen: (destination: BrokerImportDestination) => void;
+  onNewImport: () => void;
+  newBrokerAccountId: string;
+  onCreateBroker: () => void;
+  onCheckValue: (receipt: BrokerImportReceipt) => void;
 }) {
   const { t } = useAppLanguage();
-  const [broker, setBroker] = useState(false);
   const [visitedBroker, setVisitedBroker] = useState(false);
+  useEffect(() => { if (broker) setVisitedBroker(true); }, [broker]);
   return <section>
     <h1>{t("import")}</h1>
     <div className="form-actions flush-actions csv-import-mode">
-      <button type="button" aria-pressed={!broker} onClick={() => setBroker(false)}>{t("vaultCsvTemplates")}</button>
-      <button type="button" aria-pressed={broker} onClick={() => { setVisitedBroker(true); setBroker(true); }}>{t("brokerCsv")}</button>
+      <button type="button" aria-pressed={!broker} onClick={() => onModeChange(false)}>{t("vaultCsvTemplates")}</button>
+      <button type="button" aria-pressed={broker} onClick={() => onModeChange(true)}>{t("brokerCsv")}</button>
     </div>
-    <div hidden={broker}><TemplateImport {...save} /></div>
-    {visitedBroker && <BrokerImport active={broker} accounts={accounts} instruments={instruments} onOpen={onOpen} {...save} />}
+    <div hidden={broker}><TemplateImport onSaved={brokerProps.onSaved} onPendingChange={brokerProps.onPendingChange} /></div>
+    {(broker || visitedBroker) && <BrokerImport active={active && broker} {...brokerProps} />}
   </section>;
 }
 

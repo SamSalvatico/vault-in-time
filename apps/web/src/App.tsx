@@ -17,6 +17,8 @@ const Reports = lazy(() =>
 );
 import { Paste } from "./Paste.tsx";
 import { Import } from "./Import.tsx";
+import type { BrokerImportReceipt } from "./BrokerImport.tsx";
+import { reportRange } from "./report-data.ts";
 import { OpeningPositions } from "./OpeningPositions.tsx";
 import { Eodhd } from "./Eodhd.tsx";
 import { TableStateProvider } from "./TableControls.tsx";
@@ -222,8 +224,12 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
   const guidedDrafts = useRef<Record<string, { entry: OverviewEntry; state: EntryState }>>({});
   const [valueVisit, setValueVisit] = useState<HoldingsReport>();
   const [guidedEntry, setGuidedEntry] = useState<OverviewEntry>();
-  const [guidedMetadata, setGuidedMetadata] = useState<"accounts" | "instruments">();
+  const [guidedMetadata, setGuidedMetadata] = useState<"accounts" | "instruments" | "broker-import">();
   const [setupAccountId, setSetupAccountId] = useState("");
+  const [brokerMode, setBrokerMode] = useState(false);
+  const [importAccountId, setImportAccountId] = useState("");
+  const [importReceipt, setImportReceipt] = useState<BrokerImportReceipt>();
+  const [valuationDate, setValuationDate] = useState(() => reportRange("month", new Date()).to);
   const draftKey = guidedEntry && JSON.stringify([guidedEntry.kind, guidedEntry.date, guidedEntry.accountId, guidedEntry.instrumentId]);
   const [referenceOrigin, setReferenceOrigin] = useState<ReferenceOrigin>("settings");
   const referenceOpen = view === "instrument-guide" || view === "shared-tax-rules";
@@ -328,6 +334,18 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
   function openQuotes(mode: "fetch" | "cached") {
     setQuoteMode(mode);
     openWorkspaceView("eodhd");
+  }
+  function openBrokerImport() {
+    setBrokerMode(true);
+    openWorkspaceView("import");
+  }
+  function returnToBrokerImport(account?: Account) {
+    if (account) {
+      setAccounts(previous => [...previous, account]);
+      setImportAccountId(account.id);
+    }
+    openBrokerImport();
+    requestAnimationFrame(() => document.getElementById(account ? "broker-account" : "broker-add-account")?.focus());
   }
   function openGuidedEntry(entry: OverviewEntry) {
     setGuidedEntry(entry);
@@ -442,6 +460,8 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
                 onChanged={changed} onPendingChange={setPending} />
             </div>}
             <Overview active={view === "overview" && !valueVisit} onUpdateValues={setValueVisit} revision={revision} accounts={accounts} setupAccountId={setupAccountId}
+              date={valuationDate} onDateChange={setValuationDate} importReceipt={importReceipt} onImport={openBrokerImport}
+              onDismissImport={() => setImportReceipt(undefined)}
               samplePortfolioEnabled={samplePortfolioEnabled === true}
               onSelectAccount={setSetupAccountId} onCreateAccount={() => openGuidedMetadata("accounts")}
               onEntry={openGuidedEntry} onOpen={navigateTo}
@@ -464,8 +484,9 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
                 loadFailed={Boolean(error)}
                 onPendingChange={setPending}
                 accounts={accounts}
-                onCancelCreate={returnToOverview}
-                onCreated={guidedMetadata === "accounts" ? account => {
+                brokerOnly={guidedMetadata === "broker-import"}
+                onCancelCreate={guidedMetadata === "broker-import" ? () => returnToBrokerImport() : returnToOverview}
+                onCreated={guidedMetadata === "broker-import" ? returnToBrokerImport : guidedMetadata === "accounts" ? account => {
                   setAccounts(previous => [...previous, account]);
                   setSetupAccountId(account.id);
                   returnToOverview();
@@ -490,7 +511,18 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
               />
             </div>
             <div hidden={view !== "import"}>
-              <Import accounts={accounts} instruments={instruments} onSaved={changed} onPendingChange={setPending} onOpen={openWorkspaceView} />
+              <Import active={view === "import"} broker={brokerMode} onModeChange={setBrokerMode}
+                accounts={accounts} instruments={instruments} onSaved={changed} onPendingChange={setPending} onOpen={openWorkspaceView}
+                onNewImport={() => setImportReceipt(undefined)}
+                newBrokerAccountId={importAccountId} onCreateBroker={() => {
+                  setGuidedMetadata("broker-import");
+                  navigateTo("accounts");
+                }}
+                onCheckValue={receipt => {
+                  setImportReceipt(receipt);
+                  setValuationDate(receipt.date);
+                  openWorkspaceView("overview");
+                }} />
             </div>
             <div hidden={view !== "openingPositions"}>
               <OpeningPositions active={view === "openingPositions"} revision={revision} accounts={accounts} instruments={instruments}
