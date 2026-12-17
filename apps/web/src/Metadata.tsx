@@ -85,12 +85,14 @@ function observationDate(observations: ReturnType<typeof useObservationDates>, i
   </div>;
 }
 
-function RecordMessages({ error, status, observationError }: { error: string; status: string; observationError: boolean }) {
+function RecordMessages({ error, status, observationError, showObservationNotes = true }: {
+  error: string; status: string; observationError: boolean; showObservationNotes?: boolean;
+}) {
   const { t: appText } = useAppLanguage();
   return <>
     {error && <p role="alert" className="error-list">{error}</p>}
     <p role="status" className="success">{status}</p>
-    <p className="field-help">{appText("observationsAreStaleWhenOlderThanStaledaysCalendar", { staleDays: staleDays })}</p>
+    {showObservationNotes && <p className="field-help">{appText("observationsAreStaleWhenOlderThanStaledaysCalendar", { staleDays: staleDays })}</p>}
     {observationError && <p role="alert" className="error-list">{appText("couldNotLoadLatestObservationDatesReopenThis")}</p>}
   </>;
 }
@@ -146,8 +148,9 @@ const accountBlank = {
   holdsCash: true,
 };
 
-export function Accounts({ accounts, onSaved, onPendingChange, revision, active, loaded, loadFailed, onCreated, onCancelCreate }: PageProps & {
+export function Accounts({ accounts, onSaved, onPendingChange, revision, active, loaded, loadFailed, onCreated, onCancelCreate, brokerOnly = false }: PageProps & {
   onCreated?: (account: Account) => void;
+  brokerOnly?: boolean;
 }) {
   const { t: appText } = useAppLanguage();
   const guided = Boolean(onCreated);
@@ -177,6 +180,7 @@ export function Accounts({ accounts, onSaved, onPendingChange, revision, active,
   function save(addAnother: boolean) {
     return saveRecord(accountId, () => ({
       ...account,
+      kind: brokerOnly ? "broker" : account.kind,
       trackingStart: account.trackingStart ? parseDate(account.trackingStart) : null,
       trackingEnd: account.trackingEnd ? parseDate(account.trackingEnd) : null,
     }), saved => {
@@ -194,7 +198,7 @@ export function Accounts({ accounts, onSaved, onPendingChange, revision, active,
 
   const editorPanel = (
         <div ref={accountEditor.panelRef} id="account-editor" hidden={!guided && !accountEditor.isOpen} className={guided ? "record-editor" : "record-editor record-editor-panel"}>
-          <h3>{accountId ? appText("editAccount") : appText("newAccount")}</h3>
+          {!brokerOnly && <h3>{accountId ? appText("editAccount") : appText("newAccount")}</h3>}
           <form
             aria-label={appText("accountForm")}
             aria-busy={busy}
@@ -221,7 +225,7 @@ export function Accounts({ accounts, onSaved, onPendingChange, revision, active,
                 }
               />
             </label>
-            <label>{appText("accountKind")}<select
+            {!brokerOnly && <label>{appText("accountKind")}<select
                 value={account.kind}
                 onChange={(e) =>
                   setAccount({ ...account, kind: e.target.value })
@@ -230,7 +234,7 @@ export function Accounts({ accounts, onSaved, onPendingChange, revision, active,
                 <option value="broker">{appText("broker")}</option>
                 <option value="bank">{appText("bank")}</option>
               </select>
-            </label>
+            </label>}
             <label className="checkbox">
               <input
                 aria-describedby="cash-tracking-help"
@@ -260,9 +264,9 @@ export function Accounts({ accounts, onSaved, onPendingChange, revision, active,
 
   return (
     <section>
-      <h1>{appText("accounts")}</h1>
+      <h1>{appText(brokerOnly ? "brokerAddAccount" : "accounts")}</h1>
       <p>{appText("useAUniqueNameForEachBankOr")}</p>
-      <RecordMessages error={error} status={status} observationError={observations.failed} />
+      <RecordMessages error={error} status={status} observationError={observations.failed} showObservationNotes={!brokerOnly} />
       {guided ? editorPanel : (
         <RecordSection heading={<h2>{appText("savedAccounts")}</h2>} actions={
           <button className="primary" disabled={readOnly} ref={accountEditor.toggleRef} type="button" aria-expanded={accountEditor.isOpen} aria-controls="account-editor"

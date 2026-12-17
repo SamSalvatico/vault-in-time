@@ -1,4 +1,4 @@
-import { appLabel, formatDecimal, formatMoney } from "@financial-life/i18n";
+import { appLabel, formatDecimal, formatExactDecimal, formatMoney } from "@financial-life/i18n";
 import { useAppLanguage } from "./AppLanguage.tsx";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { Account, EntryKind, HoldingsReport, PortfolioOverview, WealthPoint } from "@financial-life/domain/contracts";
@@ -9,6 +9,7 @@ import { samplePortfolio } from "@financial-life/domain/sample-portfolio";
 import { request } from "./api.ts";
 import { useFinancialReadOnly } from "./financial-access.tsx";
 import { DateInput } from "./DateInput.tsx";
+import { BrokerImportSummary, type BrokerImportReceipt } from "./BrokerImport.tsx";
 import { reportRange } from "./report-data.ts";
 import "./overview-redesign.css";
 
@@ -25,6 +26,7 @@ export type OverviewEntry = {
 
 export function Overview({
   active, revision, accounts, samplePortfolioEnabled, setupAccountId, onSelectAccount, onCreateAccount,
+  date, onDateChange, importReceipt, onImport, onDismissImport,
   onEntry, onRestoreBackup, onConnectDevice, onOpen, onUpdateValues, draftEntries,
 }: {
   active: boolean;
@@ -33,6 +35,11 @@ export function Overview({
   samplePortfolioEnabled: boolean;
   setupAccountId: string;
   draftEntries: OverviewEntry[];
+  date: string;
+  onDateChange: (date: string) => void;
+  importReceipt?: BrokerImportReceipt;
+  onImport: () => void;
+  onDismissImport: () => void;
   onSelectAccount: (id: string) => void;
   onCreateAccount: () => void;
   onUpdateValues: (report: PortfolioOverview["report"]) => void;
@@ -43,7 +50,6 @@ export function Overview({
 }) {
   const { language: appLanguage, t: appText } = useAppLanguage();
   const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value);
-  const [date, setDate] = useState(today);
   const [draftDate, setDraftDate] = useState(() => displayDate(date));
   const [result, setResult] = useState<PortfolioOverview>();
   const [dateError, setDateError] = useState("");
@@ -62,10 +68,18 @@ export function Overview({
   const sampleTrigger = useRef<HTMLButtonElement>(null);
   const setupTrigger = useRef<HTMLButtonElement>(null);
   const setupHeading = useRef<HTMLHeadingElement>(null);
+  const overviewHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     if (!samplePortfolioEnabled) setSampleOpen(false);
   }, [samplePortfolioEnabled]);
+
+  useEffect(() => {
+    setDraftDate(displayDate(date));
+    setDateError("");
+    setShowAllCash(false);
+    setShowAllInvestments(false);
+  }, [date]);
 
   useEffect(() => {
     setResult(undefined);
@@ -86,9 +100,7 @@ export function Overview({
     if (value !== date) {
       setResult(undefined);
       setLoadError("");
-      setShowAllCash(false);
-      setShowAllInvestments(false);
-      setDate(value);
+      onDateChange(value);
     }
     setDraftDate(displayDate(value));
     setDateError("");
@@ -100,21 +112,23 @@ export function Overview({
     requestAnimationFrame(() => sampleTrigger.current?.focus());
   }} />;
 
-  const { state, firstRecordedDate, canStartWithCash, report } = result ?? {};
+  const { state, firstRecordedDate, canStartWithCash, report } = result?.report.date === date ? result : {};
   const latest = today();
   const welcome = state === "setup" && !setupOpen;
   const incomplete = state === "incomplete";
   const hasValuation = report && (state === "complete" || incomplete);
   const holdings = report?.holdings.filter(holding => holding.quantity !== "0") ?? [];
+  const usesEarlierInputs = report?.sources.some(source => source.date && source.date < date);
   const sampleAction = samplePortfolioEnabled && <button ref={sampleTrigger} type="button" onClick={() => setSampleOpen(true)}>{appText("trySamplePortfolio")}</button>;
 
   return <div className="overview-page">
     <header className={hasValuation ? "overview-header overview-header-valuation" : "overview-header"}>
-      <h1>{appText(state === "setup" ? "welcome" : "overview")}</h1>
+      <h1 ref={overviewHeading} tabIndex={-1}>{appText(state === "setup" ? "welcome" : "overview")}</h1>
       {welcome && <div className="overview-valuation overview-welcome">
         <p>{appText("startWithOneBankOrBrokerOrOpen")}</p>
         <div className="report-shortcuts">
-          <button ref={setupTrigger} type="button" className="primary" disabled={readOnly} onClick={() => {
+          <button type="button" className="primary" disabled={readOnly} onClick={onImport}>{appText("brokerImportFile")}</button>
+          <button ref={setupTrigger} type="button" disabled={readOnly} onClick={() => {
             setSetupOpen(true);
             requestAnimationFrame(() => setupHeading.current?.focus());
           }}>{appText("startWithMyData")}</button>
@@ -137,6 +151,17 @@ export function Overview({
         {hasValuation && <button type="button" className="primary" onClick={() => onUpdateValues(report)}>{appText("updateValues")}</button>}
       </form>
     </header>
+    {importReceipt && <section className="overview-panel overview-import-result" aria-labelledby="overview-import-result">
+      <h2 id="overview-import-result">{appText("brokerImportResult")}</h2>
+      <BrokerImportSummary {...importReceipt} />
+      <div className="report-shortcuts">
+        <button type="button" onClick={onImport}>{appText("brokerViewImportResult")}</button>
+        <button type="button" onClick={() => {
+          onDismissImport();
+          overviewHeading.current?.focus();
+        }}>{appText("brokerDismissResult")}</button>
+      </div>
+    </section>}
     {dateError && <p id="overview-date-error" role="alert" className="error-list">{dateError}</p>}
     {loadError ? <>
       <p role="alert" className="error-list">{loadError}</p>
@@ -181,6 +206,7 @@ export function Overview({
             <div className="overview-status">
               {incomplete && <p className="overview-incomplete">{appText("valuationIncomplete")}</p>}
               <p>{appText("updateMissingCount", { count: valuationUpdateGroups(report).missingCount })}</p>
+              {usesEarlierInputs && <p className="overview-incomplete">{appText("overviewEarlierInputs")}</p>}
             </div>
             <OverviewHistory key={report.date + "/" + revision} date={report.date} firstRecordedDate={firstRecordedDate} />
           </div>
@@ -198,9 +224,13 @@ export function Overview({
                   <div>
                     <strong>{account.accountName}</strong>
                     <span>{account.sourceDate ? <>{appText("snapshot")} <time dateTime={account.sourceDate}>{displayDate(account.sourceDate)}</time></> : appText("missingCashSnapshot")}</span>
+                    {account.calculated && account.snapshotBalance !== undefined && <span>{appText("overviewRecordedBalance", { balance: money(account.snapshotBalance) })}</span>}
                   </div>
                   {account.value !== null && <strong className="overview-component-value">{money(account.value)}</strong>}
                 </div>
+                {(!account.sourceDate || account.sourceDate < date) && <button className="overview-correct-input" type="button" disabled={readOnly}
+                  aria-label={appText("overviewBalanceFor", { account: account.accountName })}
+                  onClick={() => onEntry({ kind: "cash", date, accountId: account.accountId })}>{appText("updateAddBalance")}</button>}
               </li>)}
             </ul>}
             <div className="overview-asset-actions">
@@ -221,10 +251,19 @@ export function Overview({
                 <div className="overview-asset-row">
                   <div>
                     <strong>{holding.instrumentName} · {holding.accountName}</strong>
+                    <span>{appText(holding.quotation === "percentage" ? "overviewNominal" : "overviewUnits", {
+                      quantity: formatExactDecimal(appLanguage, holding.quantity),
+                    })}</span>
+                    {holding.quote !== null && <span>
+                      {formatExactDecimal(appLanguage, holding.quote)} {appText(holding.quotation === "percentage" ? "ofNominal" : "eurPerUnit")}
+                    </span>}
                     <span>{holding.priceDate ? <>{appText("price")} <time dateTime={holding.priceDate}>{displayDate(holding.priceDate)}</time></> : appText("missingPrice")}</span>
                   </div>
                   {holding.value !== null && <strong className="overview-component-value">{money(holding.value)}</strong>}
                 </div>
+                {(!holding.priceDate || holding.priceDate < date) && <button className="overview-correct-input" type="button" disabled={readOnly}
+                  aria-label={appText("overviewPriceFor", { instrument: holding.instrumentName, account: holding.accountName })}
+                  onClick={() => onEntry({ kind: "prices", date, instrumentId: holding.instrumentId })}>{appText("mobileAddPrice")}</button>}
               </li>)}
             </ul>}
             <div className="overview-asset-actions">

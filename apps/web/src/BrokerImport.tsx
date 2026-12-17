@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   brokerCsvDateFormats, brokerCsvDelimiters, brokerCsvFieldsByKind, brokerCsvRequiredFields,
-  brokerImportKinds, normalizeBrokerCsvLabel, validateCustomBrokerFormat,
+  brokerImportKinds, brokerRowBlocksSave, normalizeBrokerCsvLabel, validateCustomBrokerFormat,
 } from "@financial-life/domain/broker-import";
 import type {
   BrokerCommitRequest, BrokerCsvDelimiter, BrokerCsvField, BrokerCsvInspection, BrokerFormatNotes, BrokerImportCounts,
@@ -38,7 +38,13 @@ type Decisions = Pick<BrokerImportRequest, "instruments" | "duplicates" | "quote
 type Review = { request: BrokerImportRequest; preview: BrokerImportPreview };
 type Source = { csv: string; name: string };
 type BrokerImportResult = ImportResult & { counts: BrokerImportCounts };
-export type BrokerImportDestination = "overview" | "openingPositions" | "instruments" | "transactions";
+export type BrokerImportDestination = "openingPositions" | "instruments" | "transactions";
+export type BrokerImportReceipt = {
+  date: string;
+  counts: BrokerImportCounts;
+  skipped: number;
+  followUp: number;
+};
 
 function columnChoices(inspection: BrokerCsvInspection, mapping: CustomBrokerFormat["columns"]): CustomBrokerFormat["columns"] {
   return Object.fromEntries(Object.entries(mapping).flatMap(([field, source]) => {
@@ -201,9 +207,15 @@ type Props = {
   onSaved: () => void;
   onPendingChange?: (pending: boolean) => void;
   onOpen: (destination: BrokerImportDestination) => void;
+  onNewImport: () => void;
+  newBrokerAccountId: string;
+  onCreateBroker: () => void;
+  onCheckValue: (receipt: BrokerImportReceipt) => void;
 };
 
-export function BrokerImport({ active, accounts, instruments, onSaved, onPendingChange, onOpen }: Props) {
+export function BrokerImport({
+  active, accounts, instruments, onSaved, onPendingChange, onOpen, onNewImport, newBrokerAccountId, onCreateBroker, onCheckValue,
+}: Props) {
   const { language, t } = useAppLanguage();
   const readOnly = useFinancialReadOnly();
   const [formats, setFormats] = useState<SavedBrokerFormat[]>([]);
@@ -268,6 +280,13 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
     if (phase !== "format") (errorSummary.current ?? phaseHeading.current)?.focus();
   }, [phase]);
 
+  useEffect(() => {
+    if (newBrokerAccountId) {
+      setAccountId(newBrokerAccountId);
+      resetChoices();
+    }
+  }, [newBrokerAccountId]);
+
   const selectedKind = formatId === "directa" ? "openingPositions" : mapping?.kind;
   const selectedSaved = formats.find(format => format.id === formatId);
   const managed = formats.find(format => format.id === manageId);
@@ -293,6 +312,7 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
   }
 
   function reset() {
+    onNewImport();
     generation.current++;
     identity.current = undefined;
     frozen.current = null;
@@ -540,8 +560,11 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
     setFormatNotice("");
   }
 
-  const heading = phase === "review" ? t("brokerReview") : phase === "saved" ? t("saved") : "";
+  const heading = phase === "review" ? t("brokerReview") : phase === "saved" ? t("brokerImportResult") : "";
   const preview = reviewed?.preview;
+  const followUp = phase === "saved" && preview
+    ? preview.rows.filter(row => row.status !== "excluded" && rowNeedsFollowUp(row)).length : 0;
+  const savedDate = phase === "saved" && reviewed && selectedKind !== "instruments" ? valuationDateForImport(reviewed) : undefined;
   const savedMappingMatches = selectedSaved && inspection &&
     sameHeaders(selectedSaved.format.headerSignature, inspection.headerSignature);
   const mappingEditor = <>
@@ -558,13 +581,14 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
     </div>}
   </>;
   return <div className="broker-import" hidden={!active}>
-    <div className="form-actions flush-actions">
+    {phase === "format" && <p>{t("brokerImportIntro")}</p>}
+    {phase === "format" && <div className="form-actions flush-actions">
       <label className="field">{t("csvFile")}
-        <input ref={fileInput} type="file" accept=".csv,text/csv" disabled={readOnly || phase !== "format" || formatsLoading || !!frozen.current || busy === "format"}
+        <input ref={fileInput} type="file" accept=".csv,text/csv" disabled={readOnly || formatsLoading || !!frozen.current || busy === "format"}
           onChange={event => void upload(event.target.files?.[0])} />
       </label>
       {fileName && <p className="field-help">{t("selectedFilename", { fileName })}</p>}
-    </div>
+    </div>}
     {phase === "format" && <details className="column-guide">
       <summary>{t("brokerImportNotes")}</summary>
       <dl className="broker-import-notes">
@@ -596,7 +620,7 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
       {!!formatId && (formatId === "directa" || (inspection && !dialectChanged)) && <>
         {selectedKind !== "instruments" && <div className="form-actions flush-actions broker-fields">
           <label className="field">{t("brokerDestinationAccount")}
-            <select value={accountId} disabled={!canEdit} onChange={event => {
+            <select id="broker-account" value={accountId} disabled={!canEdit} onChange={event => {
               setAccountId(event.target.value);
               resetChoices();
             }}>
@@ -604,7 +628,7 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
               {brokerAccounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
             </select>
           </label>
-          {!brokerAccounts.length && <p className="field-help">{t("brokerNoAccounts")}</p>}
+          <button type="button" id="broker-add-account" disabled={!canEdit} onClick={onCreateBroker}>{t("brokerAddAccount")}</button>
           {selectedKind === "openingPositions" && <>
             <label className="field field-date">{t("brokerOpeningDate")}
               <DateInput label={t("brokerOpeningDate")} allowISO value={openingDate} disabled={!canEdit}
@@ -633,6 +657,9 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
         {quoteDate && <div><dt>{t("brokerQuoteDate")}</dt><dd>{quoteDate}</dd></div>}
       </dl>
       <p>{t("brokerPlannedCounts", preview.counts)} {t("brokerRowCounts", { rows: preview.rows.length, skipped: preview.skipped })}</p>
+      {preview.rows.some(brokerRowBlocksSave) && <p className="error-list">
+        {t("brokerRowsToResolve", { count: preview.rows.filter(brokerRowBlocksSave).length })}
+      </p>}
       <div className="form-actions flush-actions">
         <button type="button" aria-pressed={attentionOnly} onClick={() => setAttentionOnly(true)}>{t("brokerNeedsAttention")}</button>
         <button type="button" aria-pressed={!attentionOnly} onClick={() => setAttentionOnly(false)}>{t("brokerAllRows")}</button>
@@ -647,15 +674,20 @@ export function BrokerImport({ active, accounts, instruments, onSaved, onPending
       </div>
     </>}
     {phase === "saved" && result && <>
-      <div role="status" className="success">
-        <p>{t("brokerCompletedCounts", result.counts)} {t("brokerSkippedCount", { skipped: result.skipped })}</p>
-      </div>
+      <BrokerImportSummary counts={result.counts} skipped={result.skipped} followUp={followUp} />
+      {preview && <ImportResultRows rows={preview.rows} />}
+      {savedDate && <p>{t("brokerCheckValueHelp")}</p>}
       <div className="form-actions flush-actions">
+        {savedDate && <button type="button" className="primary" onClick={() => onCheckValue({
+          date: savedDate, counts: result.counts, skipped: result.skipped, followUp,
+        })}>{t("brokerCheckValue", { date: displayDate(savedDate) })}</button>}
         {selectedKind && <button type="button" onClick={() => onOpen(selectedKind)}>{t({
           openingPositions: "brokerViewPositions", instruments: "brokerViewInstruments", transactions: "brokerViewTransactions",
         }[selectedKind] as MessageKey)}</button>}
-        <button type="button" onClick={() => onOpen("overview")}>{t("brokerViewOverview")}</button>
-        <button type="button" onClick={reset}>{t("brokerStartAnother")}</button>
+        <button type="button" onClick={() => {
+          reset();
+          requestAnimationFrame(() => fileInput.current?.focus());
+        }}>{t("brokerStartAnother")}</button>
       </div>
       {formatId === "custom" && mapping && !formatSaved && <form className="form-actions flush-actions broker-fields" onSubmit={event => {
         event.preventDefault();
@@ -712,8 +744,65 @@ const statusLabels = {
   error: "brokerStatusError",
 } satisfies Record<BrokerReviewRow["status"], MessageKey>;
 
+export function BrokerImportSummary({ counts, skipped, followUp }: Omit<BrokerImportReceipt, "date">) {
+  const { t } = useAppLanguage();
+  const savedCounts = [
+    { key: "instruments", count: counts.instruments },
+    { key: "openingPositions", count: counts.openingPositions },
+    { key: "transactions", count: counts.transactions },
+    { key: "brokerPriceObservations", count: counts.prices },
+    { key: "brokerPriceReplacements", count: counts.priceReplacements },
+  ] as const;
+  const savedRecords = savedCounts.reduce((total, entry) => total + entry.count, 0);
+  return <div role="status">
+    <dl className="broker-review-context">
+      <div><dt>{t("brokerRecordsSaved")}</dt><dd>{savedRecords}</dd></div>
+      <div><dt>{t("brokerRowsSkipped")}</dt><dd>{skipped}</dd></div>
+      <div><dt>{t("brokerRowsToCheck")}</dt><dd>{followUp}</dd></div>
+    </dl>
+    {savedRecords > 0 && <p className="field-help">
+      {savedCounts.filter(entry => entry.count > 0).map(entry => t(entry.key) + " " + entry.count).join(" · ")}
+    </p>}
+  </div>;
+}
+
+function valuationDateForImport({ request, preview }: Review) {
+  let latest: string | undefined;
+  for (const row of preview.rows) {
+    if (row.status === "excluded" || row.status === "opening-overlap") continue;
+    const date = request.openingDate ?? row.values.date;
+    if (date && (!latest || date > latest)) latest = date;
+  }
+  return latest;
+}
+
+function rowNeedsFollowUp(row: BrokerReviewRow) {
+  return row.status === "opening-overlap" || row.status === "holding-difference" ||
+    !!row.values.quoteOmitted || row.quoteReview?.selection === "skip" ||
+    (row.quoteReview?.selection === "keep" && !!row.quoteReview.options.length);
+}
+
+function ImportResultRows({ rows }: { rows: BrokerReviewRow[] }) {
+  const { t } = useAppLanguage();
+  const details = rows.filter(row => rowNeedsFollowUp(row) || (row.status !== "new" && row.status !== "merged"));
+  if (!details.length) return null;
+  return <details className="column-guide">
+    <summary>{t("brokerResultDetails")}</summary>
+    <ul>
+      {details.map(row => <li key={row.row}>
+        <strong>{t("row")} {row.row} · {instrumentLabel(row)}</strong>
+        {row.status !== "new" && row.status !== "merged" && <div>{t(statusLabels[row.status])}</div>}
+        {row.status !== "excluded" && row.values.quoteOmitted && <div>{t(quoteOmissionLabels[row.values.quoteOmitted])}</div>}
+        {row.quoteReview?.selection === "skip" && <div>{t("brokerPriceNotImported")}</div>}
+        {row.quoteReview?.selection === "keep" && row.quoteReview.options.length > 0 && <div>{t("brokerPriceKept")}</div>}
+        {(row.status === "holding-difference" || row.status === "opening-overlap") && <div>{t("brokerCheckRecordedHolding")}</div>}
+      </li>)}
+    </ul>
+  </details>;
+}
+
 function rowNeedsAttention(row: BrokerReviewRow, decisions: Decisions) {
-  return ["possible-duplicate", "reference-conflict", "opening-overlap", "holding-difference", "needs-instrument", "error"].includes(row.status)
+  return brokerRowBlocksSave(row) || row.status === "opening-overlap" || row.status === "holding-difference"
     || (row.status !== "excluded" && (row.values.quoteOmitted ||
       (row.quoteReview?.options.length && !Object.hasOwn(decisions.quotes ?? {}, row.quoteReview.key))));
 }

@@ -217,6 +217,11 @@ export type BrokerReviewRow = {
   suggestedQuotation?: Quotation;
 };
 
+export function brokerRowBlocksSave(row: BrokerReviewRow): boolean {
+  return row.status === "needs-instrument" || row.status === "error" ||
+    row.status === "reference-conflict" || row.status === "possible-duplicate";
+}
+
 export type BrokerImportPreview = {
   kind: "broker";
   rows: BrokerReviewRow[];
