@@ -40,4 +40,4 @@ For direct access, see [Review a month](reviews.md#review-a-month) and [Plan a c
 - [Build and verify Windows and Ubuntu installer candidates](desktop-installers.md)
 - [Understand financial terms](../GLOSSARY.md)
 - [Read the original feature plans](planned-features.md)
-- [Read the draft public beta plan](public-beta-plan.md)
+- [Read the public beta plan](public-beta-plan.md)

@@ -10,7 +10,7 @@ Help users keep a verifiable monthly view of their [tracked financial assets](..
 
 Desktop leads for broker import and detailed review. Android focuses on checking portfolio values and adding quick updates. Start the pilot on Apple Silicon Macs and Android. Add Windows and Ubuntu when candidate installers and pilot users are available. Each platform enters the public beta after its own install and recovery checks. Publish the initial user journey in Italian and English.
 
-Directa and reusable CSV mappings are the pilot baseline. Prototype EUR ETF and share purchases and sales from the Trade Republic transaction CSV first. Use pilot demand and sample quality to choose between DEGIRO and Fineco next. Keep the core workflow independent of price providers. EODHD may be offered as an optional integration after its terms and coverage checks pass.
+Directa and reusable CSV mappings are sufficient for the first public beta. Prototype EUR ETF and share purchases and sales from the Trade Republic transaction CSV during the pilot. Include Trade Republic in the first public beta if it passes verification in time. Otherwise, add it in a later release after verification. Use pilot demand and sample quality to choose between DEGIRO and Fineco next. Keep the core workflow independent of price providers. EODHD may be offered as an optional integration after its terms and coverage checks pass.
 
 The project owner confirmed successful Google Drive sync in production. Include it as an optional workflow on the builds that support it. Use the existing result and record a short sync smoke check on the release artifacts.
 
@@ -19,8 +19,6 @@ The project owner confirmed successful Google Drive sync in production. Include 
 1. **Prepare the pilot.** Improve the path from Welcome to a verified portfolio value and from Overview to Monthly review. Prepare the Apple Silicon and Android builds, the fictional records, and the Italian and English instructions for the pilot tasks.
 2. **Run the pilot.** Observe first use, then use a second export or statement to test an update. Resolve valuation, data recovery, and workflow defects. Prototype Trade Republic alongside the pilot using synthetic fixtures. Validate it with a current export before listing it as supported.
 3. **Open the public beta.** Publish the verified platform builds, the bilingual guide, the browser sample, and the list of supported broker formats. Include Drive instructions for builds that offer sync. Add verified platforms and broker formats in subsequent releases as needed.
-
-**Open decision.** The proposed public beta minimum is the existing Directa preset and reusable CSV mappings. Confirm whether Trade Republic must also pass its checks before the beta opens.
 
 ## Feature plan
 
