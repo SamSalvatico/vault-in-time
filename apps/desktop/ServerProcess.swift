@@ -107,15 +107,15 @@ enum LauncherKeychain {
 
     private static func write(_ service: String, _ value: String) throws {
         guard valid(value) else { throw Failure() }
-        let attributes = query(service)
-        // A nil trusted list restricts protected access to this native launcher.
-        var access: SecAccess?
-        guard SecAccessCreate("Vault In Time" as CFString, nil, &access) == errSecSuccess,
-              let access else { throw Failure() }
-        let payload: [String: Any] = [kSecValueData as String: Data(value.utf8), kSecAttrAccess as String: access]
-        var status = SecItemUpdate(attributes as CFDictionary, payload as CFDictionary)
+        var attributes = query(service)
+        let data = Data(value.utf8)
+        // Updating the data preserves the item's existing access controls.
+        var status = SecItemUpdate(attributes as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if status == errSecItemNotFound {
-            status = SecItemAdd(attributes.merging(payload) { _, value in value } as CFDictionary, nil)
+            // The file-based Keychain gives the creating launcher access by default.
+            attributes[kSecAttrLabel as String] = "Vault In Time"
+            attributes[kSecValueData as String] = data
+            status = SecItemAdd(attributes as CFDictionary, nil)
         }
         guard status == errSecSuccess, try read(service) == value else { throw Failure() }
     }
