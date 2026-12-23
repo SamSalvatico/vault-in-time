@@ -130,6 +130,9 @@ _Avoid_: Net worth, heritage
 **Pension fund**:
 A named retirement savings plan in which the **Dataset owner** tracks their own balance and contribution history.
 
+**Closed pension fund**:
+A **Pension fund** that the **Dataset owner** has marked as closed after recording a final balance of zero. Its history includes the final withdrawal.
+
 **Total pension contributions**:
 The cumulative amount paid into one **Pension fund** through a given date. It includes personal payments, employer payments, and any severance pay (TFR) paid into the fund.
 _Avoid_: Personal contributions
@@ -143,6 +146,9 @@ The value of the owner's savings in one **Pension fund**, **Total pension contri
 **Pension difference**:
 The fund value plus **Total pension withdrawals** minus **Total pension contributions**. The percentage expresses this difference as a share of **Total pension contributions** when that amount is positive.
 _Avoid_: Annualized return, money-weighted return
+
+**Combined pension difference**:
+The sum of the **Pension differences** for funds open on a given date. The percentage uses the sum of **Total pension contributions** for those same funds as its denominator.
 
 **Holding**:
 An amount of a particular investment owned in a particular broker account.

@@ -1,30 +1,40 @@
 # Pension fund tracking
 
-## Record a fund value
+The owner can track a pension fund with two figures from a statement. Record how much has gone into the fund and what it is worth on the same date.
+The [glossary](../GLOSSARY.md) defines the pension terms used here.
 
-Use **Pension funds** to manage named funds and inspect each fund's history.
+## Create and update a fund
+
+In **Pension funds**, create a separate entry for each fund. Only the name is required. The provider and notes are optional.
+Use EUR for all amounts.
+
+Default the snapshot date to today. Allow the owner to select an earlier date.
 Use **Update values** to record pension snapshots alongside cash balances and instrument prices.
-Show the previous contributions and fund value beside the new inputs.
-For a new snapshot, copy contributions and withdrawals from the most recent snapshot before the chosen date.
-Leave the new fund value blank so the owner enters a fresh value.
+Show the previous contributions and fund value beside the new inputs. Use the latest snapshot before the chosen date for these amounts.
 
-Each snapshot has two required amounts for the same date and one optional amount.
-
-- **Total pension contributions** include all personal payments, employer payments, and TFR paid into the fund to date.
-- **Fund value** is the value of the owner's savings on that date.
-- **Total pension withdrawals** is optional. It starts at zero and represents all withdrawals through that date.
-
-Default the date to today. Allow the owner to enter earlier dates and correct existing snapshots.
-Keep earlier snapshots when the owner adds a new date. Leave bank and broker cash balances unchanged.
-
-Accept zero for each amount and reject negative amounts. If cumulative contributions or withdrawals decrease, warn the owner and allow an explicit correction.
-A drop in fund value alone requires no correction.
+| Field | What to enter | First snapshot | Later snapshots |
+| --- | --- | --- | --- |
+| Total contributions | All personal payments, employer payments, and TFR paid into the fund through that date | Required | Prefill the previous total |
+| Fund value | What the owner's savings are worth on that date | Required | Leave blank for a fresh value |
+| Total withdrawals | All withdrawals through that date | Optional, starts at zero | Prefill the previous total |
 
 The owner can copy these amounts from a statement without entering individual payments.
-The snapshot gives no payment dates or source accounts, so it cannot establish a cash transfer or a money-weighted return.
+Recording a snapshot leaves bank and broker cash balances unchanged. The snapshot gives no payment dates or source accounts.
+
+## Review and correct history
+
+Plot fund value and total contributions as two lines on the fund's detail page.
+Below the chart, list all snapshots with their dates, amounts, differences, and edit controls.
+
+- Keep one snapshot per fund per day. For an existing date, offer to edit the saved snapshot. A new date preserves earlier entries.
+- Ask for confirmation before deleting a snapshot.
+- Accept zero for each amount and reject negative amounts.
+- Warn if cumulative contributions or withdrawals decrease. Allow the owner to confirm a correction. A drop in fund value alone needs no warning.
 
 ## Show pension values
 
+Hide the pension summary on **Overview** until the owner records a fund.
+Then show the pension summary even when pensions are excluded. Label it **Excluded from total** while the switch is off.
 Show each fund's value and the combined pension value separately from cash and investments.
 Give **Overview** and **Reports** independent **Include pension funds** switches.
 Both start off. Remember each choice separately. When the owner opts in, add the combined pension value once.
@@ -34,25 +44,33 @@ The pension subtotal is €23,500. Total assets are €50,000 by default and €
 
 ## Read pension performance
 
-Show the pension difference in EUR and as a percentage of total pension contributions.
-If contributions are zero, show only the difference in EUR.
-Keep this measure separate from annualized returns.
+Show the difference for each fund and for all open funds combined.
 
-| Contributions | Fund value | Withdrawals | Difference | Difference (%) |
-| ---: | ---: | ---: | ---: | ---: |
-| €20,000 | €23,500 | €0 | +€3,500 | +17.50% |
-| €20,000 | €18,000 | €5,000 | +€3,000 | +15.00% |
+- **Difference in EUR** = fund value + total withdrawals − total contributions.
+- **Difference (%)** = difference in EUR ÷ total contributions × 100. Omit the percentage when contributions are zero.
 
-In the second example, add €5,000 in withdrawals to the €18,000 fund value, then subtract €20,000 in contributions.
+For the combined percentage, sum the amounts across open funds before dividing. Each fund's weight depends on its contributions.
+These figures do not represent annualized or money-weighted returns because the snapshots omit individual payment dates.
+
+| Fund | Contributions | Fund value | Withdrawals | Difference | Difference (%) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | €20,000 | €23,500 | €0 | +€3,500 | +17.50% |
+| B | €10,000 | €11,000 | €0 | +€1,000 | +10.00% |
+| **Combined** | €30,000 | €34,500 | €0 | +€4,500 | +15.00% |
+
+For example, a fund with €20,000 in contributions, €5,000 in withdrawals, and €18,000 remaining has a difference of +€3,000 (+15%).
 Only the €18,000 still in the fund counts towards total assets when the owner includes pensions.
 
-## Review a fund's history
+## Close or reopen a fund
 
-Plot fund value and total contributions as two lines on the fund's detail page.
-Below the chart, list all snapshots with their dates, amounts, differences, and edit controls.
+Use **Close fund** to record the final withdrawal and a zero balance on the closing date.
+Add the final withdrawal to any earlier withdrawals exactly once. A zero balance alone leaves the fund open.
 
-The owner can close a fund with a final zero-value snapshot and retain its history.
-The first release excludes dedicated transfers between funds. Moving existing savings between funds does not count as a new contribution.
+For example, withdrawing the remaining €18,000 in the previous example brings total withdrawals to €23,000.
+The final difference remains +€3,000. The owner can still inspect the fund's history and performance.
+
+Remove closed funds from **Update values** and the current combined performance figures. Preserve their values in reports for dates before closure.
+Allow the owner to reopen a fund and resume updates.
 
 ## Use pensions in reports
 
@@ -68,3 +86,10 @@ Always exclude pensions from investment returns, realized and unrealized profit 
 Support entry, editing, and history on desktop and Android from the first release.
 Include funds and snapshots in backups, restores, and synchronization.
 Keep the **Overview** and **Reports** choices on each device. Changing either choice on desktop leaves the phone's choices unchanged.
+
+## Outside the first release
+
+- Retirement projections, tax deductions, and pension tax calculations
+- Automatic provider integrations
+- Individual contribution transactions and breakdowns by personal payments, employer payments, or TFR
+- Transfers between pension funds. Moving existing savings between funds does not count as a new contribution.
