@@ -21,7 +21,7 @@ export async function openDestination(page: Page, name: string, method: "click" 
   const csvImport = name === "CSV import";
   const sectionName = quoteTool ? "Prices" : csvImport ? "Preferences and data" : name;
   const section = [
-    { destination: "Records", label: "Record sections", names: ["Transactions", "Cash snapshots", "Prices", "Investment income", "Accounts", "Instruments"] },
+    { destination: "Records", label: "Record sections", names: ["Transactions", "Cash snapshots", "Prices", "Investment income", "Accounts", "Instruments", "Pension funds"] },
     { destination: "Reports", label: "Report sections", names: ["Analysis", "Bond calendar", "Planning", "Monthly review"] },
     { destination: "Settings", label: "Settings sections", names: ["Preferences and data", "Sync"] },
   ].find(group => group.names.includes(sectionName));

@@ -34,3 +34,20 @@ Open **Update values** from **Overview** on Android or desktop. The list shows m
 Use the date on your statement or quote. On desktop, you can review and save several balances or prices together. On Android, save one item and continue from the list. Use **Edit existing record** to correct an observation for the same date.
 
 Use **Skip** to leave an item for this visit. A skipped missing input still counts as missing. **Saved this visit** shows the dates of the new observations that the valuation uses.
+
+## Track pension funds
+
+1. Open **Records** and select **Pension funds**. On Android, open the record type selector first.
+2. Select **Add pension fund** and enter a name. You can also enter the provider and notes.
+3. Select **Add snapshot**. Use the date on your statement. Enter total contributions through that date and the fund value in EUR. Include personal payments, employer payments and TFR. Enter total withdrawals if applicable.
+4. For later statements, use **Update values** on **Overview**. Check the previous totals and enter the new fund value. Recording a snapshot leaves cash balances unchanged.
+
+Open the fund to compare contributions and value on the chart. Edit or delete a snapshot below it. Each fund can have one snapshot per date. If a correction reduces cumulative amounts between statements, check the change before you confirm it.
+
+The difference equals fund value plus withdrawals minus contributions. With EUR 20,000 contributed, EUR 5,000 withdrawn and EUR 18,000 remaining, the difference is EUR 3,000 (15%). The combined percentage uses total contributions across open funds. Zero contributions have no percentage. These figures are separate from investment returns, profit or loss, and contribution planning.
+
+**Overview** and **Reports** each have an **Include pension funds** switch. On Android, find the Reports section below the pension summary on Overview. Both switches start off and stay on this device. When enabled, only the remaining value counts. Each valuation uses the latest snapshot on or before that date. Earlier dates stay unchanged.
+
+Select **Close fund** and enter only the additional final withdrawal. If you already recorded it, enter zero. This saves a zero balance and removes the fund from updates and combined figures. A zero value alone leaves the fund open. Use **Reopen fund** to resume updates or remove the closing snapshot. Reopening retains the snapshot until you change it.
+
+Backups and sync include the funds and their history. Update both devices before syncing pension records.

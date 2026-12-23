@@ -14,6 +14,8 @@ import { assertFinancialWrite } from '@financial-life/sync/access';
 import { useAppLanguage } from '../AppLanguage';
 import { Action, confirm, ErrorMessage, Field, Notice, Page, PrimaryAction, Row, Section, styles } from '../components';
 
+import { Pensions } from './Pensions';
+
 type Observation = CashSnapshot | Price;
 
 export function UpdateValues({ db, date, revision, saved, active, readOnly, onExit, onSaved, onQuotes, onTransaction }: {
@@ -68,7 +70,8 @@ export function UpdateValues({ db, date, revision, saved, active, readOnly, onEx
       <Page>
         <Text accessibilityRole="header" variant="titleLarge">{t('updateValuesFor', { date: formatDate(language, date) })}</Text>
         <Notice live>{t('updateMissingCount', { count: groups.missingCount })}</Notice>
-        {!sections.some(section => section.items.length) && <Notice>{t('updateAllCurrent')}</Notice>}
+        <Pensions db={db} updateDate={date} readOnly={readOnly} onChanged={()=>onSaved([])}
+          emptyUpdates={!sections.some(section => section.items.length)}/>
         {sections.map(section => (section.items.length > 0 || ('fetch' in section && section.fetch)) &&
           <Section key={section.key} title={t(section.key)}>
             {'fetch' in section && section.fetch && <Action onPress={() => onQuotes(priceIds)}>{t('fetchQuotes')}</Action>}

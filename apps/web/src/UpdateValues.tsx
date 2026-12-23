@@ -13,6 +13,7 @@ import { Eodhd } from "./Eodhd.tsx";
 import { RequestError, request, write } from "./api.ts";
 import { useFinancialReadOnly } from "./financial-access.tsx";
 import "./update-values.css";
+import { Pensions } from "./Pensions.tsx";
 
 type Observation = CashSnapshot | Price;
 type Draft = { date: string; amount: string };
@@ -91,7 +92,8 @@ export function UpdateValues({ initial, instruments, revision, onExit, onTransac
     </div>
     <p role="status">{t("updateMissingCount", { count: groups.missingCount })}</p>
     {loadError && <p role="alert" className="error-list">{loadError} <button type="button" onClick={() => setRetry(value => value + 1)}>{t("retryValuation")}</button></p>}
-    {!sections.some(section => section.items.length) && <p>{t("updateAllCurrent")}</p>}
+    <Pensions revision={revision} onChanged={onChanged} onPendingChange={onPendingChange} updateDate={initial.date}
+      emptyUpdates={!sections.some(section => section.items.length)}/>
     {sections.map(section => (section.items.length > 0 || ("fetch" in section && section.fetch)) &&
       <section key={section.key} className="update-value-group">
         <div className="section-heading">

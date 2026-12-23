@@ -20,7 +20,8 @@ const saleTaxTables = ['sale_tax_default_rates', 'sale_tax_instrument_overrides'
 const openingTables = ['opening_positions'] as const;
 const importFormatTables = ['broker_import_formats'] as const;
 const disposalTaxTables = ['instrument_tax_settings', 'tax_residence'] as const;
-export const portableTables = [...identityTables, ...openingTables, ...legacyTables, ...saleTaxTables, ...disposalTaxTables, ...importFormatTables] as const;
+const pensionTables=['pension_funds','pension_snapshots'] as const;
+export const portableTables = [...pensionTables, ...identityTables, ...openingTables, ...legacyTables, ...saleTaxTables, ...disposalTaxTables, ...importFormatTables] as const;
 const fail=(message:string):never=>{throw new DomainError('Backup: '+message,422,undefined,'invalid_backup');};
 function object(value:unknown):Record<string,any>{if(!value||typeof value!=='object'||Array.isArray(value))return fail('expected an object');return value as Record<string,any>;}
 function canonical(value:unknown):string {if(value===null||typeof value!=='object')return JSON.stringify(value);if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical((value as any)[k])).join(',')+'}';}
@@ -73,6 +74,8 @@ function json(value:unknown){try{return JSON.parse(String(value));}catch{return 
 function validateRows(db:Database,b:PortableBackup){
  for(const t of portableTables){const cols=db.pragma(`table_info(${t})`) as {name:string;type:string;notnull:number;pk:number}[];for(const raw of array(b.data[t])){const r=object(raw);keys(r,cols.map(c=>c.name));for(const c of cols){const v=r[c.name];if(v===null){if(c.notnull||c.pk)fail(t+'.'+c.name+' is required');continue;}if(c.type==='INTEGER'){if(!Number.isSafeInteger(v))fail(t+'.'+c.name+' must be an integer');}else string(v);if(dateKeys.has(c.name))day(v);if(c.name==='quote')quote(v);else if(amountKeys.has(c.name))decimal(v,c.name==='balance'||t==='cash_adjustments');if(c.name==='month'){if(typeof v!=='string'||!/^\d{4}-\d{2}$/.test(v))fail('invalid review month');day(v+'-01');}if(['checked_at','completed_at'].includes(c.name))timestamp(v);if(c.name==='id'||c.name.endsWith('_id')||['fingerprint','check_key','source_kind'].includes(c.name))string(v,true);}
   for(const [key,value] of Object.entries(r))if(key.endsWith('_json')||['result','account_ids','targets'].includes(key)){const parsed=json(value);validateSavedEvidence(t,key,parsed,r);nested(parsed,'',0,t==='review_checks'&&key==='evidence_json');if(key==='account_ids'){const ids=array(parsed);if(!ids.length||ids.some(id=>typeof id!=='string'||!id)||new Set(ids).size!==ids.length)fail('invalid saved account scope');}if(key==='targets')validateTargets(parsed);if(key==='evidence_json'&&t==='review_accounts'){keys(object(parsed),['balanceDate','issueDate','reference','notes','cash','positions','positionsComplete','incomeEntered']);if(parsed.balanceDate!==null&&parsed.balanceDate.slice(0,7)!==r.month)fail('statement date outside review month');}if(key==='account_json'){keys(object(parsed),['id','name','institution','kind','trackingStart','trackingEnd','holdsCash']);if(parsed.id!==r.account_id)fail('review account identity mismatch');}if(key==='snapshot_history_json')array(parsed);if(key==='payload_json'){const p=object(parsed);if(r.account_id===null){if(p.month!==r.month||!Array.isArray(p.accounts))fail('invalid monthly completion evidence');}else if(p.account?.id!==r.account_id)fail('invalid account completion evidence');}if(t==='manual_save_receipts'){if(!parsed.action)fail('invalid saved transaction receipt');}if(t==='import_receipts'){keys(object(parsed),['importId','created','skipped'],['updated','counts']);if(parsed.counts!==undefined){const counts=object(parsed.counts);keys(counts,['instruments','openingPositions','transactions','prices','priceReplacements']);for(const value of Object.values(counts))count(value);}if(parsed.importId!==r.id)fail('import receipt identity mismatch');count(parsed.created);count(parsed.skipped);if(parsed.updated!==undefined)count(parsed.updated);}if(t==='eodhd_receipts'){keys(object(parsed),['saved']);count(parsed.saved);}}
+  if(t==='pension_snapshots') for(const field of ['contributions','value','withdrawals'])decimal(r[field]);
+  if(t==='pension_funds'){string(r.name,true);if(r.closed_on!==null)day(r.closed_on);}
   if(t==='broker_import_formats') {
    const format=json(r.format);
    if(canonical(format)!==canonical(validateStoredBrokerFormat(format)))fail('invalid saved import format');
@@ -85,6 +88,10 @@ function validateRows(db:Database,b:PortableBackup){
   for(const field of ['manual_rate','qualifying_public_debt_share'])
    if(row[field]!==null)normalizeSaleTaxRate(row[field],field);
  insertRows(db,b.data);
+ if(db.prepare(`SELECT 1 FROM pension_funds f WHERE closed_on IS NOT NULL AND NOT EXISTS (
+   SELECT 1 FROM pension_snapshots s WHERE s.fund_id=f.id AND s.date=f.closed_on AND
+   trim(s.value,'0.')='' AND s.date=(SELECT max(date) FROM pension_snapshots WHERE fund_id=f.id)
+ )`).get())fail('closed pension fund needs a final zero balance');
  if((db.pragma('foreign_key_check') as unknown[]).length)fail('invalid relationship');
  for(const k of ['accounts','instruments'] as const)for(const row of listRecords(db,k))normalizeMetadata(db,k,row);
  for(const k of ['transactions','cash'] as const)for(const row of listRecords(db,k))normalizeEntryRow(db,k,row);
@@ -105,24 +112,26 @@ function validateBackup(raw:unknown):PortableBackup {
  timestamp(b.createdAt);
  configuration(b.configuration);
  const data = object(b.data);
+ const missingPensions=pensionTables.every(table=>!Object.hasOwn(data,table));
  const missingImportFormats = !Object.hasOwn(data, "broker_import_formats");
  const missingOpenings = !Object.hasOwn(data, "opening_positions");
  const missingSaleTax = saleTaxTables.every(table => !Object.hasOwn(data, table));
  const missingDisposalTax = disposalTaxTables.every(table => !Object.hasOwn(data, table));
- keys(data, [...identityTables, ...legacyTables, ...(missingSaleTax ? [] : saleTaxTables), ...(missingDisposalTax ? [] : disposalTaxTables), ...(missingOpenings ? [] : openingTables), ...(missingImportFormats ? [] : importFormatTables)]);
+ keys(data, [...(missingPensions?[]:pensionTables), ...identityTables, ...legacyTables, ...(missingSaleTax ? [] : saleTaxTables), ...(missingDisposalTax ? [] : disposalTaxTables), ...(missingOpenings ? [] : openingTables), ...(missingImportFormats ? [] : importFormatTables)]);
  if (typeof b.checksum !== 'string' || !/^[a-f0-9]{64}$/.test(b.checksum) || checksum(b) !== b.checksum)
   fail('integrity checksum does not match. Select the original unedited file.');
  const transactions = array(data.transactions);
  const missingProceeds = transactions.some(row => !Object.hasOwn(object(row), 'gross_disposal_proceeds'));
  const backup = { ...b, data: {
   ...data,
+  ...(missingPensions ? {pension_funds:[],pension_snapshots:[]} : {}),
   ...(missingOpenings ? { opening_positions: [] } : {}),
   ...(missingImportFormats ? { broker_import_formats: [] } : {}),
   ...(missingSaleTax ? { sale_tax_default_rates: [], sale_tax_instrument_overrides: [] } : {}),
   ...(missingDisposalTax ? { instrument_tax_settings: [], tax_residence: [] } : {}),
   ...(missingProceeds ? { transactions: transactions.map(row => ({ gross_disposal_proceeds: null, ...object(row) })) } : {}),
  } } as PortableBackup;
- if (missingImportFormats || missingOpenings || missingSaleTax || missingDisposalTax || missingProceeds) backup.checksum = checksum(backup);
+ if (missingPensions || missingImportFormats || missingOpenings || missingSaleTax || missingDisposalTax || missingProceeds) backup.checksum = checksum(backup);
  const temp = openMemory();
  try {
   validateRows(temp, backup);
@@ -193,7 +202,11 @@ function restoreBackup(db:Database,raw:unknown,c:BackupConfiguration,token:strin
  if(!receipt)db.prepare('INSERT INTO restore_operations VALUES(?,?,?)').run(id,identity,JSON.stringify(pending));
  return db.transaction(()=>{const b=incoming(db,raw);if(previewToken(db,b,c)!==token)throw new DomainError('The backup or destination changed. Create a new restore preview.',409,undefined,'restore_preview_required');const previous=capture(db,c); // Validation failure stops before any replacement.
   for(const t of [...portableTables].reverse())db.prepare(`DELETE FROM ${t}`).run();
-  insertRows(db,b.data); // Sources precede checks and dependencies, so insert triggers cannot dirty saved decisions.
+  insertRows(db,b.data);
+ if(db.prepare(`SELECT 1 FROM pension_funds f WHERE closed_on IS NOT NULL AND NOT EXISTS (
+   SELECT 1 FROM pension_snapshots s WHERE s.fund_id=f.id AND s.date=f.closed_on AND
+   trim(s.value,'0.')='' AND s.date=(SELECT max(date) FROM pension_snapshots WHERE fund_id=f.id)
+ )`).get())fail('closed pension fund needs a final zero balance'); // Sources precede checks and dependencies, so insert triggers cannot dirty saved decisions.
   const today=new Date().toISOString().slice(0,10);
   for(const row of b.data.monthly_reviews){
    const month=String(row.month),firstDay=month+'-01';

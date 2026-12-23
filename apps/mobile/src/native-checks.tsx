@@ -16,7 +16,7 @@ import { initializeReplica } from '@financial-life/sync/local';
 import { initializeGuideDraft, readGuideDraft, writeGuideDraft, type GuideDraft } from './guide-draft';
 import { keepGuide, previewGuide } from './guide-portfolio';
 const config={staleDays:7,priceDateGapDays:7};
-const fixtureData={...fixture.backup.data,opening_positions:[],broker_import_formats:[]};
+const fixtureData={...fixture.backup.data, pension_funds: [], pension_snapshots: [],opening_positions:[],broker_import_formats:[]};
 function equal(actual:unknown,expected:unknown,label:string){if(checksum({value:actual})!==checksum({value:expected}))throw new Error(label+' differs');}
 function expectThrow(operation:()=>unknown,label:string){try{operation();}catch{return;}throw new Error(label+' did not reject');}
 function checkGuide() {

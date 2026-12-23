@@ -17,6 +17,7 @@ import type {
 import { assetTypes, exposureLabels } from "@financial-life/domain/contracts";
 import { displayDate, parseDate } from "@financial-life/domain/input";
 import { request } from "./api.ts";
+import { usePensions, PensionSummary } from "./Pensions.tsx";
 import { AllocationReport, HistoryChart, ProfitLossReport } from "./ReportCharts.tsx";
 import { reportRange, type RangePreset } from "./report-data.ts";
 import { holdingsTable, cashValuationsTable, wealthTable } from "./report-tables.ts";
@@ -95,6 +96,8 @@ export function Reports({
     [realized, setRealized] = useState<RealizedReportData | null>(null),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(false);
+  const pension = usePensions(revision);
+  const included = pension.preferences?.reports ?? false;
   const serial = useRef(0);
   const [applied, setApplied] = useState<ReportSettings>();
   const [previousPeriod, setPreviousPeriod] = useState<ReportPeriod>();
@@ -104,7 +107,7 @@ export function Reports({
     setError("");
     try {
       const scope = settings ?? { accountId: account, asset, cash };
-      const filter = new URLSearchParams({ includeCash: String(scope.cash) });
+      const filter = new URLSearchParams({ includeCash: String(scope.cash), includePensions: String(included) });
       if (scope.accountId) filter.set("accountIds", scope.accountId);
       if (scope.asset) filter.set("assetTypes", scope.asset);
       let start: string, end: string;
@@ -168,7 +171,7 @@ export function Reports({
     return () => {
       serial.current++;
     };
-  }, [revision]);
+  }, [revision, included]);
   const holdingsDefinition = holdingsTable(report?.holdings ?? []);
   const cashDefinition = cashValuationsTable(report?.cash ?? []);
   const wealthDefinition = wealthTable(series);
@@ -251,6 +254,8 @@ export function Reports({
           />{appText("includeCash")}</label>
         <button className="primary" disabled={loading}>{appText("updateReports")}</button>
       </form>
+      {pension.error}
+      {pension.toggle("reports")}
       <div className="report-shortcuts report-presets" role="group" aria-label={appText("reportDateShortcuts")}>
         {reportPresets.map(([preset, label]) => <button key={preset} type="button" disabled={loading} onClick={() => void load({ preset })}>{appText(label)}</button>)}
       </div>
@@ -299,6 +304,7 @@ export function Reports({
               <th scope="col" className="numeric">{appText("endingValue")}</th>
             </tr></thead>
             <tbody>
+              {included && <tr><th scope="row">{appText("pensionFunds")}</th><td className="numeric">{money(firstPoint.pensionValue ?? "0")}</td><td className="numeric">{money(lastPoint.pensionValue ?? "0")}</td></tr>}
               {applied?.cash && <tr><th scope="row">{appText("cash")}</th><td className="numeric">{money(firstPoint.cashValue)}</td><td className="numeric">{money(lastPoint.cashValue)}</td></tr>}
               <tr><th scope="row">{appText("investments")}</th><td className="numeric">{money(firstPoint.investmentValue)}</td><td className="numeric">{money(lastPoint.investmentValue)}</td></tr>
             </tbody>
@@ -314,6 +320,7 @@ export function Reports({
             </details>}
           </div>}
           {comparison?.percentageChange === null && comparison.absoluteChange !== null && <p className="field-help">{appText("startingValueIsZeroPercentageChangeIsUnavailable")}</p>}
+          {included && <section className="pension-panel"><PensionSummary funds={pension.funds} date={report.date} included/></section>}
           <ReportSection id="history" title={appText("assetHistory")} initialOpen={initiallyOpen("history")}>
             {series.length > 1 && <div className="history-chart-controls">
               <span className="field-help history-chart-hint">{appText("dragAcrossTheChartToSelectDates")}</span>
@@ -418,6 +425,7 @@ export function Reports({
                     <SortHeader field={wealthDefinition.fields.find(field => field.id === "date")!} view={wealthView}>{appText("date")}</SortHeader>
                     <SortHeader field={wealthDefinition.fields.find(field => field.id === "investmentValue")!} view={wealthView}>{appText("investments")}</SortHeader>
                     <SortHeader field={wealthDefinition.fields.find(field => field.id === "cashValue")!} view={wealthView}>{appText("cash")}</SortHeader>
+                    {included && <th>{appText("pensionFunds")}</th>}
                     <SortHeader field={wealthDefinition.fields.find(field => field.id === "total")!} view={wealthView}>{appText("combinedValuation")}</SortHeader>
                     <th>{appText("sourceObservations")}</th>
                   </tr>
@@ -428,6 +436,7 @@ export function Reports({
                       <td>{displayDate(point.date)}</td>
                       <td className="desktop-numeric">{money(point.investmentValue)}</td>
                       <td className="desktop-numeric">{money(point.cashValue)}</td>
+                      {included && <td className="desktop-numeric">{money(point.pensionValue ?? "0")}</td>}
                       <td className="desktop-numeric">
                         {point.complete
                           ? money(point.total)

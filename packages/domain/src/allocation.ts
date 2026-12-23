@@ -22,6 +22,7 @@ export function allocationGroups(report: HoldingsReport, grouping: AllocationGro
     label: grouping === "account" ? cash.accountName : "Cash",
     value: cash.value,
   });
+  if (report.pensions?.length) items.push({ id: "pensions", label: "Pension funds", value: report.pensionValue! });
   const percentages = report.complete && report.total !== null && new Decimal(report.total).gt(0)
     && items.every(item => item.value !== null && !new Decimal(item.value).isNegative());
   const groups = new Map<string, AllocationGroup>();

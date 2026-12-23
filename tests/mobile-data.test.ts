@@ -145,7 +145,7 @@ test('in-flight quote response cannot mutate a replacement dataset',async()=>{
 
 test('a legacy desktop backup restores without losing existing evidence',()=>{
   const fixture=JSON.parse(readFileSync('apps/mobile/src/native-fixture.json','utf8'));
-  const expected={...fixture.backup.data,opening_positions:[],broker_import_formats:[]};
+  const expected={...fixture.backup.data, pension_funds: [], pension_snapshots: [],opening_positions:[],broker_import_formats:[]};
   const db=mobile(),desktop=openDatabase(':memory:');
   try{
     for(const rows of Object.values(fixture.backup.data))assert.ok((rows as unknown[]).length>0);

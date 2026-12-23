@@ -22,6 +22,7 @@ const exposureColors: Record<string, [string, string]> = {
   mixed: ['#B01367', '#FF86C2'],
   other: ['#20232B', '#F1F2F4'],
   unspecified: ['#5E6673', '#A9B2C2'],
+  pensions: ['#A02F4C', '#FF95AC'],
   cash: ['#C45100', '#FFAA45'],
 };
 export const exposureColor = (id: string, dark: boolean) => (exposureColors[id] ?? exposureColors.unspecified)[dark ? 1 : 0];
@@ -60,7 +61,7 @@ export function AllocationRows({ groups, onSelect }: {
   const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value, appText("unknown"));
   const theme = useTheme();
   return <View>
-    {groups.map(group => <TouchableRipple key={group.id} onPress={() => onSelect(group.id)} accessibilityRole="button" accessibilityLabel={appText("allocationAccessibleGroup", {
+    {groups.map(group => <TouchableRipple key={group.id} disabled={group.id==='pensions'} onPress={() => onSelect(group.id)} accessibilityRole="button" accessibilityLabel={appText("allocationAccessibleGroup", {
       label: appLabel(appText, group.label),
       amount: group.value === null ? appText("knownSubtotalValue1", { value1: money(group.knownSubtotal) }) : money(group.value),
       share: group.percentage === null ? appText("allocationPercentageUnavailable") : appText("allocationSpokenPercentage", { value: formatDecimal(appLanguage, group.percentage, 1) }),
@@ -76,7 +77,7 @@ export function AllocationRows({ groups, onSelect }: {
           <Text style={styles.amount}>{money(group.value)}</Text>
           {group.percentage !== null && <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{formatDecimal(appLanguage, group.percentage, 1)}%</Text>}
         </View>
-        <Icon source="chevron-right" size={16} color={theme.colors.onSurfaceVariant} />
+        {group.id!=='pensions' && <Icon source="chevron-right" size={16} color={theme.colors.onSurfaceVariant} />}
       </View>
     </TouchableRipple>)}
   </View>;
@@ -164,6 +165,7 @@ export function HistoryChart({ points, detailsOpen }: { points: WealthPoint[]; d
         <Text variant="labelLarge" accessibilityLiveRegion="polite">{formatDate(appLanguage, selected.date)}</Text>
         <IconButton icon="chevron-right" accessibilityLabel={appText("inspectNextDay")} disabled={index === points.length - 1} onPress={() => setSelection(index + 1)} size={24} style={{ margin: 0, width: 48, height: 48 }} />
       </View>
+      {selected.pensionValue!==undefined&&<Text>{appText("pensionFunds")} · {money(selected.pensionValue)}</Text>}
       {historyFields.map(field => <View key={field} style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Svg width={22} height={10} accessible={false}><SvgLine x1={0} x2={22} y1={5} y2={5} stroke={colors[field]} strokeWidth={3} strokeDasharray={historyDashes[field]?.join(' ')} /></Svg>

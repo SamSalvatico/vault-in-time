@@ -901,6 +901,30 @@ test("desktop-first enrollment confirms secret retention; existing phone records
     phone.db.close();
   }
 });
+import { savePension, listPensions, pensionPreferences, setPensionPreference } from "@financial-life/data/portable/pensions";
+
+test("pension snapshots and closures sync in both directions while inclusion stays local", async () => {
+  const { desktop, phone } = await pair(new Cloud());
+  try {
+    const { id } = savePension(desktop.db, { kind: "fund", name: "Plan" });
+    setPensionPreference(desktop.db, "overview", true);
+    savePension(desktop.db, { kind: "save", id, snapshot: {
+      date: "2025-04-01", value: "30", contributions: "20", withdrawals: "5",
+    } });
+    await desktop.sync.syncNow();
+    await phone.sync.syncNow();
+    assert.equal(pensionPreferences(phone.db).overview, false);
+    assert.deepEqual(listPensions(phone.db), listPensions(desktop.db));
+    savePension(phone.db, { kind: "close", id, date: "2025-04-02", finalWithdrawal: "30" });
+    await phone.sync.syncNow();
+    await desktop.sync.syncNow();
+    assert.equal(listPensions(desktop.db)[0].snapshots[1].withdrawals, "35");
+    assert.equal(pensionPreferences(desktop.db).overview, true);
+  } finally {
+    desktop.db.close();
+    phone.db.close();
+  }
+});
 test("independent offline edits converge with complete desktop-only evidence", async () => {
   const { desktop, phone } = await pair(new Cloud());
   try {

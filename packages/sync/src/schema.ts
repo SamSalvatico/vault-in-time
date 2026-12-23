@@ -1,5 +1,15 @@
 // Financial backup format 1 schema. Review dependencies are whole check-level collections.
 export const recordSchema = {
+  pension_funds: {
+    columns: ["id", "name", "provider", "notes", "closed_on"],
+    keys: ["id"],
+    collection: false,
+  },
+  pension_snapshots: {
+    columns: ["fund_id", "date", "contributions", "value", "withdrawals"],
+    keys: ["fund_id", "date"],
+    collection: false,
+  },
   accounts: {
     columns: [
       "id",

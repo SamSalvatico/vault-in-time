@@ -1,0 +1,67 @@
+.pension-page,
+.pension-panel {
+  margin-block: var(--space-5);
+  overflow-wrap: anywhere;
+}
+.pension-panel,
+.pension-page form {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel, 12px);
+}
+.pension-row,
+.pension-chart figcaption,
+.pension-axis {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding-block: var(--space-3);
+}
+.pension-row {
+  border-top: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.pension-row strong,
+.pension-chart strong {
+  margin-inline-end: auto;
+}
+.pension-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-4);
+  margin-block: var(--space-4);
+}
+.pension-fields input,
+.pension-fields textarea {
+  width: 100%;
+  min-width: 0;
+}
+.pension-chart {
+  margin: var(--space-4) 0;
+}
+.pension-chart svg {
+  display: block;
+  width: 100%;
+  height: clamp(10rem, 20vw, 17rem);
+}
+.pension-axis {
+  justify-content: space-between;
+}
+.pension-chart figcaption span::before {
+  content: "";
+  display: inline-block;
+  width: 2rem;
+  margin-inline-end: 0.5rem;
+  vertical-align: middle;
+  border-top: 3px solid #0057b8;
+}
+.pension-chart figcaption span:last-child::before {
+  border-top: 3px dashed #007a46;
+}
+.pension-page td button + button {
+  margin-inline-start: var(--space-2);
+}
+.overview-allocation [data-exposure="pensions"] {
+  background: #a02f4c;
+}
