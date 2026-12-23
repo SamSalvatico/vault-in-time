@@ -26,7 +26,7 @@ const { transformSync } = expoRequire('@babel/core');
 
 const backListeners = new Set<() => boolean>();
 const appFiles = new Set([
-  'WalkthroughUI', 'useWalkthrough', 'Editor', 'GetStarted', 'Overview', 'UpdateValues', 'Records', 'Prices', 'Settings', 'GuideReplacementChoice', 'Welcome',
+  'Pensions', 'WalkthroughUI', 'useWalkthrough', 'Editor', 'GetStarted', 'Overview', 'UpdateValues', 'Records', 'Prices', 'Settings', 'GuideReplacementChoice', 'Welcome',
 ]);
 
 function load(screen: string, modules: Record<string, unknown> = {}, cache = new Map<string, unknown>()) {
@@ -70,7 +70,8 @@ function load(screen: string, modules: Record<string, unknown> = {}, cache = new
     'guide-portfolio': guidePortfolio,
     forms: forms,
     'overview-data': overviewData,
-    OverviewCharts: { AllocationRows: 'AllocationRows', AllocationMix: 'AllocationMix', HistoryChart: 'HistoryChart' },
+    'react-native-svg': { __esModule: true, default:'Svg', Circle:'Circle', Polyline:'Polyline', Line:'Line' },
+    OverviewCharts: { exposureColor: ()=>'blue', AllocationRows: 'AllocationRows', AllocationMix: 'AllocationMix', HistoryChart: 'HistoryChart' },
     PortfolioDetails: { PortfolioDetails: 'PortfolioDetails' },
     theme: { signal: {}, space: () => 0, ledgerTheme: () => ({}) },
     errors: { ErrorMessage: (error: Error) => error.message },
@@ -434,13 +435,14 @@ test('empty record types use the shared empty state with their own add action', 
     ['Accounts', 'No accounts yet', 'Add account'],
     ['Instruments', 'No instruments yet', 'Add instrument'],
     ['Cash', 'No cash balances yet', 'Add cash snapshot'],
+    ['Pension funds', 'Pension funds', 'Add pension fund'],
     ['Transactions', 'No transactions yet', 'Add transaction'],
   ]) {
     selectRecordType(tree, type);
     assert.equal(findAction(tree, `Record type: ${type}`).props.accessibilityState.expanded, false);
     openRecordTypeSelector(tree);
     const tabs = tree.root.findAllByType('TouchableRipple').filter((node: any) => node.props.accessibilityRole === 'tab');
-    assert.equal(tabs.length, 5);
+    assert.equal(tabs.length, 6);
     assert.deepEqual(tabs.filter((node: any) => node.props.accessibilityState.selected).map((node: any) => node.props.accessibilityLabel), [type]);
     const empty = tree.root.findAllByType('EmptyState').find((node: any) => node.props.title === title);
     assert.ok(empty, `Expected empty state for ${type}`);
@@ -452,9 +454,9 @@ test('empty record types use the shared empty state with their own add action', 
   openRecordTypeSelector(tree);
   const selector = tree.root.findByProps({ accessibilityRole: 'tablist' });
   const tabsPerRow = () => selector.children.map((row: any) => row.findAllByType('TouchableRipple').length);
-  assert.deepEqual(tabsPerRow(), [2, 2, 1]);
+  assert.deepEqual(tabsPerRow(), [2, 2, 2]);
   act(() => selector.parent.props.onLayout({ nativeEvent: { layout: { width: 672 } } }));
-  assert.deepEqual(tabsPerRow(), [5]);
+  assert.deepEqual(tabsPerRow(), [5, 1]);
   assert.equal(findAction(tree, 'Transactions').props.accessibilityState.selected, true);
 });
 
@@ -716,4 +718,42 @@ test('sync can block saving a record while Save progress and exit preserves the 
   assert.deepEqual(guideDraft.readGuideDraft(db)?.account, { id: account.id });
   assert.equal(guideDraft.readGuideDraft(db)?.editor?.balance, '175');
   assert.deepEqual(listRecords(db, 'cash'), []);
+});
+test('Android records a pension, updates the balance and keeps report options separate', t=>{
+  const {mount}=mobileFixture(t);
+  const tree=mount();
+  press(tree,'Explore the app');
+  tab(tree,'Records');
+  selectRecordType(tree,'Pension funds');
+  press(tree,'Add pension fund');
+  field(tree,'Name','Plan');
+  press(tree,'Save');
+  press(tree,'Add snapshot');
+  field(tree,'Date','2025-01-01');
+  field(tree,'Total contributions','1000');
+  field(tree,'Fund value','920');
+  field(tree,'Total withdrawals (optional)','120');
+  press(tree,'Save');
+  assert.match(output(tree),/4.00%/);
+  assert.equal(tree.root.findAllByType('Polyline').length,2);
+  tab(tree,'Overview');
+  const switches=()=>tree.root.findAllByType('Switch').filter((n:any)=>n.props.accessibilityLabel==='Include pension funds');
+  assert.deepEqual(switches().map((n:any)=>n.props.value),[false,false]);
+  act(()=>switches()[0].props.onValueChange(true));
+  assert.deepEqual(switches().map((n:any)=>n.props.value),[true,false]);
+  press(tree,'Update values');
+  press(tree,'Add snapshot');
+  field(tree,'Fund value','930');
+  press(tree,'Save');
+  assert.match(output(tree),/5.00%/);
+  back();
+  tab(tree,'Records');
+  selectRecordType(tree,'Pension funds');
+  press(tree,'View and edit');
+  press(tree,'Close fund');
+  field(tree,'Final withdrawal · EUR','930');
+  press(tree,'Close fund');
+  assert.match(output(tree),/1,050.00 EUR/);
+  press(tree,'Reopen fund');
+  assert.ok(findAction(tree,'Add snapshot'));
 });

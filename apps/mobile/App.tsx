@@ -54,6 +54,7 @@ function openRecords(): Startup {
     const returning = db.prepare(`SELECT 1 FROM mobile_welcome
       UNION ALL SELECT 1 FROM accounts
       UNION ALL SELECT 1 FROM instruments
+      UNION ALL SELECT 1 FROM pension_funds
       UNION ALL SELECT 1 FROM mobile_guide_draft
       LIMIT 1`).get();
     return { db, welcome: !returning && !mobileSync(db).status().enrolled };
@@ -108,8 +109,9 @@ function Companion(){
     });
     return () => subscription.remove();
   }, [screen, isSettingsPage, updateDate, edit, priceRequest, priceSettingsOpen, pickerOpen, position, covered, startup.welcome, guide.requestExit]);
+  const [pensionEditing, setPensionEditing] = useState(false);
   const available = useRef(false);
-  available.current = !covered && !startup.welcome && !currentEdit && !priceRequest && !updateDate;
+  available.current = !pensionEditing && !covered && !startup.welcome && !currentEdit && !priceRequest && !updateDate;
   const openedAt = useRef(Date.now());
   useEffect(() => { if (!covered) openedAt.current = Date.now(); }, [covered]);
   useEffect(() => {
@@ -237,7 +239,7 @@ function Companion(){
             onAddCash={(accountId,date) => setEdit({ kind: 'cash', prefill: { accountId,date } })}
             onOpenPrices={(instrumentId,date) => setPriceRequest({ kind: 'manual', instrumentId, date, fromValuation: true })}/>
         </View>
-        {screen==='records'&&<Records db={db} savedTransactionId={savedTransactionId} onDismissSave={clearSavedTransaction}
+        {screen==='records'&&<Records db={db} onChanged={changed} onPensionEditing={setPensionEditing} savedTransactionId={savedTransactionId} onDismissSave={clearSavedTransaction}
           onEdit={request=>{clearSavedTransaction();setEdit(request);}}
           priceResult={priceResult} onOpenPrice={request => { setPriceResult(undefined); setPriceRequest(request); }}
           onPricingSettings={() => setPriceSettingsOpen(true)}

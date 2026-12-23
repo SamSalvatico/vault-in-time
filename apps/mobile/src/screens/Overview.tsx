@@ -10,6 +10,8 @@ import { allocationGroups } from '@financial-life/domain/allocation';
 import { today } from '../storage';
 import { confirm, Page, Section, Notice, Field, PrimaryAction, styles, ErrorMessage, EmptyState } from '../components';
 import { canStartGuide, readGuideDraft } from '../guide-draft';
+import { listPensions, pensionPreferences, setPensionPreference } from '@financial-life/data/portable/pensions';
+import { PensionSummary, PensionSwitch } from './Pensions';
 import { historyStart, type HistoryPeriod } from '../overview-data';
 import { AllocationMix, AllocationRows, HistoryChart } from '../OverviewCharts';
 import { PortfolioDetails, type PortfolioActions } from './PortfolioDetails';
@@ -57,14 +59,21 @@ export function Overview({
   const [historyDetailsOpen, setHistoryDetailsOpen] = useState(false);
   const [details, setDetails] = useState<{ exposure?: string } | null>(null);
   const theme = useTheme();
+  const [preferences, setPreferences] = useState(()=>pensionPreferences(db));
+  function toggle(screen: 'overview'|'reports', enabled:boolean){
+    setPensionPreference(db,screen,enabled);
+    setPreferences(previous=>({...previous,[screen]:enabled}));
+  }
   const data = useMemo(() => {
     try {
-      const overview = portfolioOverviewAt(db, date);
-      const from = historyStart(date, period, overview.firstRecordedDate);
-      const points = from ? wealthSeries(db, from, date, { includeCash: true }) : [];
-      return { overview, points };
+      const funds = listPensions(db);
+      const overview = portfolioOverviewAt(db, date, preferences.overview);
+      const analysis = preferences.overview === preferences.reports ? overview : portfolioOverviewAt(db, date, preferences.reports);
+      const from = historyStart(date, period, analysis.firstRecordedDate);
+      const points = from ? wealthSeries(db, from, date, { includeCash: true, includePensions: preferences.reports }) : [];
+      return { overview, analysis, funds, points };
     } catch (error) { return { error: ErrorMessage(error) }; }
-  }, [db, date, period, revision]);
+  }, [db, date, period, revision, preferences]);
   useEffect(() => {
     if (!active || !details) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -132,6 +141,22 @@ export function Overview({
   const continueGuide = draft && <PrimaryAction onPress={onOpenGuide}>{appText("mobileContinueSetup")}</PrimaryAction>;
   if (!data.overview) return <Page>{dateControls}{continueGuide}<Notice error>{data.error}</Notice></Page>;
   const { points, overview: { report, state, firstRecordedDate } } = data;
+  const {funds, analysis} = data;
+  const pensionSummary = funds.length > 0 && <PensionSummary funds={funds} date={date} included={preferences.overview} toggle={v=>toggle("overview",v)}/>;
+  const reportOptions = funds.length > 0 && <Section title={appText("reports")}>
+    <PensionSwitch included={preferences.reports} toggle={v=>toggle("reports",v)}/>
+    {analysis.report.pensions?.map(row=><Text key={row.id}>{row.name} · {formatDate(appLanguage,row.date)} · {money(row.value)}</Text>)}
+  </Section>;
+  const standalone = funds.length > 0 && <>
+    {pensionSummary}
+    {funds.some(f=>!f.closedOn)&&<PrimaryAction onPress={()=>onUpdateValues(date)}>{appText("updateValues")}</PrimaryAction>}
+    {reportOptions}
+    {!!points.length&&<Section title={appText("assetsOverTime")}>
+      <HistoryChart key={date} points={points} detailsOpen/>
+      <AllocationRows groups={allocationGroups(analysis.report,"exposure")} onSelect={exposure=>setDetails({exposure})}/>
+    </Section>}
+  </>;
+  if (state === 'setup' && funds.length) return <Page>{dateControls}{standalone}</Page>;
   if (state === 'setup') {
     const canStart = canStartGuide(db);
     return <Page>
@@ -159,10 +184,12 @@ export function Overview({
         </Button>
         {continueGuide}
       </Section>
+      {standalone}
     </Page>;
   }
   if (details) return <PortfolioDetails key={details.exposure ?? 'all'} report={report} syncBlocked={syncBlocked} exposure={details.exposure} onClearFilter={() => setDetails({})} onBack={() => setDetails(null)} {...actions} />;
   const groups = allocationGroups(report, 'exposure');
+  const reportGroups = allocationGroups(analysis.report, 'exposure');
   const incomplete = state === 'incomplete';
   const periodLabel = (option: typeof historyPeriods[number], unitDisplay: 'short' | 'long') => option.value === 'All'
     ? appText(unitDisplay === 'short' ? 'allHistory' : 'allRecordedHistory')
@@ -195,6 +222,8 @@ export function Overview({
         <PrimaryAction onPress={() => onUpdateValues(report.date)} style={{ marginLeft: 'auto' }}>{appText("updateValues")}</PrimaryAction>
       </View>
     </View>
+    {pensionSummary}
+    {reportOptions}
     {points.length > 0 && <View style={[styles.panel, { padding: space('4'), gap: space('2'), backgroundColor: theme.colors.surface,
       borderWidth: 1, borderColor: theme.colors.outlineVariant }]}>
       <View style={[styles.row, { justifyContent: 'space-between' }]}>
@@ -223,8 +252,8 @@ export function Overview({
     </View>
     <Button mode="outlined" icon="format-list-bulleted" onPress={() => setDetails({})} contentStyle={{ minHeight: 48 }}>{appText("portfolioDetails")}</Button>
     <Notice>{appText("valuesUseObservationsDatedOnOrBeforeDate", { date: formatDate(appLanguage, date) })}</Notice>
-    {groups.length > 0 && <Section title={appText("allocationByExposure")}>
-      <AllocationRows groups={groups} onSelect={exposure => setDetails({ exposure })} />
+    {reportGroups.length > 0 && <Section title={appText("allocationByExposure")}>
+      <AllocationRows groups={reportGroups} onSelect={exposure => setDetails({ exposure })} />
     </Section>}
   </Page>;
 }

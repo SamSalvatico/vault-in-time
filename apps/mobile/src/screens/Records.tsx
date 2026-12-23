@@ -15,15 +15,17 @@ import type { Form } from '../forms';
 import { WalkthroughHighlight } from '../WalkthroughUI';
 import { signal, space } from '../theme';
 import { PriceHistory, type PriceRequest, type PriceResult } from './Prices';
+import { Pensions } from './Pensions';
 const recordTypes = {
   accounts: { label: 'Accounts', icon: 'bank-outline' },
   instruments: { label: 'Instruments', icon: 'chart-bar' },
   cash: { label: 'Cash', icon: 'wallet-outline' },
   transactions: { label: 'Transactions', icon: 'swap-horizontal' },
+  pensions: { label: 'Pension funds', icon: 'piggy-bank-outline' },
   prices: { label: 'Prices', icon: 'tag-outline' },
 } as const;
 type RecordTab = keyof typeof recordTypes;
-export type Editable = Exclude<RecordTab,'prices'>;
+export type Editable = Exclude<RecordTab,'prices'|'pensions'>;
 export type EditRequest={kind:Editable;row?:RecordMap[Editable];prefill?:Form};
 const typeKeys = Object.keys(recordTypes) as RecordTab[];
 const emptyCopy = {
@@ -41,8 +43,10 @@ type GuidedRecords = {
   onSelect: (selection: { kind: 'accounts'; row: Account } | { kind: 'instruments'; row: Instrument }) => void;
 };
 
-export function Records({ db, onEdit, savedTransactionId, onDismissSave, guide, priceResult, onOpenPrice, onPricingSettings }: {
+export function Records({ db, onChanged, onPensionEditing, onEdit, savedTransactionId, onDismissSave, guide, priceResult, onOpenPrice, onPricingSettings }: {
   db: Database;
+  onChanged: () => void;
+  onPensionEditing: (editing:boolean)=>void;
   onEdit: (request: EditRequest) => void;
   savedTransactionId?: string;
   onDismissSave: () => void;
@@ -248,7 +252,8 @@ export function Records({ db, onEdit, savedTransactionId, onDismissSave, guide, 
       </View>)}
       </View>}
     </View>
-    {kind === 'prices' ? <PriceHistory db={db} result={priceResult} onOpen={onOpenPrice}
+    {kind === 'pensions' ? <Pensions db={db} onChanged={onChanged} onEditing={onPensionEditing} readOnly={readOnly}
+      onNavigate={()=>scroll.current?.scrollTo({y:0,animated:false})}/> : kind === 'prices' ? <PriceHistory db={db} result={priceResult} onOpen={onOpenPrice}
       onPricingSettings={onPricingSettings} onOpenInstruments={() => changeSection('instruments')} /> : recordContents(kind)}
   </Page>;
 }
