@@ -134,8 +134,15 @@ A named retirement savings plan in which the **Dataset owner** tracks their own 
 The cumulative amount paid into one **Pension fund** through a given date. It includes personal payments, employer payments, and any severance pay (TFR) paid into the fund.
 _Avoid_: Personal contributions
 
+**Total pension withdrawals**:
+The cumulative amount withdrawn from one **Pension fund** through a given date.
+
 **Pension fund snapshot**:
-The **Total pension contributions** and the value of the **Dataset owner**’s savings in one **Pension fund** on the same date.
+The value of the owner's savings in one **Pension fund**, **Total pension contributions**, and **Total pension withdrawals** as of the same date.
+
+**Pension difference**:
+The fund value plus **Total pension withdrawals** minus **Total pension contributions**. The percentage expresses this difference as a share of **Total pension contributions**.
+_Avoid_: Annualized return, money-weighted return
 
 **Holding**:
 An amount of a particular investment owned in a particular broker account.
