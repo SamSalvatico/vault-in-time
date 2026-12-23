@@ -141,7 +141,7 @@ The cumulative amount withdrawn from one **Pension fund** through a given date.
 The value of the owner's savings in one **Pension fund**, **Total pension contributions**, and **Total pension withdrawals** as of the same date.
 
 **Pension difference**:
-The fund value plus **Total pension withdrawals** minus **Total pension contributions**. The percentage expresses this difference as a share of **Total pension contributions**.
+The fund value plus **Total pension withdrawals** minus **Total pension contributions**. The percentage expresses this difference as a share of **Total pension contributions** when that amount is positive.
 _Avoid_: Annualized return, money-weighted return
 
 **Holding**:
