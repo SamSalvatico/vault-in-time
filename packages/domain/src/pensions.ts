@@ -1,3 +1,5 @@
+import { DomainError } from "./contracts.ts";
+import { parseDate, parseDecimal } from "./input.ts";
 import { Decimal } from "./finance.ts";
 export type Amounts = {
   contributions: string;
@@ -45,8 +47,6 @@ export function pensionsAt(funds: PensionFund[], date: string) {
   };
   return { ...amounts, ...pensionDifference(amounts), rows };
 }
-import { DomainError } from "./contracts.ts";
-import { parseDate, parseDecimal } from "./input.ts";
 export function pensionDraft(fund: PensionFund, date: string) {
   const previous = fund.snapshots.findLast((s) => s.date < date);
   return {
@@ -71,7 +71,7 @@ export type PensionChange =
   | { kind: "delete"; date: string }
   | {
       kind: "save";
-      snapshot: PensionSnapshot;
+      snapshot: Omit<PensionSnapshot, "withdrawals"> & { withdrawals?: string };
       original?: string;
       confirmed?: boolean;
     };
@@ -134,7 +134,7 @@ export function changePension(
     value: amount(snapshot.value),
     contributions: amount(snapshot.contributions),
     withdrawals: amount(
-      snapshot.withdrawals.trim() || previous?.withdrawals || "0",
+      snapshot.withdrawals?.trim() || previous?.withdrawals || "0",
     ),
   };
   if (

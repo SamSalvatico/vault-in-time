@@ -48,7 +48,7 @@ export default async function routes(
               snapshot: {
                 type: "object",
                 additionalProperties: false,
-                required: ["date", "contributions", "withdrawals", "value"],
+                required: ["date", "contributions", "value"],
                 properties: {
                   date: text,
                   contributions: text,

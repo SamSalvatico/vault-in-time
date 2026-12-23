@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures.ts";
 import { openApp, seed, unlockApp } from "./helpers.ts";
 
 const destinations = ["Overview", "Reports", "Records", "Settings"];
-const recordSections = ["Transactions", "Cash snapshots", "Prices", "Opening positions", "Investment income", "Accounts", "Instruments"];
+const recordSections = ["Transactions", "Cash snapshots", "Prices", "Opening positions", "Investment income", "Accounts", "Instruments", "Pension funds"];
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
   test(`navigation and the icon-only lock work by keyboard at ${viewport.width}px`, async ({ page }) => {

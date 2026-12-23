@@ -11,6 +11,7 @@ import { Entry, type EntryState } from "./Entry.tsx";
 import { Accounts, Instruments } from "./Metadata.tsx";
 import { Planning } from "./Planning.tsx";
 import { Overview, type OverviewEntry } from "./Overview.tsx";
+import { Pensions } from "./Pensions.tsx";
 import { UpdateValues } from "./UpdateValues.tsx";
 const Reports = lazy(() =>
   import("./Reports.tsx").then((module) => ({ default: module.Reports })),
@@ -34,7 +35,7 @@ import { SharedTaxRules } from "./SharedTaxRules.tsx";
 import { appUnlock } from './app-unlock.ts';
 type ReferenceView = "instrument-guide" | "shared-tax-rules";
 type ReferenceOrigin = "instruments" | "settings";
-type View = EntryKind | ReferenceView | 'overview' | 'review' | 'calendar' | 'income' | 'reports' | 'accounts' | 'instruments' | 'import' | 'eodhd' | 'openingPositions' | 'planning' | 'settings' | 'sync';
+type View = "pensions" | EntryKind | ReferenceView | 'overview' | 'review' | 'calendar' | 'income' | 'reports' | 'accounts' | 'instruments' | 'import' | 'eodhd' | 'openingPositions' | 'planning' | 'settings' | 'sync';
 const navigation = [
   { view: "overview", label: "overview", icon: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM4 9h16M10 9v11" },
   { view: "reports", label: "reports", icon: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM8 16v-3m4 3v-6m4 6V7" },
@@ -43,7 +44,7 @@ const navigation = [
 ] as const;
 const recordSections = [
   ["transactions", "transactions"], ["cash", "cashSnapshots"], ["prices", "prices"],
-  ["openingPositions", "openingPositions"], ["income", "investmentIncome"], ["accounts", "accounts"], ["instruments", "instruments"],
+  ["openingPositions", "openingPositions"], ["income", "investmentIncome"], ["accounts", "accounts"], ["instruments", "instruments"], ["pensions", "pensionFunds"],
 ] as const;
 const reportSections = [["reports", "reportAnalysis"], ["calendar", "bondCalendar"], ["planning", "planning"], ["review", "monthlyReview"]] as const;
 const settingsSections = [["settings", "settingsHome"], ["sync", "sync"]] as const;
@@ -548,6 +549,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
               }} />
               : view === "instrument-guide" ? <InstrumentGuide fromForm={referenceOrigin === "instruments"} onBack={closeReference} />
               : view === "shared-tax-rules" ? <SharedTaxRules fromForm={referenceOrigin === "instruments"} onBack={closeReference} />
+              : view === "pensions" ? <Pensions revision={revision} onChanged={changed} onPendingChange={setPending}/>
               : view === "review" || view === "calendar" ? null : view === "income" ? <Income accounts={accounts} instruments={instruments} revision={revision} onSaved={changed} onPendingChange={setPending}/> : view === "accounts" || view === "instruments" || view === "openingPositions" || view === "import" || view === "eodhd" ? null : view === "reports" ? (
               <Suspense fallback={<p role="status" className="loading">{appText("loadingReports")}</p>}>
                 <Reports accounts={accounts} revision={revision} />

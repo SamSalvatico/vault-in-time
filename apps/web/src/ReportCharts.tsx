@@ -91,6 +91,7 @@ export function HistoryChart({ series, onSelect }: {
             <strong><time dateTime={point.date}>{displayDate(point.date)}</time></strong>
             <p>{appText("totalValue1", { value1: money(point.total) })}</p>
             <p>{appText("investmentsValue1", { value1: money(point.investmentValue) })}</p>
+            {point.pensionValue !== undefined && <p>{appText("pensionFunds")} · {money(point.pensionValue)}</p>}
             <p>{appText("cashValue1", { value1: money(point.cashValue) })}</p>
             {point.sources.map(source => <small key={source.component}>{source.component}: {source.date ? <time dateTime={source.date}>{displayDate(source.date)}</time> : appText("missing")}</small>)}
           </div> : null;
@@ -149,7 +150,7 @@ export function AllocationReport({ report }: { report: HoldingsReport }) {
   const { language: appLanguage, t: appText } = useAppLanguage();
   const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value);
   const formatNumber = (value: string | number | null | undefined) => formatDecimal(appLanguage, value);
-  const groups = allocationGroups(report, "exposure");
+  const groups = allocationGroups(report, "exposure").map(group => group.id === "pensions" ? { ...group, label: appText("pensionFunds") } : group);
   const definition = allocationTable(groups);
   const view = useTableView(definition, groups);
   const percentages = groups.length > 0 && groups.every(group => group.percentage !== null);

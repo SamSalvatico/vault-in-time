@@ -248,3 +248,42 @@ test("opt in separately per device and include only remaining balances in histor
     db.close();
   }
 });
+import Database from "better-sqlite3";
+import { migrations } from "@financial-life/data/migrations";
+import { migrate } from "@financial-life/data/node/db";
+
+test("upgrade a cash-only v17 vault and count opted-in pension balances once", () => {
+  const db = new Database(":memory:");
+  try {
+    migrate(
+      db,
+      migrations.filter((m) => m.version <= 17),
+    );
+    db.exec(
+      "INSERT INTO accounts(id,name,institution,kind) VALUES('a','Cash','Bank','bank'); INSERT INTO cash_snapshots VALUES('a','2025-01-01','50000')",
+    );
+    migrate(db);
+    assert.deepEqual(listPensions(db), []);
+    for (const value of ["18000", "5500"]) {
+      const { id } = savePension(db, { kind: "fund", name: value });
+      savePension(db, {
+        id,
+        kind: "save",
+        snapshot: { date: today, value, contributions: "0" },
+      });
+    }
+    assert.equal(portfolioOverviewAt(db, today).report.total, "50000");
+    const report = portfolioOverviewAt(db, today, true).report;
+    assert.equal(report.total, "73500");
+    assert.equal(report.cashValue, "50000");
+    assert.equal(report.pensionValue, "23500");
+    assert.equal(report.unrealizedProfitLoss, "0");
+    assert.equal(report.investmentValue, "0");
+    assert.equal(
+      portfolioOverviewAt(db, first.date, true).report.total,
+      "50000",
+    );
+  } finally {
+    db.close();
+  }
+});

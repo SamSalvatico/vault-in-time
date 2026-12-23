@@ -12,6 +12,7 @@ import { DateInput } from "./DateInput.tsx";
 import { BrokerImportSummary, type BrokerImportReceipt } from "./BrokerImport.tsx";
 import { reportRange } from "./report-data.ts";
 import "./overview-redesign.css";
+import { PensionSummary, usePensions } from "./Pensions.tsx";
 
 const HistoryChart = lazy(() => import("./ReportCharts.tsx").then(module => ({ default: module.HistoryChart })));
 const today = () => reportRange("month", new Date()).to;
@@ -46,7 +47,7 @@ export function Overview({
   onEntry: (entry: OverviewEntry) => void;
   onRestoreBackup: () => void;
   onConnectDevice: () => void;
-  onOpen: (view: EntryKind | "reports") => void;
+  onOpen: (view: EntryKind | "reports" | "pensions") => void;
 }) {
   const { language: appLanguage, t: appText } = useAppLanguage();
   const money = (value: string | number | null | undefined) => formatMoney(appLanguage, value);
@@ -55,6 +56,8 @@ export function Overview({
   const [dateError, setDateError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [retry, setRetry] = useState(0);
+  const pension = usePensions(revision);
+  const included = pension.preferences?.overview ?? false;
   const [setupOpen, setSetupOpen] = useState(false);
   const [showAllCash, setShowAllCash] = useState(false);
   const [showAllInvestments, setShowAllInvestments] = useState(false);
@@ -89,12 +92,12 @@ export function Overview({
       return;
     }
     const controller = new AbortController();
-    const query = new URLSearchParams({ date });
+    const query = new URLSearchParams({ date, includePensions: String(included) });
     request<PortfolioOverview>("/api/reports/overview?" + query, { signal: controller.signal })
       .then(value => { if (!controller.signal.aborted) setResult(value); })
       .catch(error => { if (!controller.signal.aborted) setLoadError(error.message); });
     return () => controller.abort();
-  }, [active, date, revision, retry]);
+  }, [active, date, revision, retry, included]);
 
   function applyDate(value: string) {
     if (value !== date) {
@@ -148,7 +151,7 @@ export function Overview({
             aria-invalid={!!dateError} aria-describedby={dateError ? "overview-date-error" : undefined} />
         </label>
         <button type="submit">{appText("updateValuation")}</button>
-        {hasValuation && <button type="button" className="primary" onClick={() => onUpdateValues(report)}>{appText("updateValues")}</button>}
+        {report && (hasValuation || pension.funds.some(f => !f.closedOn)) && <button type="button" className="primary" onClick={() => onUpdateValues(report)}>{appText("updateValues")}</button>}
       </form>
     </header>
     {importReceipt && <section className="overview-panel overview-import-result" aria-labelledby="overview-import-result">
@@ -208,7 +211,7 @@ export function Overview({
               <p>{appText("updateMissingCount", { count: valuationUpdateGroups(report).missingCount })}</p>
               {usesEarlierInputs && <p className="overview-incomplete">{appText("overviewEarlierInputs")}</p>}
             </div>
-            <OverviewHistory key={report.date + "/" + revision} date={report.date} firstRecordedDate={firstRecordedDate} />
+            <OverviewHistory included={included} key={report.date + "/" + revision} date={report.date} firstRecordedDate={firstRecordedDate} />
           </div>
           <OverviewAllocation report={report} />
         </div>
@@ -279,6 +282,13 @@ export function Overview({
           </section>
         </div>
       </section>}
+    {pension.error}
+    {!!pension.funds.length && <section className="pension-panel">
+      <PensionSummary funds={pension.funds} date={date} included={included}/>
+      <div className="report-shortcuts">{pension.toggle("overview")}
+        <button type="button" onClick={()=>onOpen("pensions")}>{appText("pensionFunds")}</button>
+      </div>
+    </section>}
     {draftEntries.length > 0 && <div className="report-shortcuts overview-actions">
       {draftEntries.map(entry => {
         const label = entry.kind === "transactions" ? "transaction" : entry.kind === "cash" ? "cash snapshot" : "price";
@@ -360,7 +370,7 @@ function OverviewAllocation({ report }: { report: HoldingsReport }) {
   </section>;
 }
 
-function OverviewHistory({ date, firstRecordedDate }: { date: string; firstRecordedDate?: string | null }) {
+function OverviewHistory({ date, firstRecordedDate, included }: { included: boolean; date: string; firstRecordedDate?: string | null }) {
   const { t: appText } = useAppLanguage();
   const [series, setSeries] = useState<WealthPoint[]>();
   const [error, setError] = useState("");
@@ -371,12 +381,12 @@ function OverviewHistory({ date, firstRecordedDate }: { date: string; firstRecor
     recent.setUTCDate(recent.getUTCDate() - 90);
     const cutoff = recent.toISOString().slice(0, 10);
     const from = cutoff > firstRecordedDate ? cutoff : firstRecordedDate;
-    const query = new URLSearchParams({ from, to: date });
+    const query = new URLSearchParams({ from, to: date, includePensions: String(included) });
     request<WealthPoint[]>("/api/reports/wealth?" + query, { signal: controller.signal })
       .then(points => { if (!controller.signal.aborted) setSeries(points); })
       .catch(error => { if (!controller.signal.aborted) setError(error.message); });
     return () => controller.abort();
-  }, [date, firstRecordedDate]);
+  }, [date, firstRecordedDate, included]);
 
   const from = series?.[0]?.date;
   const to = series?.at(-1)?.date;
