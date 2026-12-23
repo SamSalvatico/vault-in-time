@@ -113,6 +113,8 @@ export function changePension(
           kind: "save",
           snapshot,
           original: last.date === date ? date : undefined,
+          // Closing only adds to the latest totals, even after an accepted correction.
+          confirmed: true,
         },
         today,
       ),
@@ -145,8 +147,13 @@ export function changePension(
   )
     invalid("pensionClosed", "Reopen the fund first");
   if (change.confirmed !== true) {
+    const existing =
+      original === date
+        ? fund.snapshots.find((s) => s.date === date)
+        : undefined;
     for (const field of ["contributions", "withdrawals"] as const) {
       const n = new Decimal(row[field]);
+      if (existing && n.eq(existing[field])) continue;
       if ((previous && n.lt(previous[field])) || (next && n.gt(next[field])))
         invalid(
           "pensionDecrease",

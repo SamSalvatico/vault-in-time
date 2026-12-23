@@ -1,9 +1,46 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  pensionsAt,
+  changePension,
+  pensionDraft,
   pensionDifference,
   type PensionFund,
 } from "@financial-life/domain/pensions";
+import { validateTargets } from "@financial-life/domain/planning";
+import { openDatabase, migrate } from "@financial-life/data/node/db";
+import {
+  createBackup,
+  previewRestore,
+  restoreBackup,
+  checksum,
+} from "@financial-life/data/node/backups";
+import {
+  pensionPreferences,
+  setPensionPreference,
+  listPensions,
+  savePension,
+} from "@financial-life/data/portable/pensions";
+import {
+  initializeReplica,
+  enrollReplica,
+  freezeChanges,
+} from "../packages/sync/src/local.ts";
+import {
+  realizedProfitLoss,
+  wealthSeries,
+  portfolioOverviewAt,
+  historyRange,
+  holdingsAt,
+} from "@financial-life/data/portable/reports";
+import { allocationGroups } from "@financial-life/domain/allocation";
+import Database from "better-sqlite3";
+import { migrations } from "@financial-life/data/migrations";
+import { investmentReturns } from "@financial-life/data/portable/returns";
+import {
+  contributionPlan,
+  savePlanningConfiguration,
+} from "@financial-life/data/portable/planning";
 
 const first = {
   date: "2025-01-01",
@@ -29,7 +66,6 @@ test("withdrawals affect the difference but never increase assets", () => {
     percentage: null,
   });
 });
-import { pensionsAt } from "@financial-life/domain/pensions";
 test("carry forward only known balances, sum before dividing and exclude closures from their date", () => {
   const closed = {
     ...fund,
@@ -61,7 +97,6 @@ test("carry forward only known balances, sum before dividing and exclude closure
   assert.equal(march.rows[0].snapshot.date, first.date);
   assert.equal(pensionsAt(funds, "2025-04-01").contributions, "10000");
 });
-import { changePension, pensionDraft } from "@financial-life/domain/pensions";
 const today = "2025-05-01";
 test("snapshot defaults come from strictly earlier dates and corrections check both neighbors", () => {
   const later = { ...first, date: today, contributions: "25000" };
@@ -131,22 +166,6 @@ test("close adds only the final withdrawal once, protects the closing entry and 
     1,
   );
 });
-import { openDatabase } from "@financial-life/data/node/db";
-import {
-  createBackup,
-  previewRestore,
-  restoreBackup,
-  checksum,
-} from "@financial-life/data/node/backups";
-import {
-  listPensions,
-  savePension,
-} from "@financial-life/data/portable/pensions";
-import {
-  initializeReplica,
-  enrollReplica,
-  freezeChanges,
-} from "../packages/sync/src/local.ts";
 test("pension changes sync, round trip and default to empty in legacy backups", () => {
   const db = openDatabase(":memory:"),
     target = openDatabase(":memory:"),
@@ -193,17 +212,6 @@ test("pension changes sync, round trip and default to empty in legacy backups", 
     target.close();
   }
 });
-import {
-  wealthSeries,
-  portfolioOverviewAt,
-  historyRange,
-  holdingsAt,
-} from "@financial-life/data/portable/reports";
-import { allocationGroups } from "@financial-life/domain/allocation";
-import {
-  pensionPreferences,
-  setPensionPreference,
-} from "@financial-life/data/portable/pensions";
 test("opt in separately per device and include only remaining balances in history and allocation", () => {
   const db = openDatabase(":memory:");
   try {
@@ -248,9 +256,6 @@ test("opt in separately per device and include only remaining balances in histor
     db.close();
   }
 });
-import Database from "better-sqlite3";
-import { migrations } from "@financial-life/data/migrations";
-import { migrate } from "@financial-life/data/node/db";
 
 test("upgrade a cash-only v17 vault and count opted-in pension balances once", () => {
   const db = new Database(":memory:");
@@ -283,6 +288,60 @@ test("upgrade a cash-only v17 vault and count opted-in pension balances once", (
       portfolioOverviewAt(db, first.date, true).report.total,
       "50000",
     );
+  } finally {
+    db.close();
+  }
+});
+test("a confirmed cumulative correction does not prevent same-day closure or value-only changes", () => {
+  const corrected = { ...first, date: today, contributions: "18000" };
+  const current = changePension(
+    fund,
+    { kind: "save", snapshot: corrected, confirmed: true },
+    today,
+  );
+  const valueOnly = changePension(
+    current,
+    {
+      kind: "save",
+      snapshot: { ...corrected, value: "17000" },
+      original: today,
+    },
+    today,
+  );
+  const closed = changePension(
+    valueOnly,
+    { kind: "close", date: today, finalWithdrawal: "17000" },
+    today,
+  );
+  assert.equal(closed.snapshots.at(-1)?.withdrawals, "22000");
+});
+
+test("opted-in pensions leave returns, profit and contribution plans unchanged", () => {
+  const db = openDatabase(":memory:");
+  try {
+    db.exec(`INSERT INTO accounts(id,name,institution,kind) VALUES('a','Broker','Bank','broker');
+ INSERT INTO instruments(id,name,asset_type,quotation,exposure) VALUES('i','ETF','etf','per-unit','equity');
+ INSERT INTO transactions(id,account_id,instrument_id,date,within_day_order,action,quantity,quote,fee) VALUES('b','a','i','2025-01-01',1,'buy','2','100','0'),('s','a','i','2025-02-01',1,'sell','1','105','0');
+ INSERT INTO prices(instrument_id,date,quote) VALUES('i','2025-04-30','120');`);
+    savePlanningConfiguration(db, {
+      accountIds: ["a"],
+      targets: validateTargets({ equity: "100" }),
+    });
+    const filter = { includePensions: true, includeCash: false };
+    const metrics = () => ({
+      returns: investmentReturns(db, first.date, today, filter),
+      realized: realizedProfitLoss(db, first.date, today, filter),
+      plan: contributionPlan(db, today, "50"),
+      unrealized: holdingsAt(db, today, filter).unrealizedProfitLoss,
+    });
+    const before = metrics();
+    assert.equal(before.unrealized, "20");
+    assert.equal(before.realized.total.profitLoss, "5");
+    assert.equal(before.plan.currentTotal, "120");
+    const { id } = savePension(db, { kind: "fund", name: "Plan" });
+    savePension(db, { id, kind: "save", snapshot: first });
+    assert.deepEqual(metrics(), before);
+    assert.equal(holdingsAt(db, today, filter).total, "18120");
   } finally {
     db.close();
   }

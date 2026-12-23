@@ -57,11 +57,15 @@ export function usePensions(revision: number) {
       <label className="checkbox">
         <input
           type="checkbox"
-          checked={pending ? !data.preferences[screen] : data.preferences[screen]}
+          checked={data.preferences[screen]}
           disabled={pending}
           onChange={async (event) => {
             const enabled = event.target.checked;
             setPending(true);
+            setData({
+              ...data,
+              preferences: { ...data.preferences, [screen]: enabled },
+            });
             try {
               await write(
                 "/api/preferences/pensions",
@@ -77,6 +81,7 @@ export function usePensions(revision: number) {
               );
               setFailed(false);
             } catch {
+              setData(data);
               setFailed(true);
             } finally {
               setPending(false);
@@ -217,14 +222,16 @@ type Props = {
   onChanged: () => void;
   onPendingChange: (pending: boolean) => void;
   updateDate?: string;
+  emptyUpdates?: boolean;
 };
 export function Pensions({
   revision,
   onChanged,
   onPendingChange,
   updateDate,
+  emptyUpdates,
 }: Props) {
-  const { funds, error } = usePensions(revision);
+  const { funds, error, preferences } = usePensions(revision);
   const { t, day, money, delta, language } = useFigures();
   const readOnly = useFinancialReadOnly();
   const [id, select] = useState<string>();
@@ -271,7 +278,11 @@ export function Pensions({
     (s) => s.date < chosen && s.date !== editor?.original,
   );
   const combined = pensionsAt(funds, date);
-  if (updateDate && !list.length) return error;
+  if (updateDate && !list.length)
+    return (
+      error ??
+      (preferences && emptyUpdates ? <p>{t("updateAllCurrent")}</p> : null)
+    );
   return (
     <section className="pension-page">
       {updateDate ? (
@@ -486,7 +497,13 @@ export function Pensions({
                         "pensionDifference",
                       ] as const
                     ).map((key) => (
-                      <th key={key}>{t(key)}</th>
+                      <th
+                        key={key}
+                        scope="col"
+                        className={key === "date" ? undefined : "numeric"}
+                      >
+                        {t(key)}
+                      </th>
                     ))}
                     <th />
                   </tr>
@@ -498,10 +515,10 @@ export function Pensions({
                     .map((s) => (
                       <tr key={s.date}>
                         <th scope="row">{day(s.date)}</th>
-                        <td>{money(s.contributions)}</td>
-                        <td>{money(s.value)}</td>
-                        <td>{money(s.withdrawals)}</td>
-                        <td>{delta(s)}</td>
+                        <td className="numeric">{money(s.contributions)}</td>
+                        <td className="numeric">{money(s.value)}</td>
+                        <td className="numeric">{money(s.withdrawals)}</td>
+                        <td className="numeric">{delta(s)}</td>
                         <td>
                           <button
                             disabled={readOnly}
