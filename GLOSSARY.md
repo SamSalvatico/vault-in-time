@@ -1,6 +1,6 @@
 # Personal Financial Assets
 
-The financial assets tracked by one person across banks and brokers, including their historical values and the profit or loss on investment holdings.
+The financial assets tracked by one person across banks, brokers, and pension providers, including historical values and the profit or loss on investment holdings.
 
 ## Language
 
@@ -124,8 +124,18 @@ _Avoid_: Recovery secret, Sync PIN, device approval code
 The face amount of an investment used as its holding quantity when prices are quoted as a percentage of that amount.
 
 **Tracked financial assets**:
-The combined value of the investment holdings and cash balances included in this tracker. This scope excludes property, debts, pensions, and physical valuables.
+The combined value of investment holdings and cash balances, plus **Pension fund** values only when the **Dataset owner** opts in. This scope excludes property, debts, and physical valuables.
 _Avoid_: Net worth, heritage
+
+**Pension fund**:
+A named retirement savings plan in which the **Dataset owner** tracks their own balance and contribution history.
+
+**Total pension contributions**:
+The cumulative amount paid into one **Pension fund** through a given date. It includes personal payments, employer payments, and any severance pay (TFR) paid into the fund.
+_Avoid_: Personal contributions
+
+**Pension fund snapshot**:
+The **Total pension contributions** and the value of the **Dataset owner**’s savings in one **Pension fund** on the same date.
 
 **Holding**:
 An amount of a particular investment owned in a particular broker account.
