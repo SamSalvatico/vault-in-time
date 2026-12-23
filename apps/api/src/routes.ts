@@ -14,7 +14,7 @@ export function reportQuery(url: string): { params: URLSearchParams; filter: Rep
   const assetTypes = array("assetTypes");
   if (assetTypes.some(value => !supportedAssetTypes.includes(value as AssetType))) throw new DomainError("Unknown asset type");
   if (params.has("includeCash") && !["true", "false"].includes(params.get("includeCash")!)) throw new DomainError("includeCash must be true or false");
-  return { params, filter: { accountIds: array("accountIds"), assetTypes: assetTypes as AssetType[], includeCash: params.get("includeCash") !== "false" } };
+  return { params, filter: { includePensions: params.get("includePensions") === "true", accountIds: array("accountIds"), assetTypes: assetTypes as AssetType[], includeCash: params.get("includeCash") !== "false" } };
 }
 
 export function collectionRoutes(app: FastifyInstance, db: Database.Database, kind: Exclude<Collection, "openingPositions">) {

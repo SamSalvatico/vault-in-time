@@ -122,7 +122,7 @@ export async function nativeSyncChecks(log: (line: string) => void) {
       throw new Error("Empty native phone requested replacement");
     equal(await phone.revealSyncCode(), { code });
     equal(backups.createBackup(right, config).data, {
-      ...fixture.backup.data, opening_positions: [], broker_import_formats: [],
+      ...fixture.backup.data, pension_funds: [], pension_snapshots: [], opening_positions: [], broker_import_formats: [],
     });
     equal(
       holdingsAt(right, "2026-10-31", { includeCash: true }),

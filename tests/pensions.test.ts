@@ -131,3 +131,120 @@ test("close adds only the final withdrawal once, protects the closing entry and 
     1,
   );
 });
+import { openDatabase } from "@financial-life/data/node/db";
+import {
+  createBackup,
+  previewRestore,
+  restoreBackup,
+  checksum,
+} from "@financial-life/data/node/backups";
+import {
+  listPensions,
+  savePension,
+} from "@financial-life/data/portable/pensions";
+import {
+  initializeReplica,
+  enrollReplica,
+  freezeChanges,
+} from "../packages/sync/src/local.ts";
+test("pension changes sync, round trip and default to empty in legacy backups", () => {
+  const db = openDatabase(":memory:"),
+    target = openDatabase(":memory:"),
+    config = { staleDays: 7, priceDateGapDays: 7 };
+  try {
+    initializeReplica(db);
+    enrollReplica(
+      db,
+      { datasetId: "p", generationId: "g" },
+      createBackup(db, config),
+    );
+    assert.throws(() => savePension(db, { kind: "fund", name: " " }));
+    const { id } = savePension(db, { kind: "fund", name: " A " });
+    savePension(db, { kind: "save", id, snapshot: first });
+    savePension(db, {
+      kind: "close",
+      id,
+      date: today,
+      finalWithdrawal: "18000",
+    });
+    const backup = createBackup(db, config);
+    const changes = JSON.stringify(freezeChanges(db));
+    assert.match(changes, /pension_snapshots/);
+    assert.match(changes, /pension_funds/);
+    const preview = previewRestore(target, backup, config);
+    restoreBackup(target, backup, config, preview.token, "round-trip");
+    assert.deepEqual(listPensions(target), listPensions(db));
+    backup.data.pension_snapshots.pop();
+    backup.checksum = checksum(backup);
+    assert.throws(() => previewRestore(target, backup, config));
+    delete backup.data.pension_funds;
+    delete backup.data.pension_snapshots;
+    backup.checksum = checksum(backup);
+    restoreBackup(
+      target,
+      backup,
+      config,
+      previewRestore(target, backup, config).token,
+      "legacy",
+    );
+    assert.deepEqual(listPensions(target), []);
+  } finally {
+    db.close();
+    target.close();
+  }
+});
+import {
+  wealthSeries,
+  portfolioOverviewAt,
+  historyRange,
+  holdingsAt,
+} from "@financial-life/data/portable/reports";
+import { allocationGroups } from "@financial-life/domain/allocation";
+import {
+  pensionPreferences,
+  setPensionPreference,
+} from "@financial-life/data/portable/pensions";
+test("opt in separately per device and include only remaining balances in history and allocation", () => {
+  const db = openDatabase(":memory:");
+  try {
+    assert.deepEqual(pensionPreferences(db), {
+      overview: false,
+      reports: false,
+    });
+    setPensionPreference(db, "reports", true);
+    const { id } = savePension(db, { kind: "fund", name: "A" });
+    savePension(db, { kind: "save", id, snapshot: first });
+    savePension(db, {
+      kind: "close",
+      id,
+      date: today,
+      finalWithdrawal: "18000",
+    });
+    assert.equal(portfolioOverviewAt(db, first.date).report.total, null);
+    assert.equal(
+      portfolioOverviewAt(db, first.date, true).report.total,
+      "18000",
+    );
+    const filter = { includeCash: true, includePensions: true };
+    assert.equal(historyRange(db, filter).from, first.date);
+    const report = holdingsAt(db, "2025-03-01", filter);
+    assert.equal(report.pensions?.[0].date, first.date);
+    assert.equal(allocationGroups(report, "exposure")[0].percentage, "100");
+    assert.equal(report.investmentValue, "0");
+    assert.deepEqual(
+      wealthSeries(db, "2025-04-30", today, filter).map((p) => p.total),
+      ["18000", "0"],
+    );
+    assert.deepEqual(pensionPreferences(db), {
+      overview: false,
+      reports: true,
+    });
+    assert.equal(
+      createBackup(db, { staleDays: 7, priceDateGapDays: 7 }).data
+        .pension_preferences,
+      undefined,
+    );
+  } finally {
+    db.close();
+  }
+});

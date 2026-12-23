@@ -67,5 +67,9 @@ export const migrations = [
   {
     "version": 17,
     "sql": "CREATE TABLE broker_import_formats (\n id TEXT PRIMARY KEY,\n name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 100),\n format TEXT NOT NULL CHECK(json_valid(format))\n) STRICT;\n"
+  },
+  {
+    "version": 18,
+    "sql": "CREATE TABLE pension_funds (\n id TEXT PRIMARY KEY,\n name TEXT NOT NULL CHECK(length(trim(name)) > 0),\n provider TEXT NOT NULL,\n notes TEXT NOT NULL,\n closed_on TEXT\n) STRICT;\nCREATE TABLE pension_snapshots (\n fund_id TEXT NOT NULL REFERENCES pension_funds(id),\n date TEXT NOT NULL,\n contributions TEXT NOT NULL,\n value TEXT NOT NULL,\n withdrawals TEXT NOT NULL,\n PRIMARY KEY(fund_id,date)\n) STRICT;\n-- Local display options never enter the portable dataset.\nCREATE TABLE pension_preferences (\n screen TEXT PRIMARY KEY CHECK(screen IN ('overview','reports')),\n enabled INTEGER NOT NULL CHECK(enabled IN (0,1))\n) STRICT;\n"
   }
 ] as const;

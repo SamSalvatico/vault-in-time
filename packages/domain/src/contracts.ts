@@ -128,6 +128,7 @@ export class DomainError extends Error {
   }
 }
 export type ReportFilter = {
+  includePensions?: boolean;
   accountIds?: string[];
   assetTypes?: AssetType[];
   includeCash: boolean;
@@ -158,6 +159,8 @@ export type CashValuation = {
   calculated?: boolean;
 };
 export type WealthPoint = {
+  pensionValue?: string;
+  pensions?: { id: string; name: string; date: string; value: string }[];
   date: string;
   complete: boolean;
   total: string | null;

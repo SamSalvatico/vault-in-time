@@ -1,4 +1,4 @@
-import { Decimal } from "decimal.js";
+import { Decimal } from "./finance.ts";
 export type Amounts = {
   contributions: string;
   value: string;
@@ -157,3 +157,12 @@ export function changePension(
   history.splice(next ? history.indexOf(next) : history.length, 0, row);
   return { ...fund, snapshots: history };
 }
+export type PensionCommand =
+  | {
+      kind: "fund";
+      name: string;
+      id?: string;
+      provider?: string;
+      notes?: string;
+    }
+  | (PensionChange & { id: string });

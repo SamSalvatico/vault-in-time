@@ -88,6 +88,7 @@ test('all populated portable tables roundtrip, including tax rates, bond links, 
   saveBondReceipt(db,coupon.id,'a',{status:'received',links:[{kind:'redemption',id:redemption.id,combined:true}],quantityOverride:'10000.00000',note:'Combined settlement'},'2026-11-29');saveBondReceipt(db,principal.id,'a',{status:'received',links:[{kind:'redemption',id:redemption.id}]},'2026-11-29');
   db.exec("INSERT INTO sale_tax_default_rates VALUES ('etf','26'); INSERT INTO sale_tax_instrument_overrides VALUES ('bond','12.5'); INSERT INTO instrument_tax_settings VALUES ('bond','2026-09-01','manual','0',NULL,NULL); INSERT INTO tax_residence VALUES (1,'IT')");
   saveBrokerFormat(db, {name:'Example format',notes:{en:'Export holdings as CSV',it:'Esporta le posizioni come CSV'},format:{kind:'instruments',delimiter:',',headerRow:1,headerSignature:['name'],dateFormat:'YYYY-MM-DD',decimalSeparator:'.',columns:{name:'name'}}});
+  db.exec("INSERT INTO pension_funds VALUES('fund','Plan','','',NULL);INSERT INTO pension_snapshots VALUES('fund','2025-01-01','20','21','0')");
   reviewed(db);const b=createBackup(db,config);for(const table of portableTables)assert.ok(b.data[table].length>0,table+' must be populated');const p=previewRestore(target,b,config);restoreBackup(target,b,config,p.token,'all-tables');assert.deepEqual(createBackup(target,config).data,b.data);
   const bad=structuredClone(b);bad.data.bond_actual_links[0].source_id='removed-redemption';assert.throws(()=>previewRestore(target,signed(bad),config));
  }finally{db.close();target.close();}

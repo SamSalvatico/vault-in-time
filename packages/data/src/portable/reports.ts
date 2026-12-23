@@ -37,6 +37,9 @@ function range(from: string, to: string) {
 }
 type HoldingsFilter = ReportFilter & { instrumentId?: string };
 
+import { listPensions } from "./pensions.ts";
+import { pensionsAt } from "@financial-life/domain/pensions";
+
 function reportSources(db: Database, filter: HoldingsFilter) {
   const accounts = listRecords(db, "accounts").filter(
     (a) => !filter.accountIds?.length || filter.accountIds.includes(a.id),
@@ -62,16 +65,18 @@ function reportSources(db: Database, filter: HoldingsFilter) {
     cashAccountIds.has(p.accountId),
   );
   const adjustments = listCashAdjustments(db).filter(a => cashAccountIds.has(a.accountId));
-  return { accounts, instruments, instrumentById, openingPositions, transactions, prices, snapshots, adjustments };
+  const funds = filter.includePensions && !filter.instrumentId ? listPensions(db) : [];
+  return { funds, accounts, instruments, instrumentById, openingPositions, transactions, prices, snapshots, adjustments };
 }
 
 export function historyRange(db: Database, filter: ReportFilter) {
-  const { accounts, instruments, openingPositions, transactions, prices, snapshots, adjustments } = reportSources(db, filter);
+  const { funds, accounts, instruments, openingPositions, transactions, prices, snapshots, adjustments } = reportSources(db, filter);
   const accountIds = new Set(accounts.map(account => account.id));
   const instrumentIds = new Set(instruments.map(instrument => instrument.id));
   const payments = listIncome(db).filter(payment => accountIds.has(payment.accountId) && instrumentIds.has(payment.instrumentId));
   const usedInstruments = new Set([...openingPositions, ...transactions].map((row) => row.instrumentId));
   const dates = [
+    ...funds.flatMap(f => f.snapshots),
     ...openingPositions,
     ...transactions,
     ...payments,
@@ -86,7 +91,7 @@ const holdingKey = (accountId: string, instrumentId: string) =>
 
 // A request owns its timeline; source records are read once and never cached across requests.
 function timeline(sources: ReturnType<typeof reportSources>, filter: HoldingsFilter, includeSnapshotBalances = false) {
-  const { accounts, instruments, instrumentById, openingPositions, transactions, prices, snapshots, adjustments } = sources;
+  const { funds, accounts, instruments, instrumentById, openingPositions, transactions, prices, snapshots, adjustments } = sources;
   const states = new Map<string, HoldingState>();
   const firstTrackedDates = new Map<string, string>();
   const observedPrices = new Map<string, (typeof prices)[number]>();
@@ -204,13 +209,19 @@ function timeline(sources: ReturnType<typeof reportSources>, filter: HoldingsFil
         } else cashTotal = cashTotal.plus(balance.value!);
       }
     }
+    const pension = funds.length ? pensionsAt(funds, date) : null;
+    const pensions = pension?.rows.map(({ fund, snapshot }) => ({
+      id: fund.id, name: fund.name, value: snapshot.value, date: snapshot.date,
+    }));
+    for (const row of pensions ?? []) sources.push({ component: row.name, date: row.date });
     const complete = investmentComplete && cashComplete,
-      knownSubtotal = investment.plus(cashTotal).toString();
+      knownSubtotal = investment.plus(cashTotal).plus(pension?.value ?? 0).toString();
     return {
       date,
       holdings,
       cash,
       complete,
+      ...(pension ? { pensionValue: pension.value, pensions } : {}),
       total: complete ? knownSubtotal : null,
       knownSubtotal,
       investmentValue: investmentComplete ? investment.toString() : null,
@@ -233,12 +244,12 @@ export function holdingsAt(
   return timeline(reportSources(db, filter), filter)(date);
 }
 
-export function portfolioOverviewAt(db: Database, date: string): PortfolioOverview {
+export function portfolioOverviewAt(db: Database, date: string, includePensions = false): PortfolioOverview {
   reportDate(date);
-  const filter = { includeCash: true };
+  const filter = { includeCash: true, includePensions };
   const sources = reportSources(db, filter);
   const accounts = new Map(sources.accounts.map(account => [account.id, account]));
-  let firstRecordedDate: string | null = null;
+  let firstRecordedDate: string | null = sources.funds.flatMap(f => f.snapshots.slice(0, 1).map(s => s.date)).sort()[0] ?? null;
   for (const records of [sources.openingPositions, sources.transactions, sources.snapshots]) {
     for (const record of records) {
       const account = accounts.get(record.accountId)!;

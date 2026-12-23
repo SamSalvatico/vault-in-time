@@ -32,6 +32,7 @@ const fixture = JSON.parse(
 const broker = fixture.data.accounts.find((row: { kind: string }) => row.kind === "broker");
 const openingInstrument = { ...fixture.data.instruments[0], id: "opening-instrument", isin: null, eodhd_ticker: null, eodhd_exchange: null, eodhd_quotation_confirmed: 0 };
 function addBrokerRecords(db: ReturnType<typeof openDatabase>) {
+  db.exec("INSERT INTO pension_funds VALUES('fund','Plan','','',NULL);INSERT INTO pension_snapshots VALUES('fund','2025-01-01','20','21','0')");
   const fields = Object.keys(openingInstrument);
   db.prepare(`INSERT INTO instruments(${fields.join(",")}) VALUES(${fields.map(() => "?").join(",")})`).run(...Object.values(openingInstrument));
   db.prepare("INSERT INTO opening_positions VALUES(?,?,?,?,?,?)")
