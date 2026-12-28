@@ -12,16 +12,18 @@ Requirements verified for this checkout:
 | --- | --- |
 | Node | 26.15.1 or newer |
 | pnpm | 12.29.0 |
-| Expo | 58.1.0 (SDK 58) |
-| React Native | 0.88.1 |
+| Expo | 58.1.5 (SDK 58) |
+| React Native | 0.88.2 |
 | Mobile React | 19.3.0 |
-| Expo SQLite | 58.0.18 |
+| Expo SQLite | 58.0.20 |
 | Java | Zulu OpenJDK 17.0.21.1 |
 | Gradle wrapper | 9.4.1 |
+| Android Gradle Plugin | 9.2.1 |
+| Kotlin Gradle plugin (root build) | 2.4.20 |
 | Android compile SDK | 37 |
 | Android target SDK | 36 |
 
-Desktop direct dependencies remain unchanged. Mobile owns its separate React version. See [Expo's SDK matrix](https://docs.expo.dev/versions/latest/), [monorepo guidance](https://docs.expo.dev/guides/monorepos/), and [SQLite API](https://docs.expo.dev/versions/latest/sdk/sqlite/).
+Mobile owns its separate React version. See [Expo's SDK matrix](https://docs.expo.dev/versions/latest/), [monorepo guidance](https://docs.expo.dev/guides/monorepos/), and [SQLite API](https://docs.expo.dev/versions/latest/sdk/sqlite/).
 
 1. Run `pnpm install --frozen-lockfile` from the repository root.
 2. Set `ANDROID_HOME` if the SDK is not at `~/Library/Android/sdk`. Use Java 17 for this build.
@@ -34,6 +36,16 @@ For USB testing, run `adb install -r apps/mobile/artifacts/vault-in-time.apk`. C
 The build script generates a personal signing key once. Keep both `apps/mobile/financial-life.keystore` and `apps/mobile/.android-signing.json` in a private backup. These files are ignored by git. Future APK upgrades need the same signing identity. The JSON file contains the signing password. Do not publish either file.
 
 `apps/mobile/android/` is generated and ignored. The build script applies local release signing after Expo prebuild. No generated native project or APK is committed.
+
+## Android dependency security
+
+Expo runs [with-android-dependencies.cjs](../apps/mobile/plugins/with-android-dependencies.cjs) during prebuild. It sets the root Kotlin version and separate minimum versions for app and build dependencies. When the template changes, verify the wrapper URL and [distribution checksum](https://gradle.org/release-checksums/) together. The checksum protects new downloads. Use a fresh Gradle cache if the existing distribution is untrusted.
+
+Gradle 9.9.4 fails to compile React Native 0.88.2's settings plugin. That included build uses Kotlin 2.2.0, which cannot read Gradle's Kotlin 2.4 metadata. The root Kotlin setting does not change that compiler. Recheck the [Gradle compatibility table](https://docs.gradle.org/current/userguide/compatibility.html) when updating React Native.
+
+Gradle 9.4.1 still has [security advisories](https://github.com/gradle/gradle/security/advisories), including critical issues in generated accessors. Its bundled [Plexus Utils 3.5.1](https://osv.dev/vulnerability/GHSA-6fmv-xxpf-w3cw) also remains affected. Use isolated build workers, trusted dependencies and private caches. Keep signing keys away from untrusted builds. A distribution checksum cannot fix these issues.
+
+Expo SQLite 58.0.20 still embeds SQLCipher 4.17.0 with SQLite 3.53.3. [SQLite lists ten fixes in 3.54.0](https://sqlite.org/cves.html) for CVE-2026-119371 through CVE-2026-119379 and CVE-2026-119591. The app imports validated backup records. It provides no general SQL or database file import. A malformed local write-ahead log remains relevant during migration. Keep SQLCipher enabled. Before changing the engine, verify encrypted upgrades, PIN unlock, migrations, backup import and recovery with a supported Expo build.
 
 ## Using the app
 
