@@ -6,6 +6,9 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type { Database } from '@financial-life/data/database';
+import { datasetGeneration } from '@financial-life/data/portable/backups';
+import { syncConfirmation, syncIssue } from '@financial-life/sync/presentation';
+import { SyncFeedback, SyncWarning } from './src/SyncFeedback';
 import { scheduleAutomaticSync } from '@financial-life/sync/automatic';
 import { readConfiguration, today } from './src/storage';
 import {Sync} from './src/screens/Sync';
@@ -112,27 +115,53 @@ function Companion(){
   const [pensionEditing, setPensionEditing] = useState(false);
   const available = useRef(false);
   available.current = !pensionEditing && !covered && !startup.welcome && !currentEdit && !priceRequest && !updateDate;
+  const [exchanging, setExchanging] = useState(false);
+  const [confirmation, setConfirmation] = useState<ReturnType<typeof syncConfirmation>>();
+  const inFlight = useRef(false);
+  async function exchange(trigger: "manual" | "opening" | "changes") {
+    if (!db || inFlight.current) return;
+    const sync = mobileSync(db);
+    const before = datasetGeneration(db);
+    inFlight.current = true;
+    setExchanging(true);
+    setConfirmation(undefined);
+    try {
+      const result = trigger === "manual"
+        ? await sync.startSync()
+        : { action: "synced" as const, status: await sync.syncAutomatically(trigger === "opening") };
+      if (result.action === "synced") {
+        const dataLoaded = datasetGeneration(db) !== before;
+        setConfirmation(syncConfirmation(result.status, trigger === "manual", dataLoaded));
+      }
+    } finally {
+      inFlight.current = false;
+      setExchanging(false);
+      if (trigger !== "manual") changed();
+    }
+  }
+  useEffect(() => {
+    if (!confirmation) return;
+    const timer = setTimeout(() => setConfirmation(undefined), 5000);
+    return () => clearTimeout(timer);
+  }, [confirmation]);
   const openedAt = useRef(Date.now());
   useEffect(() => { if (!covered) openedAt.current = Date.now(); }, [covered]);
   useEffect(() => {
     if (!db) return;
     const sync = mobileSync(db);
-    let mounted = true;
-    const stop = scheduleAutomaticSync({
+    return scheduleAutomaticSync({
       active: () => AppState.currentState === 'active' && available.current,
       openedAt: () => openedAt.current,
       ready: sync.status,
-      exchange: async (onOpen) => {
-        try { await sync.syncAutomatically(onOpen); }
-        finally { if (mounted) setRevision((value) => value + 1); }
-      },
+      exchange: onOpen => exchange(onOpen ? "opening" : "changes"),
     });
-    return () => { mounted = false; stop(); };
   }, [db]);
   if(!db)return <View style={[styles.page,styles.grow,{paddingTop:insets.top+24,backgroundColor:theme.colors.background}]}><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Image source={brandSymbol} accessible={false} style={{width:32,height:32}} resizeMode="contain"/><Text variant="headlineMedium" accessibilityRole="header">Vault In Time</Text></View><Text accessibilityRole="alert">{startup.error??appText("openingLocalRecords")}</Text>{startup.error&&<Button onPress={() => setStartup(openRecords())}>{appText("retryOpeningDatabase")}</Button>}</View>;
   const config=readConfiguration(db);
   const syncStatus = mobileSync(db).status();
   const syncBlocked = syncStatus.blocked;
+  const syncing = exchanging || syncStatus.phase === "syncing";
+  const issue = syncIssue(syncStatus);
   const clearSavedTransaction = () => setSavedTransactionId(undefined);
   const openGuide = () => { clearSavedTransaction(); setPickerOpen(true); };
   const navigate = (next: Screen) => {
@@ -216,7 +245,7 @@ function Companion(){
     {!position && (screen === 'overview' || screen === 'records') && <View style={{ height: insets.top }} />}
     {!position && screen !== 'overview' && screen !== 'records' && <Appbar.Header mode="small" elevated={false} style={{backgroundColor:theme.colors.background}}>
       {isSettingsPage && <Appbar.BackAction accessibilityLabel={appText("backToSettings")} onPress={() => navigate('settings')} />}
-      <Appbar.Content title={isSettingsPage ? appText(settingsTitles[screen as SettingsPage]) : appLabel(appText, routes[index].title)} />
+      <Appbar.Content title={screen === 'sync' && syncing ? appText("syncInProgress") : isSettingsPage ? appText(settingsTitles[screen as SettingsPage]) : appLabel(appText, routes[index].title)} />
     </Appbar.Header>}
     <View style={{flex:1,flexDirection:'row'}}>
       {expanded&&<View style={{width:navigationRailWidth,paddingTop:16}}>{routes.map(route => {
@@ -228,6 +257,8 @@ function Companion(){
         return position ? <WalkthroughHighlight key={route.key}>{item}</WalkthroughHighlight> : item;
       })}</View>}
       <View style={styles.grow}>
+        {issue && !position && screen !== 'sync' && !syncing &&
+          <SyncWarning issue={issue} onOpen={() => navigate('sync')} />}
         <View style={[styles.grow, screen !== 'overview' && { display: 'none' }, expanded && { paddingBottom: insets.bottom }]}>
           <Overview key={position ? 'walkthrough' : 'portfolio'} db={db} revision={revision} active={screen==='overview'&&!editorHidden&&!position&&!picking} syncBlocked={syncBlocked}
             date={overviewDate} onDateChange={setOverviewDate}
@@ -253,7 +284,11 @@ function Companion(){
         {screen==='tax-residence'&&<TaxResidence db={db} syncBlocked={syncBlocked} onChanged={changed}/>}
         {screen==='instrument-guide'&&<InstrumentGuide/>}
         {screen==='shared-tax-rules'&&<SharedTaxRules/>}
-        <View style={[styles.grow,screen!=='sync'?{display:'none'}:undefined]}><Sync db={db} onChanged={changed} onReturnToGuide={openGuide} active={screen==='sync'&&!editorHidden&&!pickerOpen} covered={covered}/></View>
+        <View style={[styles.grow,screen!=='sync'?{display:'none'}:undefined]}><Sync db={db} syncing={syncing} onSync={() => exchange("manual")} onChanged={changed} onReturnToGuide={openGuide} active={screen==='sync'&&!editorHidden&&!pickerOpen} covered={covered}/></View>
+        {!covered && !position && <SyncFeedback
+          syncing={syncing && screen !== 'sync'} confirmation={issue ? undefined : confirmation}
+          bottom={expanded ? insets.bottom : 0} onOpen={() => navigate('sync')}
+          onDismiss={() => setConfirmation(undefined)} />}
       </View>
     </View>
     {!expanded && (

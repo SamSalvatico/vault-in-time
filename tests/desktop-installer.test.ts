@@ -11,7 +11,7 @@ const root = resolve(import.meta.dirname, "..");
 const ubuntu = process.platform === "linux" && existsSync("/etc/os-release")
   && /^ID=ubuntu$/m.test(readFileSync("/etc/os-release", "utf8"))
   && /^VERSION_ID="?24\.04"?$/m.test(readFileSync("/etc/os-release", "utf8"));
-const releaseHost = (process.platform === "win32" || ubuntu) && process.arch === "x64" && process.version === "v26.14.0";
+const releaseHost = (process.platform === "win32" || ubuntu) && process.arch === "x64" && process.version === "v26.15.1";
 
 test("the relocatable desktop payload boots its bundled API and SQLite outside the checkout", { timeout: 180_000 }, async () => {
   const temp = mkdtempSync(join(tmpdir(), "Vault In Time package test "));

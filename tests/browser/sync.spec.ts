@@ -124,6 +124,79 @@ test("the web Sync setting persists and pending changes exchange from another pa
   state.canAutoSync = true;
   await expect.poll(() => exchanges, { timeout: 12000 }).toBe(1);
 });
+test("manual progress follows navigation and a successful exchange confirms once", async ({ page }) => {
+  const state = { ...base, enrolled: true, connection, phase: "up-to-date" };
+  let finish!: () => void;
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  let count = 0;
+  await setup(page, state, async action => {
+    if (action === "now") {
+      count++;
+      await gate;
+      return { action: "synced", status: state };
+    }
+  });
+  const button = page.getByRole("button", { name: "Sync now", exact: true });
+  await button.click();
+  const running = page.getByRole("button", { name: "Syncing…", exact: true });
+  await expect(running).toBeDisabled();
+  await openDestination(page, "Overview");
+  await page.screenshot({ path: test.info().outputPath("sync-activity.png") });
+  await running.click();
+  await expect(running).toBeDisabled();
+  const sidebar = page.locator(".app-sidebar");
+  const original = await sidebar.boundingBox();
+  finish();
+  const confirmation = page.getByText("Sync complete", { exact: true });
+  await expect(confirmation).toBeVisible();
+  expect(await sidebar.boundingBox()).toEqual(original);
+  await page.screenshot({ path: test.info().outputPath("sync-complete.png") });
+  await expect(button).toBeEnabled();
+  expect(count).toBe(1);
+  await expect(confirmation).toHaveCount(0, { timeout: 7000 });
+});
+
+test("automatic sync is visible on compact screens and silent when nothing changed", async ({ page }) => {
+  const state = { ...base, enrolled: true, connection, phase: "up-to-date", canAutoSync: true };
+  let finish!: () => void;
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  await setup(page, state, async action => {
+    if (action === "automatic-exchange") {
+      state.canAutoSync = false;
+      await gate;
+      return state;
+    }
+  });
+  await openDestination(page, "Overview");
+  await page.setViewportSize({ width: 390, height: 800 });
+  const activity = page.getByRole("button", { name: "Syncing…", exact: true });
+  await expect(activity).toBeVisible({ timeout: 12000 });
+  await page.screenshot({ path: test.info().outputPath("sync-compact.png") });
+  await activity.click();
+  await expect(activity).toBeDisabled();
+  finish();
+  await expect(page.getByRole("button", { name: "Sync now", exact: true })).toBeEnabled();
+  await expect(page.locator(".app-confirmation")).toHaveCount(0);
+});
+
+test("a failed sync stays visible outside Settings until a successful retry", async ({ page }) => {
+  const state = { ...base, enrolled: true, connection, phase: "failed" };
+  await setup(page, state, action => {
+    if (action === "now") {
+      state.phase = "up-to-date";
+      return { action: "synced", status: state };
+    }
+  });
+  await openDestination(page, "Overview");
+  await expect(page.getByText("Sync failed. Open Sync", { exact: false })).toBeVisible();
+  await openDestination(page, "Reports");
+  await page.getByRole("button", { name: "Open Sync", exact: true }).click();
+  await page.getByRole("button", { name: "Sync now", exact: true }).click();
+  await expect(page.locator(".app-confirmation")).toBeVisible();
+  await openDestination(page, "Overview");
+  await expect(page.getByText("Sync failed. Open Sync", { exact: false })).toHaveCount(0);
+});
+
 test("the web app checks Drive on an overdue opening without local changes", async ({ page }) => {
   const state = {
     ...base,
@@ -176,6 +249,9 @@ test("an automatic merge retains a blurred draft in another browser tab and prev
     await expect(name).toHaveValue("Unsaved bank");
     await reload.click();
     await expect(reload).toHaveCount(0);
+    await expect(other.locator(".app-confirmation")).toContainText("Data from Google Drive");
+    await other.getByRole("button", { name: "Dismiss notification" }).click();
+    await expect(other.locator(".app-confirmation")).toHaveCount(0);
   } finally { await other.close(); }
 });
 test("Sync shows the current Drive account and clears it on sign-out", async ({ page }) => {
@@ -561,7 +637,7 @@ test("a connected exchange reports conflicts without a success notice", async ({
   });
   await page.getByRole("button", { name: "Sync now", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Conflicts need review" })).toBeVisible();
-  await expect(page.getByText("Exchange finished. Review the current status.")).toHaveCount(0);
+  await expect(page.locator(".app-confirmation")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Review current conflicts" })).toBeEnabled();
 });
 

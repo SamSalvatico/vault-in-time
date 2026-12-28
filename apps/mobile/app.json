@@ -61,6 +61,7 @@
         }
       }],
       "./plugins/with-font-licenses.cjs",
+      "./plugins/with-android-dependencies.cjs",
       ["expo-sqlite", { "useSQLCipher": true }],
       "expo-secure-store",
       "expo-document-picker",

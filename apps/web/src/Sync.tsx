@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useFreshPin } from "./FreshPin.tsx";
 import { request, write } from "./api.ts";
 import { appUnlock } from "./app-unlock.ts";
-import { chooseVersion, googleSignInMessage, replacementSources } from "@financial-life/sync/presentation";
+import { syncConfirmation, chooseVersion, googleSignInMessage, replacementSources } from "@financial-life/sync/presentation";
 import type {
   SyncStatus,
   SyncStart,
@@ -28,11 +28,17 @@ export function downloadSync(value: unknown, label: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export function Sync({
+  syncing,
+  onExchanging,
+  onConfirmation,
   onStatus,
   currentStatus,
   onPendingChange,
   active,
 }: {
+  syncing: boolean;
+  onExchanging: (active: boolean) => void;
+  onConfirmation: (key?: "syncComplete" | "syncDataLoaded") => void;
   onStatus: (s: SyncStatus) => void;
   currentStatus: SyncStatus | null;
   onPendingChange: (pending: boolean) => void;
@@ -41,9 +47,10 @@ export function Sync({
   const { language: appLanguage, t: appText } = useAppLanguage();
   const pinConfirmation = useFreshPin();
   const [status, setStatus] = useState<SyncStatus | null>(null),
-    [busy, setBusy] = useState(false),
+    [working, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
+  const busy = working || syncing;
   const [savingAutomatic, setSavingAutomatic] = useState<boolean | null>(null);
   const [googleConnected, setGoogleConnected] = useState(false);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
@@ -202,9 +209,9 @@ export function Sync({
       )}
       <section aria-labelledby="sync-status">
         <h2 id="sync-status">
-          {status ? syncStatusText(appText, status.phase) : appText("loadingSyncStatus")}
+          {syncing ? appText("syncInProgress") : status ? syncStatusText(appText, status.phase) : appText("loadingSyncStatus")}
         </h2>
-        <p role="status">{status && (appLanguage === "en" ? status.message : appLabel(appText, status.message) === status.message ? syncStatusText(appText, status.phase) : appLabel(appText, status.message))}</p>
+        <p role="status">{!syncing && status && (appLanguage === "en" ? status.message : appLabel(appText, status.message) === status.message ? syncStatusText(appText, status.phase) : appLabel(appText, status.message))}</p>
         {status?.reason && <p className="notice">{status.reason}</p>}
         {status && (
           <dl className="sync-status-details">
@@ -233,16 +240,26 @@ export function Sync({
             disabled={busy || !status?.enrolled || setupPending || status.rotationPending}
             onClick={() =>
               void run(async () => {
-                const result = await action<SyncStart>("now");
-                if (result.action === "synced") showStatus(result.status);
-                if (result.action === "unlock") setSetup("unlock");
+                onExchanging(true);
+                onConfirmation();
+                try {
+                  const result = await write<SyncStart>("/api/sync/now", {});
+                  if (result.action === "synced") {
+                    showStatus(result.status);
+                    onConfirmation(syncConfirmation(result.status, true, false));
+                  }
+                  if (result.action === "unlock") setSetup("unlock");
+                } finally {
+                  onExchanging(false);
+                }
               })
             }
-          >{appText("syncNow")}</button>
+            aria-busy={syncing}
+          >{appText(syncing ? "syncInProgress" : "syncNow")}</button>
           <button disabled={busy} onClick={() => void run(refresh)}>{appText("refreshStatus")}</button>
         </div>
       </section>
-      {busy && <p role="status">{appText("workingYourLocalDataRemainsAvailable")}</p>}
+      {working && !syncing && <p role="status">{appText("workingYourLocalDataRemainsAvailable")}</p>}
       {error && (
         <p role="alert" className="error-list">
           {appLabel(appText, error)}

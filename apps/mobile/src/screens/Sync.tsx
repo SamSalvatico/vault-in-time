@@ -26,12 +26,16 @@ import { GuideReplacementChoice } from "./GuideReplacementChoice";
 type CodeReveal = { reading: boolean; resume?: (ready: boolean) => void };
 
 export function Sync({
+  syncing,
+  onSync,
   db,
   onChanged,
   onReturnToGuide,
   active,
   covered,
 }: {
+  syncing: boolean;
+  onSync: () => Promise<void>;
   db: Database;
   onChanged: () => void;
   onReturnToGuide: () => void;
@@ -42,9 +46,10 @@ export function Sync({
   const { colors } = useTheme<SignalTheme>();
   const sync = mobileSync(db),
     status = sync.status();
-  const [busy, setBusy] = useState(false),
+  const [working, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
+  const busy = working || syncing;
   const signedIn = sync.isSignedIn();
   const accountEmail = signedIn ? sync.accountEmail() : null;
   const [foreground, setForeground] = useState(AppState.currentState === "active");
@@ -104,7 +109,7 @@ export function Sync({
   }, []);
 
   async function run(action: () => Promise<void> | void) {
-    if (running.current) return;
+    if (running.current || syncing) return;
     running.current = true;
     setBusy(true);
     setError("");
@@ -227,8 +232,8 @@ export function Sync({
           <Notice>{appLabel(appText, status.automaticSyncError)}</Notice>
         )}
       </Section>
-      <Section title={syncStatusText(appText, status.phase)}>
-        <Text accessibilityLiveRegion="polite">{appLanguage === "en" ? status.message : appLabel(appText, status.message) === status.message ? syncStatusText(appText, status.phase) : appLabel(appText, status.message)}</Text>
+      <Section title={syncing ? appText("syncInProgress") : syncStatusText(appText, status.phase)}>
+        {!syncing && <Text accessibilityLiveRegion="polite">{appLanguage === "en" ? status.message : appLabel(appText, status.message) === status.message ? syncStatusText(appText, status.phase) : appLabel(appText, status.message)}</Text>}
         {status.reason && <Notice>{status.reason}</Notice>}
         <Text>{appText("pendingRecords_1146998")}{status.pendingChanges} {appText("pendingBatches_f87c7aa")}{" "}
           {status.pendingUploads}
@@ -245,12 +250,10 @@ export function Sync({
               mode="contained"
               icon="sync"
               disabled={busy || !signedIn || setupPending}
-              onPress={() => run(async () => {
-                await sync.startSync();
-                setMessage("Exchange finished. Review the current status.");
-              })}
+              accessibilityState={{ busy: syncing, disabled: busy || !signedIn || setupPending }}
+              onPress={() => run(onSync)}
               contentStyle={{ minHeight: 48 }}
-            >{appText("syncNow")}</Button>
+            >{appText(syncing ? "syncInProgress" : "syncNow")}</Button>
             <Button
               disabled={busy}
               onPress={() => run(() => {})}

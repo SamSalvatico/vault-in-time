@@ -40,7 +40,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '26.14.0'
+          node-version: '26.15.1'
       - name: Build and verify the Pages artifact
         env:
           ASTRO_TELEMETRY_DISABLED: '1'
@@ -50,7 +50,7 @@ jobs:
           pnpm docs:package
           node --test tests/pages-artifact.test.mjs
       - name: Upload the showcase and User Guide
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist/github-pages/
 

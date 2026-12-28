@@ -47,7 +47,15 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
       return { remove: () => appStateListeners.delete(listener) };
     },
   };
+  let finishSync!: () => void;
+  let startAutomatic!: (onOpen: boolean) => Promise<void>;
+  const exchange = async () => {
+    await new Promise<void>(resolve => { finishSync = resolve; });
+    return { phase: 'up-to-date', enrolled: true };
+  };
   const sync = {
+    startSync: async () => ({ action: 'synced', status: await exchange() }),
+    syncAutomatically: exchange,
     status: () => ({ phase: 'not-connected', blocked: false, automaticSync, enrolled }),
     pricingShareStatus: () => ({ available: false, state: 'unchecked', revision: null }),
     setAutomaticSync: (enabled: boolean) => { automaticSync = enabled; },
@@ -72,7 +80,8 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     },
     './app-language': { createMobileLanguage },
     'react-native': {
-      AppState: appState,
+      AppState: appState, ActivityIndicator: 'ActivityIndicator',
+      StyleSheet: { create: (rules: object) => rules },
       BackHandler: { addEventListener: (_event: string, handler: () => boolean) => {
         hardwareBack = handler;
         return { remove() { hardwareBack = undefined; } };
@@ -82,7 +91,8 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     },
     'react-native-paper': {
       Appbar: { Header: 'Header', Content: 'HeaderTitle', BackAction: 'BackAction' },
-      BottomNavigation: { Bar: 'BottomBar' },
+      BottomNavigation: { Bar: 'BottomBar' }, TouchableRipple: 'TouchableRipple',
+      IconButton: 'IconButton', Icon: 'Icon',
       List: { Item: (props: any) => React.createElement('ListItem', props, props.right?.({})), Icon: 'ListIcon', Accordion: 'Accordion' },
       Button: 'Button', Checkbox: { Item: 'CheckboxItem' },
       Divider: 'Divider', PaperProvider: 'PaperProvider', Text: 'Text', Switch: 'Switch',
@@ -93,7 +103,14 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     },
     'react-native-gesture-handler': { GestureHandlerRootView: 'GestureHandlerRootView' },
     '@expo/vector-icons/MaterialCommunityIcons': 'Icon',
-    '@financial-life/sync/automatic': { scheduleAutomaticSync },
+    'react-native-reanimated': { useReducedMotion: () => false },
+    '@financial-life/data/portable/backups': mobileRequire('@financial-life/data/portable/backups'),
+    '@financial-life/sync/automatic': {
+      scheduleAutomaticSync(options: Parameters<typeof scheduleAutomaticSync>[0]) {
+        startAutomatic = async onOpen => { await options.exchange(onOpen); };
+        return () => {};
+      },
+    },
     '@financial-life/sync/presentation': syncPresentation,
     '@financial-life/sync/access': mobileRequire('@financial-life/sync/access'),
     '@financial-life/data/portable/sale-tax': disposalTax,
@@ -107,7 +124,7 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
       openCompanionDatabase: () => db, mobileSync: () => sync,
     },
     './src/components': { Page: 'Page', Section: 'Section', Notice: 'Notice', Field: 'Field', Action: 'Action', PrimaryAction: 'PrimaryAction', ErrorMessage, styles: { grow: { flex: 1 } } },
-    './src/theme': { ledgerTheme: () => ({}), signal: { graphite: '#20232B', navigationText: '#CDD1DA' } },
+    './src/theme': { space: () => 0, ledgerTheme: () => ({}), signal: { graphite: '#20232B', navigationText: '#CDD1DA' } },
     './src/AppUnlock': {
       AppUnlock: 'AppUnlock',
       useAppUnlock: () => ({
@@ -141,7 +158,7 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
       if (name === './GuideReplacementChoice') return load(new URL('./src/screens/GuideReplacementChoice.tsx', appFile));
       const aliases: Record<string, string> = {
         '../components': './src/components', '../AppUnlock': './src/AppUnlock',
-        '../AppLanguage': './src/AppLanguage',
+        '../AppLanguage': './src/AppLanguage', './AppLanguage': './src/AppLanguage', './theme': './src/theme',
         '../sync/runtime': './src/sync/runtime', '../transfer': './src/transfer', '../storage': './src/storage',
       };
       const dependency = aliases[name] ?? name;
@@ -152,6 +169,7 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
   }
 
   modules['./src/AppLanguage'] = load(new URL('./src/AppLanguage.tsx', appFile));
+  modules['./src/SyncFeedback'] = load(new URL('./src/SyncFeedback.tsx', appFile));
   const syncScreen = load(new URL('./src/screens/Sync.tsx', appFile));
   modules['./src/screens/Sync'] = syncScreen;
   const App = load(appFile).default;
@@ -288,6 +306,38 @@ test('phone Settings opens dedicated pages, saves preferences, and supports Back
     await act(async () => { button(tEn('tryAgain')).props.onPress(); });
     await act(async () => { button(tEn('setUpSync')).props.onPress(); });
     assert.equal(showsCode(), false);
+
+    // Start from Settings and open Sync while an automatic check is still running.
+    await act(async () => { back(); });
+    let automatic!: Promise<void>;
+    await act(async () => { automatic = startAutomatic(true); });
+    const indicator = () => tree.root.findAllByType('TouchableRipple').find(
+      (item: any) => item.props.accessibilityLabel === tEn('syncInProgress'));
+    assert.ok(indicator());
+    await act(async () => { covered = true; tree.update(React.createElement(App)); });
+    assert.equal(indicator(), undefined);
+    await act(async () => { covered = false; tree.update(React.createElement(App)); });
+    await act(async () => { indicator().props.onPress(); });
+    assert.equal(button(tEn('syncInProgress')).props.disabled, true);
+    await act(async () => { finishSync(); await automatic; });
+    assert.equal(button(tEn('syncNow')).props.disabled, false);
+    assert.doesNotMatch(JSON.stringify(tree.toJSON()), /Sync complete|Data from Google Drive/);
+
+    await act(async () => { automatic = startAutomatic(false); });
+    db.prepare("UPDATE dataset_generation SET generation=?").run("updated-by-drive");
+    await act(async () => { finishSync(); await automatic; });
+    assert.match(JSON.stringify(tree.toJSON()), /Data from Google Drive has been loaded/);
+
+    await act(async () => { button(tEn('syncNow')).props.onPress(); });
+    await act(async () => { back(); });
+    assert.ok(indicator());
+    await act(async () => { finishSync(); });
+    assert.equal(indicator(), undefined);
+    assert.match(JSON.stringify(tree.toJSON()), /Sync complete/);
+    const dismiss = tree.root.findByProps({ accessibilityLabel: tEn('dismissNotification') });
+    await act(async () => { dismiss.props.onPress(); });
+    assert.doesNotMatch(JSON.stringify(tree.toJSON()), /Sync complete/);
+    await act(async () => { row('Google Drive sync').props.onPress(); });
 
     requestCode = async () => ({ needsDeviceSecurity: true });
     await act(async () => { button(tEn('showSyncCode')).props.onPress(); });
