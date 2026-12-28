@@ -1558,3 +1558,86 @@ tbody tr.selected-record, tbody tr.selected-record .row-action-cell { background
 .broker-row-actions .field { gap: var(--space-2); }
 .broker-row-actions select { min-inline-size: max-content; }
 .csv-import-mode [aria-pressed="true"], .broker-import [aria-pressed="true"] { background: var(--selected); }
+
+.app-confirmation {
+  position: fixed;
+  z-index: 90;
+  bottom: calc(var(--space-5) + env(safe-area-inset-bottom));
+  right: var(--space-5);
+  max-width: min(28rem, calc(100% - 2 * var(--space-5)));
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-picker);
+  font-size: var(--text-small);
+  font-weight: var(--weight-label);
+  overflow-wrap: anywhere;
+}
+.app-confirmation > svg {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+  border-radius: 50%;
+  color: var(--success);
+  background: color-mix(in srgb, currentColor 10%, var(--surface));
+}
+.app-confirmation button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  padding: 0;
+  color: var(--muted);
+  border: none;
+}
+.workspace-warning {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-block: var(--space-4);
+  border-radius: var(--radius-control);
+}
+.sync-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-right: auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--space-2);
+  color: var(--signal-colors-navigation-text);
+  background: transparent;
+  border: none;
+  font-size: var(--text-small);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sync-indicator svg { flex: none; }
+.sync-indicator:hover:not(:disabled) { background: var(--signal-colors-navigation-hover); color: var(--surface); }
+.sync-indicator:focus-visible { outline-color: var(--brand); }
+@keyframes sync-rotate { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .sync-rotate { animation: sync-rotate 1.65s linear infinite; }
+}
+@media (max-width: 850px) {
+  .app-confirmation { inset-inline: var(--space-4); max-width: none; }
+  .app-header .sync-indicator {
+    position: fixed;
+    z-index: 80;
+    bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--graphite);
+    box-shadow: var(--shadow-picker);
+    padding-inline: var(--space-4);
+  }
+}

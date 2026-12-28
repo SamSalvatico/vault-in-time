@@ -26,7 +26,7 @@ const { transformSync } = expoRequire('@babel/core');
 
 const backListeners = new Set<() => boolean>();
 const appFiles = new Set([
-  'Pensions', 'WalkthroughUI', 'useWalkthrough', 'Editor', 'GetStarted', 'Overview', 'UpdateValues', 'Records', 'Prices', 'Settings', 'GuideReplacementChoice', 'Welcome',
+  'SyncFeedback', 'Pensions', 'WalkthroughUI', 'useWalkthrough', 'Editor', 'GetStarted', 'Overview', 'UpdateValues', 'Records', 'Prices', 'Settings', 'GuideReplacementChoice', 'Welcome',
 ]);
 
 function load(screen: string, modules: Record<string, unknown> = {}, cache = new Map<string, unknown>()) {
@@ -50,6 +50,7 @@ function load(screen: string, modules: Record<string, unknown> = {}, cache = new
         return props.renderTouchable ? props.renderTouchable(tab) : React.createElement('TouchableRipple', tab);
       })) }, TouchableRipple: 'TouchableRipple', PaperProvider: ({ children }: any) => children, useTheme: () => ({ colors: modules.themeColors ?? {} }) },
     'react-native-safe-area-context': { SafeAreaProvider: React.Fragment, useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+    'react-native-reanimated': { useReducedMotion: () => false },
     'react-native-gesture-handler': { GestureHandlerRootView: 'View' },
     '@expo/vector-icons/MaterialCommunityIcons': 'Icon',
     '@financial-life/sync/automatic': { scheduleAutomaticSync: () => () => {} },

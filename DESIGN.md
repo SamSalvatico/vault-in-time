@@ -183,3 +183,11 @@ Edit the canonical [Signal tokens](packages/design/tokens.json), then run `node 
 Use [DataTable](apps/web/src/DataTable.tsx) for web records, reports, comparisons, previews, and reference tables. Use [RecordSection](apps/web/src/RecordSection.tsx) for saved records with an Add or Edit form. [TableControls](apps/web/src/TableControls.tsx) provides the shared search, filter, sort, and count controls.
 
 Use neutral section and column headers. Keep amounts right-aligned with tabular figures. Use labelled cards for standalone records on narrow screens and contained, keyboard-accessible scrolling for comparisons. Show distinct loading, empty, no-match, and error states.
+
+## Notifications and Google Drive sync
+
+Show routine confirmations for five seconds. Let the user dismiss them early. Place them at the bottom right on desktop and above Android navigation. Keep the workspace in place. Keep warnings that require action in the affected view with a way to resolve them.
+
+Show “Syncing…” during manual and automatic exchanges. The desktop sidebar and Android activity indicator open Sync. Disable “Sync now” during the exchange. Keep the text visible when motion is reduced.
+
+Confirm a successful manual exchange or incoming data. An automatic check that finds no changes ends quietly. If changes remain pending or need review, show the current status without a success message.

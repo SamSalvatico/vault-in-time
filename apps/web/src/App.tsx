@@ -1,4 +1,4 @@
-import type { MessageKey } from "@financial-life/i18n";
+import { syncIssue, type SyncStatus } from "@financial-life/sync/presentation";
 import { useAppLanguage } from "./AppLanguage.tsx";
 import { Review } from './Review.tsx';
 import { Calendar } from "./Calendar.tsx";
@@ -27,7 +27,7 @@ import "./styles.css";
 import { flushSync } from 'react-dom';
 import { Sync } from "./Sync.tsx";
 import { FinancialAccess } from "./financial-access.tsx";
-import type { SyncStatus } from "@financial-life/sync/presentation";
+import { Confirmation, SyncIndicator } from "./SyncFeedback.tsx";
 import { scheduleAutomaticSync } from "@financial-life/sync/automatic";
 import { Settings,retainedRestoreOperation } from './Settings.tsx';
 import { InstrumentGuide } from "./InstrumentGuide.tsx";
@@ -78,7 +78,9 @@ function initialDestination(): View {
 export function App(){
  const { t: appText } = useAppLanguage();
  const [activeView,setActiveView]=useState<View>(initialDestination);
- const [epoch,setEpoch]=useState<string|null>(null),[message,setMessage]=useState<MessageKey>(),[bootError,setBootError]=useState('');
+ const [epoch,setEpoch]=useState<string|null>(null),[bootError,setBootError]=useState('');
+ const [confirmation,setConfirmation] = useState<{ key: "syncComplete" | "syncDataLoaded" }>();
+ const [replacedNotice,setReplacedNotice] = useState(false);
  const draftTouched = useRef(false);
  const deferredSync = useRef<string | null>(null);
  const [reloadGeneration, setReloadGeneration] = useState<string | null>(null);
@@ -99,7 +101,7 @@ export function App(){
   deferredSync.current = null;
   pauseDatasetWrites(false);
   setReloadGeneration(null);
-  setMessage("syncDataLoaded");
+  setConfirmation({ key: "syncDataLoaded" });
  }
  useEffect(()=>{
   const resume=new AbortController();
@@ -114,9 +116,8 @@ export function App(){
      draftTouched.current = false;
      setEpoch(value);
     }
-    if (keepDraft) setMessage("syncDataPendingReload");
-    else if (automatic) setMessage("syncDataLoaded");
-    else setMessage("datasetReplacedNotice");
+    setReplacedNotice(!automatic);
+    setConfirmation(automatic && !keepDraft ? { key: "syncDataLoaded" } : undefined);
    });
   }
   const replaced = (event: Event) => applyGeneration((event as CustomEvent<string>).detail, false);
@@ -134,19 +135,27 @@ export function App(){
  },[]);
  if(!epoch)return <main><h1><img className="brand-logo" src="/brand/vault-in-time-horizontal-graphite.svg" width="176" height="25" alt="Vault In Time"/></h1>{bootError?<><p role="alert">{bootError}</p><button onClick={()=>void refresh()}>{appText("retryLoadingData")}</button></>:<p role="status">{appText("loadingSavedData")}</p>}</main>;
  return <>
-  {message && <p className="notice" role="status">
-   {appText(message)} {reloadGeneration && <button onClick={reloadSyncedData}>{appText("reloadSyncedData")}</button>}
-  </p>}
+  {confirmation && <Confirmation message={confirmation} dismiss={() => setConfirmation(undefined)} />}
   <Workspace
    key={epoch}
    initialView={activeView}
    onViewChange={setActiveView}
    onDraftChange={() => { draftTouched.current = true; }}
-   syncPaused={!!reloadGeneration}
+   reload={reloadGeneration ? reloadSyncedData : undefined}
+   dismissReplacement={replacedNotice ? () => setReplacedNotice(false) : undefined}
+   onConfirmation={key => setConfirmation(key ? { key } : undefined)}
   />
  </>;
 }
-function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialView:View;onViewChange:(v:View)=>void;onDraftChange:()=>void;syncPaused:boolean}) {
+function Workspace({initialView, onViewChange, onDraftChange, reload, dismissReplacement, onConfirmation}: {
+  initialView: View;
+  onViewChange: (v: View) => void;
+  onDraftChange: () => void;
+  reload?: () => void;
+  dismissReplacement?: () => void;
+  onConfirmation: (key?: "syncComplete" | "syncDataLoaded") => void;
+}) {
+  const syncPaused = !!reload;
   const { t: appText } = useAppLanguage();
   const [view, setView] = useState<View>(
       initialView,
@@ -212,6 +221,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
     };
   }, [revision]);
   useEffect(()=>onViewChange(view),[view]);
+  const [exchanging, setExchanging] = useState(false);
   const [syncStatus,setSyncStatus]=useState<SyncStatus|null>(null);
   useEffect(()=>{const resumed=()=>setRevision(n=>n+1);window.addEventListener('app-access-resumed',resumed);return()=>window.removeEventListener('app-access-resumed',resumed);},[]);
   const [pastes, setPastes] = useState<
@@ -244,6 +254,8 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
   const changed = () => setRevision((n) => n + 1);
   const pendingWrite = useRef(pending);
   pendingWrite.current = pending;
+  const exchangeInProgress = useRef(false);
+  exchangeInProgress.current = exchanging;
   const pendingReportNavigation = useRef(false);
   const openedAt = useRef(Date.now());
   useEffect(() => {
@@ -263,18 +275,23 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
       openedAt: () => openedAt.current,
       ready: async () => {
         const status = await readStatus();
-        if (pendingWrite.current || (!status.canAutoSync && !status.canAutoSyncOnOpen)) return null;
+        if (pendingWrite.current || exchangeInProgress.current || (!status.canAutoSync && !status.canAutoSyncOnOpen)) return null;
         // Defer an incoming refresh while a visible form is being edited.
         const editor = main.current?.querySelectorAll("[role='dialog'], input:focus:not([type='checkbox']), textarea:focus, select:focus");
         return Array.from(editor ?? []).some((element) => element.getClientRects().length > 0) ? null : status;
       },
       exchange: async (onOpen) => {
+        if (pendingWrite.current || exchangeInProgress.current) return;
+        setExchanging(true);
+        onConfirmation();
         try {
           const status = await write<SyncStatus>("/api/sync/automatic-exchange", { onOpen });
           if (mounted) setSyncStatus(status);
         } catch (error) {
           if (mounted && active()) await readStatus().catch(() => {});
           throw error;
+        } finally {
+          setExchanging(false);
         }
       },
     });
@@ -393,6 +410,11 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
     observer.observe(container, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [navigationOpen, view]);
+  const syncing = exchanging || syncStatus?.phase === "syncing";
+  const issue = syncIssue(syncStatus);
+  const indicator = view !== "sync" && (syncing || issue) && (
+    <SyncIndicator syncing={syncing} onOpen={() => openWorkspaceView("sync")} />
+  );
   const sectionNavigation = sectionNav && <nav className="workspace-sections" aria-label={appText(sectionNav[0])}>
     {sectionNav[1].map(([key, label]) => <button type="button" key={key} aria-current={currentSection === key ? "page" : undefined}
       onClick={() => openWorkspaceView(key)}>{appText(label)}</button>)}
@@ -406,6 +428,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
           <span aria-hidden="true">{appText("vit")}</span>
         </div>
         <span className="local-label">{appText("localRecordsEur")}</span>
+        {indicator}
         <LockVaultButton label={appText("lockVault")} disabled={pending} />
         <button className="navigation-toggle" aria-expanded={navigationOpen} aria-controls="main-navigation" onClick={() => setNavigationOpen(!navigationOpen)}>{appText("menu")}</button>
       </header>
@@ -423,11 +446,22 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
                 <span>{appText(label)}</span>
               </button>)}
             </nav>
-            <div className="sidebar-footer"><LockVaultButton label={appText("lockVault")} /></div>
+            <div className="sidebar-footer">{indicator}<LockVaultButton label={appText("lockVault")} /></div>
           </aside>
           <main id="main" ref={main}>
             {sectionNavigation}
-            {syncStatus?.blocked&&<p className="notice" role="status">{appText("syncNeedsADecisionFinancialViewsAndExport")} {view!=="sync"&&<button onClick={()=>openWorkspaceView("sync")}>{appText("openSync")}</button>}</p>}
+            {reload && <div role="alert" className="notice workspace-warning">
+              {appText("syncDataPendingReload")}
+              <button onClick={reload}>{appText("reloadSyncedData")}</button>
+            </div>}
+            {dismissReplacement && <div role="status" className="notice workspace-warning">
+              <span>{appText("datasetReplacedNotice")}</span>
+              <button onClick={dismissReplacement}>{appText("dismissNotification")}</button>
+            </div>}
+            {issue && (view !== "sync" || syncStatus?.blocked) && <div className="notice workspace-warning" role="status">
+              {appText(issue)}
+              {view !== "sync" && <button onClick={() => openWorkspaceView("sync")}>{appText("openSync")}</button>}
+            </div>}
             {error && (
               <p role="alert" className="error-list">
                 {error}
@@ -539,7 +573,7 @@ function Workspace({initialView,onViewChange,onDraftChange,syncPaused}:{initialV
             }} /></div>
             <div hidden={view !== "calendar"}><Calendar active={view === "calendar"} accounts={accounts} instruments={instruments} revision={revision} onSaved={changed} onPendingChange={setPending}/></div>
             <div hidden={view !== "review"}><Review active={view === "review"} instruments={instruments} revision={revision} onSaved={changed} onPendingChange={setPending} onCorrect={navigateTo}/></div>
-            <div hidden={view !== "sync"}><Sync onStatus={setSyncStatus} currentStatus={syncStatus} onPendingChange={setPending} active={view === "sync" && !syncPaused}/></div>
+            <div hidden={view !== "sync"}><Sync syncing={syncing} onExchanging={setExchanging} onConfirmation={onConfirmation} onStatus={setSyncStatus} currentStatus={syncStatus} onPendingChange={setPending} active={view === "sync" && !syncPaused}/></div>
             {view === "sync" || view === "overview" ? null : view === "settings" ? <Settings onPendingChange={setPending} onSaved={changed} onOpenGuide={() => openReference("instrument-guide", "settings")} onOpenTaxRules={() => openReference("shared-tax-rules", "settings")}
               onImport={() => openWorkspaceView("import")}
               samplePortfolioEnabled={samplePortfolioEnabled} samplePortfolioLoadError={samplePortfolioLoadError}

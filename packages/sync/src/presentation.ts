@@ -19,6 +19,19 @@ export function approvalMessage(approval: DeviceApprovalProgress | null, adding:
 export type SyncCore = ReturnType<typeof createCoordinator>;
 export type SyncStatus = ReturnType<SyncCore["status"]>;
 export type SyncStart = Awaited<ReturnType<SyncCore["startSync"]>>;
+export function syncIssue(status: SyncStatus | null) {
+  if (status?.blocked) return "syncNeedsADecisionFinancialViewsAndExport";
+  if (!status?.enrolled) return;
+  if (status.phase === "failed") return "syncRetryHelp";
+  if (status.automaticSync && status.automaticSyncError) return "syncPausedHelp";
+}
+
+export function syncConfirmation(status: SyncStatus, manual: boolean, dataLoaded: boolean) {
+  if (syncIssue(status) || status.phase !== "up-to-date" || status.pendingChanges || status.pendingUploads)
+    return;
+  if (dataLoaded) return "syncDataLoaded";
+  if (manual) return "syncComplete";
+}
 export type Resolution = ReturnType<SyncCore["resolution"]>;
 export type EnrollmentPreview = Awaited<
   ReturnType<SyncCore["prepareEnrollment"]>
