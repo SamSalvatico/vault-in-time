@@ -17,7 +17,7 @@
     "@financial-life/domain": "workspace:*",
     "@financial-life/i18n": "workspace:*",
     "@financial-life/sync": "workspace:*",
-    "@matrix-org/matrix-sdk-crypto-wasm": "19.3.0",
+    "@matrix-org/matrix-sdk-crypto-wasm": "19.3.1",
     "@react-native-community/datetimepicker": "9.2.1",
     "expo": "58.1.3",
     "expo-clipboard": "~58.0.4",
@@ -48,7 +48,7 @@
     "@react-native/metro-config": "0.88.2",
     "@types/react": "19.3.4",
     "react-test-renderer": "19.3.0",
-    "vite": "8.4.4"
+    "vite": "8.4.6"
   },
   "type": "module"
 }
