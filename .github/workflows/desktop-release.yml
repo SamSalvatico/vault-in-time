@@ -34,7 +34,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '26.14.0'
+          node-version: '26.15.1'
       - run: pnpm audit
 
   macos-arm64:
@@ -48,10 +48,10 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '26.14.0'
+          node-version: '26.15.1'
       - name: Build and verify the unsigned ZIP
         run: |
-          node -e 'if (process.version !== "v26.14.0" || process.platform !== "darwin" || process.arch !== "arm64") process.exit(1)'
+          node -e 'if (process.version !== "v26.15.1" || process.platform !== "darwin" || process.arch !== "arm64") process.exit(1)'
           pnpm install --frozen-lockfile
           pnpm build
           pnpm desktop:test
@@ -91,7 +91,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '26.14.0'
+          node-version: '26.15.1'
       - name: Install dependencies and verify portable desktop
         run: |
           pnpm install --frozen-lockfile
@@ -128,7 +128,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '26.14.0'
+          node-version: '26.15.1'
       - name: Install dependencies and verify portable desktop
         run: |
           pnpm install --frozen-lockfile

@@ -10,7 +10,7 @@ Requirements verified for this checkout:
 
 | Component | Version |
 | --- | --- |
-| Node | 26.14.0 or newer |
+| Node | 26.15.1 or newer |
 | pnpm | 12.29.0 |
 | Expo | 58.1.0 (SDK 58) |
 | React Native | 0.88.1 |

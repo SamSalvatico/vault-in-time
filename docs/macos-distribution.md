@@ -6,7 +6,7 @@ The current target is macOS 13.5 or later. Validate this minimum on a separate M
 
 ## Build
 
-Use an Apple Silicon Mac with Xcode command line tools, the official Node 26.14.0 arm64 distribution, and pnpm 12.29.0. Install the repository dependencies first.
+Use an Apple Silicon Mac with Xcode command line tools, the official Node 26.15.1 arm64 distribution, and pnpm 12.29.0. Install the repository dependencies first.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -15,7 +15,7 @@ pnpm desktop:package
 
 The command builds the web interface, compiles the native launcher, stages production resources, and tests native SQLite and Fastify autoload. It creates `dist/macos/vault-in-time-0.1.0-macos-arm64.zip`. The filename uses the root package version.
 
-Use `--node /path/to/node` if the build process runs under another Node installation. Use `--node-license /path/to/LICENSE` when the selected Node license is not beside its distribution. The packager rejects Node versions other than 26.14.0 and binaries that need non-system dynamic libraries.
+Use `--node /path/to/node` if the build process runs under another Node installation. Use `--node-license /path/to/LICENSE` when the selected Node license is not beside its distribution. The packager rejects Node versions other than 26.15.1 and binaries that need non-system dynamic libraries.
 
 The ZIP contains `Vault In Time.app` and `Read Me.txt`. When upgrading from `Financial Life.app`, quit it and replace it with `Vault In Time.app`. Both versions use the same local dataset. It has no Developer ID signature or Apple notarization. This is a deliberate pilot limit. Do not remove quarantine attributes or disable Gatekeeper in a delivery script. Give recipients [Apple's first-launch instructions](https://support.apple.com/en-us/102445).
 
